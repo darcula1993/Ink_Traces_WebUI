@@ -771,3 +771,47 @@
     --pf-rim-hover: rgba(255, 255, 255, .56);
   }
 }
+
+.pf-video-guardrail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(251, 191, 36, .45);
+  border-radius: 8px;
+  background: rgba(44, 30, 8, .42);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.pf-video-guardrail.is-required {
+  border-color: rgba(248, 113, 113, .50);
+  background: var(--danger-soft);
+}
+
+.pf-video-guardrail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.pf-video-guardrail-head svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--warning, #fbbf24);
+}
+
+.pf-video-guardrail.is-required .pf-video-guardrail-head svg {
+  color: var(--danger, #f87171);
+}
+
+.pf-video-guardrail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pf-video-guardrail .btn {
+  align-self: flex-start;
+}

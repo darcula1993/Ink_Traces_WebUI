@@ -12,7 +12,7 @@ export function makeImgTab(id) {
 export function makeVideoTab(id) {
   return {
     id, prompt: '', model: SEEDANCE_20, ratio: 'adaptive', duration: 5, resolution: '720p', outputFormat: 'mp4',
-    fast: false, audio: true, returnLastFrame: false, mode: 'keyframe',
+    fast: false, audio: true, returnLastFrame: false, mode: 'keyframe', omniReferenceTaskType: 'auto',
     firstFrame: null, lastFrame: null, refImages: [], refVideos: [], refAudios: [],
     loading: false, videoUrl: null, lastFrameUrl: null, progress: 0, eta: 0, error: null,
     taskId: null, dbTaskId: null, taskProvider: null, taskStatus: null,

@@ -20,8 +20,8 @@ import SegmentedControl from './components/ui/SegmentedControl'
 import { RatioGlyph, imageRatioPrefix, PanelHeader, PanelSection, PanelField, PanelToggle, CollapsibleAdvanced, CostEstimateFooter } from './components/properties/PropertiesPrimitives'
 import { motion, AnimatePresence } from 'framer-motion'
 import ReactDOM from 'react-dom'
-import { Play, Settings, Cpu, Grid3X3, X, Maximize2, Save, ImageDown, Film, LogOut, Check, Image as ImageIcon, Images, Library, ListTodo, Plus, AudioLines, CircleAlert, FileSearch, Layers3, Plug, Clock3, Mic, Music } from 'lucide-react'
-import {videoCapabilities as getVideoCapabilities,videoDurations,videoRatio,videoRatioLabel,videoOutputSummary,VIDEO_RATIOS,VIDEO_AUTO_DURATION} from './lib/videoGenerationRules.js'
+import { Play, Settings, Cpu, Grid3X3, X, Maximize2, Save, ImageDown, Film, LogOut, Check, Image as ImageIcon, Images, Library, ListTodo, Plus, AudioLines, CircleAlert, AlertTriangle, FileSearch, Layers3, Plug, Clock3, Mic, Music } from 'lucide-react'
+import {videoCapabilities as getVideoCapabilities,videoDurations,videoRatio,videoRatioLabel,videoOutputSummary,videoAdaptiveRatioGuardrail,normalizeVideoTaskType,VIDEO_RATIOS,VIDEO_AUTO_DURATION} from './lib/videoGenerationRules.js'
 import { estimateBytePlusVideoCost, estimateImageParamsCost, formatUsdEstimate, formatWanTokens, IMAGE_PRICING } from './lib/byteplusPricing'
 import { persistWorkspaceBlob, useWorkspaceObjectUrls, useWorkspaceState, workspaceImageFields } from './lib/useWorkspaceState'
 import { initialTabMode, writeTabMode } from './lib/canvasLastLocation'
@@ -252,6 +252,15 @@ function App({ onLogout }) {
   const ratioState=videoRatio(effectiveVideoModel,activeTab.mode,Boolean(activeTab.firstFrame||activeTab.lastFrame),activeTab.ratio)
   const videoRatioLocked=ratioState.locked,effectiveVideoRatio=ratioState.value
   const effectiveVideoDuration = activeTab.duration
+  const effectiveVideoTaskType = normalizeVideoTaskType(activeTab.omniReferenceTaskType)
+  const videoGuardrail = videoAdaptiveRatioGuardrail({
+    model: effectiveVideoModel,
+    ratio: effectiveVideoRatio,
+    videoMode: activeTab.mode,
+    params: { omni_reference_task_type: activeVideoProvider === 'cupsy' ? effectiveVideoTaskType : 'auto' },
+    referenceVideos: activeTab.refVideos.filter(video => video.url && !video.uploading),
+    prompt: activeTab.prompt,
+  })
 
   const handleVideoModelChange = useCallback((model) => {
     const nextModel = activeVideoProvider === 'cupsy'
@@ -302,6 +311,7 @@ function App({ onLogout }) {
         ? tab.resolution
         : '720p',
       fast: false, outputFormat: 'mp4', returnLastFrame: false,
+      omniReferenceTaskType: normalizeVideoTaskType(tab.omniReferenceTaskType),
     } : {
       provider: 'ark',
       providerSelection: selection,
@@ -1140,6 +1150,9 @@ function App({ onLogout }) {
         generate_audio: tab.audio,
         return_last_frame: tab.returnLastFrame,
         video_mode: tab.mode,
+        ...(activeVideoProvider === 'cupsy' && tab.mode === 'reference'
+          ? { omni_reference_task_type: effectiveVideoTaskType }
+          : {}),
         ...submitProfile,
       })
 
@@ -1308,6 +1321,7 @@ function App({ onLogout }) {
         audio: params.generate_audio !== false,
         returnLastFrame: params.return_last_frame || false,
         mode: params.video_mode || 'keyframe',
+        omniReferenceTaskType: normalizeVideoTaskType(params.omni_reference_task_type),
         firstFrame: firstFrameReference ? {
           file: null, preview: firstFrameReference.url, name: firstFrameReference.name,
           cupsyAssetId: firstFrameReference.cupsyAssetId,
@@ -1919,6 +1933,30 @@ function App({ onLogout }) {
                           ))}
                         </select>
                       </PanelField>
+                      {videoGuardrail && (
+                        <div
+                          className={`pf-video-guardrail ${videoGuardrail.required ? 'is-required' : ''}`}
+                          role="status"
+                          data-testid="video-adaptive-guardrail"
+                          data-severity={videoGuardrail.required ? 'required' : 'advisory'}
+                          data-reason={videoGuardrail.reason}
+                        >
+                          <div className="pf-video-guardrail-head">
+                            <AlertTriangle size={14} aria-hidden="true" />
+                            <span>{videoGuardrail.message}</span>
+                          </div>
+                          <div className="pf-video-guardrail-actions">
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              data-testid="video-switch-adaptive"
+                              onClick={() => updateTab(activeTab.id, { ratio: 'adaptive' })}
+                            >
+                              {videoGuardrail.actionLabel}
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       <PanelField label="分辨率">
                         <select
                           aria-label="视频分辨率"
@@ -1951,6 +1989,28 @@ function App({ onLogout }) {
                           </option>
                         </select>
                       </PanelField>
+                      {activeVideoProvider === 'cupsy' && (
+                        <PanelField label="任务类型">
+                          <select
+                            aria-label="任务类型"
+                            disabled={activeTab.mode === 'keyframe'}
+                            title={activeTab.mode === 'keyframe' ? '仅全能参考模式使用任务类型' : '选择生成任务类型'}
+                            value={effectiveVideoTaskType}
+                            onChange={e => {
+                              const nextType = normalizeVideoTaskType(e.target.value)
+                              updateTab(activeTab.id, {
+                                omniReferenceTaskType: nextType,
+                                ...(nextType === 'extend' ? { ratio: 'adaptive' } : {}),
+                              })
+                            }}
+                          >
+                            <option value="auto">自动</option>
+                            <option value="reference">参考生成</option>
+                            <option value="edit">视频编辑</option>
+                            <option value="extend">视频延长</option>
+                          </select>
+                        </PanelField>
+                      )}
                       <PanelToggle
                         label="输出音频"
                         checked={activeTab.audio}

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.5.4 - 2026-12-02
+
+Added the Cupsy video task-type selector (`omni_reference_task_type`) and adaptive aspect-ratio guardrail to the standalone Video subpage for full parity with Canvas video nodes.
+
+- **Standalone Video Task Type (`omni_reference_task_type`)**:
+  - Added the Cupsy-only **任务类型** selector (`auto` / `reference` / `edit` / `extend`) to the standalone Video properties panel (automatically hidden for BytePlus Ark, disabled in keyframe mode, and auto-switching aspect ratio to `adaptive` when selecting `extend`).
+  - Wired `omni_reference_task_type` across workspace persistence (defaulting legacy tabs to `auto`), JSON & multipart `POST /api/video/generate` submissions, and historical task parameter reuse.
+- **Standalone Video Adaptive Ratio Guardrail**:
+  - Added the inline `adaptive` aspect-ratio guardrail warning and one-click switch button to the standalone Video panel whenever video references are used with `extend`, `edit`, or Seedance 2.5 on a non-adaptive ratio.
+
 ## 2.5.3 - 2026-11-23
 
 Zero-copy direct global library references across standalone Image, Video, and Audio subpages — eliminating full-file downloads, duplicate uploads, and server-side PNG re-encoding when inserting library assets as references.
