@@ -53,11 +53,22 @@ export const isExplicitVideoExtendMode = params => {
  const taskType = params?.omni_reference_task_type || params?.video_task_type || ''
  return taskType === 'extend'
 }
+export const isSeedance25EditMode = (model, taskType) => (
+ isSeedance25Model(model) && normalizeVideoTaskType(taskType) === 'edit'
+)
+export function videoTaskTypeChangePatch(model, nextType) {
+ const normalized = normalizeVideoTaskType(nextType)
+ if (normalized === 'extend') return { ratio: 'adaptive' }
+ if (normalized === 'edit' && isSeedance25Model(model)) {
+  return { ratio: 'adaptive', duration: VIDEO_AUTO_DURATION }
+ }
+ return {}
+}
 export function videoRatio(model,mode,hasFrames,ratio='16:9') {
  const locked=isSeedance25Model(model)&&mode==='keyframe'&&hasFrames
  return {locked,value:locked?'adaptive':ratio}
 }
-export function videoAdaptiveRatioGuardrail({model,ratio,videoMode,params,referenceVideos,inputAssets,prompt=''} = {}) {
+export function videoAdaptiveRatioGuardrail({model,ratio,duration,videoMode,params,referenceVideos,inputAssets,prompt=''} = {}) {
  const p = params || {}
  const mode = videoMode ?? p.video_mode ?? 'reference'
  if (mode === 'keyframe') return null
@@ -68,11 +79,53 @@ export function videoAdaptiveRatioGuardrail({model,ratio,videoMode,params,refere
    : []
  if (videos.length === 0) return null
  const effectiveRatio = ratio ?? p.ratio ?? '16:9'
- if (effectiveRatio === 'adaptive') return null
+ const rawDuration = duration !== undefined ? duration : p.duration
+ const effectiveDuration = rawDuration === undefined || rawDuration === null ? null : Number(rawDuration)
  const effectiveModel = model ?? p.model ?? ''
  const taskType = p.omni_reference_task_type || p.video_task_type || 'auto'
  const isExtend = taskType === 'extend'
  const isEdit = taskType === 'edit'
+ const is25Edit = isEdit && isSeedance25Model(effectiveModel)
+ const needsRatio = effectiveRatio !== 'adaptive'
+ const needsEditDuration = is25Edit && effectiveDuration !== null && effectiveDuration !== VIDEO_AUTO_DURATION
+
+ if (is25Edit) {
+  if (!needsRatio && !needsEditDuration) return null
+  if (needsRatio && needsEditDuration) {
+   return {
+    shouldWarn: true,
+    required: true,
+    reason: 'video_edit_adaptive_and_duration',
+    recommendedRatio: 'adaptive',
+    recommendedDuration: VIDEO_AUTO_DURATION,
+    patch: { ratio: 'adaptive', duration: VIDEO_AUTO_DURATION },
+    message: '检测到视频参考，Seedance 2.5 视频编辑要求画幅为“自动匹配 (adaptive)”且时长为“Auto”；当前已设为视频编辑模式，请先切换。',
+    actionLabel: '一键切换为自动画幅与时长',
+   }
+  }
+  if (needsRatio) {
+   return {
+    shouldWarn: true,
+    required: true,
+    reason: 'video_edit',
+    recommendedRatio: 'adaptive',
+    patch: { ratio: 'adaptive' },
+    message: '检测到视频参考，Seedance 2.5 视频编辑要求画幅为“自动匹配 (adaptive)”；当前已设为视频编辑模式，请先切换画幅。',
+    actionLabel: '一键切换为自动匹配',
+   }
+  }
+  return {
+   shouldWarn: true,
+   required: true,
+   reason: 'video_edit_duration',
+   recommendedDuration: VIDEO_AUTO_DURATION,
+   patch: { duration: VIDEO_AUTO_DURATION },
+   message: '检测到视频参考，Seedance 2.5 视频编辑要求时长为“Auto”以跟随输入视频时长；请先切换时长。',
+   actionLabel: '一键切换为自动时长',
+  }
+ }
+
+ if (!needsRatio) return null
  const promptExtend = typeof prompt === 'string' && VIDEO_EXTEND_PROMPT_PATTERN.test(prompt)
  const baseMessage = '检测到视频参考，Seedance 视频延长/续镜要求画幅为“自动匹配 (adaptive)”'
  if (isExtend) {
@@ -81,6 +134,7 @@ export function videoAdaptiveRatioGuardrail({model,ratio,videoMode,params,refere
    required: true,
    reason: 'explicit_extend',
    recommendedRatio: 'adaptive',
+   patch: { ratio: 'adaptive' },
    message: `${baseMessage}；当前已设为视频延长模式，请先切换画幅。`,
    actionLabel: '一键切换为自动匹配',
   }
@@ -91,6 +145,7 @@ export function videoAdaptiveRatioGuardrail({model,ratio,videoMode,params,refere
    required: false,
    reason: 'prompt_extend',
    recommendedRatio: 'adaptive',
+   patch: { ratio: 'adaptive' },
    message: `${baseMessage}（提示词含续写/延长意图，建议切换以避免失败）。`,
    actionLabel: '一键切换为自动匹配',
   }
@@ -101,6 +156,7 @@ export function videoAdaptiveRatioGuardrail({model,ratio,videoMode,params,refere
    required: false,
    reason: isEdit ? 'video_edit' : 'seedance25_video_ref',
    recommendedRatio: 'adaptive',
+   patch: { ratio: 'adaptive' },
    message: `${baseMessage}（如用于续镜/延长或视频编辑，建议先切换）。`,
    actionLabel: '一键切换为自动匹配',
   }

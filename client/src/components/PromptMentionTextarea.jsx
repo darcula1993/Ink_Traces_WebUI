@@ -1,11 +1,27 @@
-import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import ReactDOM from 'react-dom'
-import { AudioLines, Film, Image as ImageIcon, UserRound } from 'lucide-react'
+import { AudioLines, ChevronLeft, ChevronRight, Film, Image as ImageIcon, UserRound } from 'lucide-react'
 import { referenceTokenRanges, referenceDeletionRange } from '../lib/referenceMedia.js'
 import { arrowSelection, snapSelection, referenceAt } from '../lib/referenceCaret.js'
 
 const MENU_WIDTH = 288
+const SUBMENU_WIDTH = 272
 const MENU_MAX_HEIGHT = 280
+const CHARACTER_GROUP_KEYWORDS = ['角色卡', 'character', 'role']
+
+function itemMatchesMentionQuery(item, query) {
+  if (!query) return true
+  return (
+    String(item.label || '').toLowerCase().includes(query)
+    || String(item.alias || '').toLowerCase().includes(query)
+    || String(item.name || '').toLowerCase().includes(query)
+  )
+}
+
+function queryMatchesCharacterGroup(query) {
+  if (!query) return false
+  return CHARACTER_GROUP_KEYWORDS.some(word => word.includes(query))
+}
 
 export function findPromptMention(value, cursor) {
   const safeValue = String(value || '')
@@ -153,14 +169,19 @@ export default function PromptMentionTextarea({
   onChange,
   referenceTokenState,
   filterMentionItems,
+  isCharactersOnlyMention,
   onBlur,
   ...textareaProps
 }) {
   const textareaRef = useRef(null), dismissedMention = useRef(null), composing = useRef(false), inserting = useRef(false)
-  const menuId = useId()
+  const groupButtonRef = useRef(null)
+  const menuId = useId(), submenuId = useId()
   const [mention, setMention] = useState(null)
   const [activeIndex, setActiveIndex] = useState(0)
+  const [submenuOpen, setSubmenuOpen] = useState(false)
+  const [subActiveIndex, setSubActiveIndex] = useState(0)
   const [menuPosition, setMenuPosition] = useState({ left: 8, top: 8 })
+  const [submenuPosition, setSubmenuPosition] = useState({ left: 8, top: 8, inline: false, side: 'right' })
   // V140 #12: hovering a reference (or putting the caret on it) previews the referenced item; no inline thumbnails.
   const [peek, setPeek] = useState(null), peekFrame = useRef(0), peekId = useId()
   const itemsByToken = useMemo(() => new Map(mentionItems.map(item => [item.token, item])), [mentionItems])
@@ -179,14 +200,51 @@ export default function PromptMentionTextarea({
 
   // CARD-PROMPT-RESIZE-20261118: an optional per-mention filter (the card's @角色卡 button lists character cards only).
   const scopedItems = useMemo(() => mention && filterMentionItems ? filterMentionItems(mentionItems, mention) : mentionItems, [mention, mentionItems, filterMentionItems])
-  const filteredItems = useMemo(() => {
-    if (!mention?.query) return scopedItems
-    return scopedItems.filter(item => (
-      item.label.toLowerCase().includes(mention.query)
-      || String(item.alias || '').toLowerCase().includes(mention.query)
-      || String(item.name || '').toLowerCase().includes(mention.query)
-    ))
-  }, [mention?.query, scopedItems])
+  const directCharactersOnly = useMemo(() => Boolean(mention && isCharactersOnlyMention?.(mention)), [mention, isCharactersOnlyMention])
+  const query = (mention?.query || '').trim().toLowerCase()
+
+  const { refItems, charItems, topEntries, groupMatchesQuery } = useMemo(() => {
+    const refs = []
+    const chars = []
+    for (const item of scopedItems) {
+      if (item?.type === 'character') chars.push(item)
+      else if (item) refs.push(item)
+    }
+    const gMatch = queryMatchesCharacterGroup(query)
+    const matchedRefs = query ? refs.filter(item => itemMatchesMentionQuery(item, query)) : refs
+    const matchedChars = !query || gMatch ? chars : chars.filter(item => itemMatchesMentionQuery(item, query))
+    const entries = directCharactersOnly
+      ? matchedChars.map(item => ({ kind: 'item', item }))
+      : [
+          ...matchedRefs.map(item => ({ kind: 'item', item })),
+          ...(matchedChars.length > 0 ? [{ kind: 'character-group', id: '__character-group__', label: '角色卡', count: matchedChars.length }] : []),
+        ]
+    return { refItems: matchedRefs, charItems: matchedChars, topEntries: entries, groupMatchesQuery: gMatch }
+  }, [scopedItems, query, directCharactersOnly])
+
+  const autoOpenSubmenu = Boolean(!directCharactersOnly && query && charItems.length > 0 && (refItems.length === 0 || groupMatchesQuery))
+  const isSubmenuOpen = !directCharactersOnly && charItems.length > 0 && (submenuOpen || autoOpenSubmenu)
+
+  useEffect(() => {
+    if (!mention) {
+      setSubmenuOpen(false)
+      setSubActiveIndex(0)
+      return
+    }
+    if (!query) {
+      setSubmenuOpen(false)
+    }
+    setActiveIndex(0)
+    setSubActiveIndex(0)
+  }, [mention?.start, query, directCharactersOnly])
+
+  useEffect(() => {
+    if (activeIndex >= topEntries.length && topEntries.length > 0) setActiveIndex(0)
+  }, [activeIndex, topEntries.length])
+
+  useEffect(() => {
+    if (subActiveIndex >= charItems.length && charItems.length > 0) setSubActiveIndex(0)
+  }, [subActiveIndex, charItems.length])
 
   const updateMention = (nextValue, cursor) => {
     // While an asynchronous insert is pending (and right after it), selection events must not reopen the menu.
@@ -197,26 +255,33 @@ export default function PromptMentionTextarea({
     // A complete reference (just inserted or typed out) does not reopen the menu.
     if (nextMention?.query && mentionItems.some(item => item.type !== 'character' && item.label.toLowerCase() === nextMention.query)) nextMention = null
     // Ordinary Chinese text after @ (not a reference query) does not open an empty menu.
-    if (nextMention?.query && (/[\u4e00-\u9fff]/.test(nextMention.query) || !/^[a-zA-Z]*\d*$/.test(nextMention.query)) && !mentionItems.some(item => [item.label, item.alias, item.name].some(text => String(text || '').toLowerCase().includes(nextMention.query)))) nextMention = null
+    const hasCharacters = mentionItems.some(item => item?.type === 'character')
+    if (
+      nextMention?.query
+      && (/[\u4e00-\u9fff]/.test(nextMention.query) || !/^[a-zA-Z]*\d*$/.test(nextMention.query))
+      && !(hasCharacters && queryMatchesCharacterGroup(nextMention.query))
+      && !mentionItems.some(item => [item.label, item.alias, item.name].some(text => String(text || '').toLowerCase().includes(nextMention.query)))
+    ) nextMention = null
     // A repeated select event for the same query keeps the highlighted option.
     if (nextMention && mention && nextMention.start === mention.start && nextMention.query === mention.query) return
     setMention(nextMention)
     setActiveIndex(0)
+    setSubmenuOpen(false)
+    setSubActiveIndex(0)
   }
 
   const updateMenuPosition = () => {
     const textarea = textareaRef.current
     if (!textarea || !mention) return
     const caret = caretViewportPosition(textarea)
-    const estimatedHeight = Math.min(MENU_MAX_HEIGHT, Math.max(54, filteredItems.length * 52 + 8))
+    const rowCount = isSubmenuOpen && submenuPosition.inline ? charItems.length + 1 : topEntries.length
+    const estimatedHeight = Math.min(MENU_MAX_HEIGHT, Math.max(54, rowCount * 52 + 8))
     const below = caret.top + caret.lineHeight + 6
     const top = below + estimatedHeight <= window.innerHeight - 8
       ? below
       : Math.max(8, caret.top - estimatedHeight - 6)
-    setMenuPosition({
-      left: Math.max(8, Math.min(caret.left, window.innerWidth - MENU_WIDTH - 8)),
-      top,
-    })
+    const left = Math.max(8, Math.min(caret.left, window.innerWidth - MENU_WIDTH - 8))
+    setMenuPosition({ left, top })
   }
 
   useLayoutEffect(() => {
@@ -228,16 +293,52 @@ export default function PromptMentionTextarea({
       window.removeEventListener('resize', updateMenuPosition)
       window.removeEventListener('scroll', updateMenuPosition, true)
     }
-  }, [mention, filteredItems.length])
+  }, [mention, topEntries.length, isSubmenuOpen, charItems.length])
+
+  useLayoutEffect(() => {
+    if (!mention || !isSubmenuOpen) return
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const rightLeft = menuPosition.left + MENU_WIDTH + 4
+    const leftLeft = menuPosition.left - SUBMENU_WIDTH - 4
+    const canPlaceRight = rightLeft + SUBMENU_WIDTH <= vw - 8
+    const canPlaceLeft = leftLeft >= 8
+    const inline = vw < 600 || (!canPlaceRight && !canPlaceLeft)
+    if (inline) {
+      setSubmenuPosition({ left: menuPosition.left, top: menuPosition.top, inline: true, side: 'inline' })
+      return
+    }
+    const anchorTop = groupButtonRef.current ? groupButtonRef.current.getBoundingClientRect().top - 4 : menuPosition.top
+    const estimatedHeight = Math.min(MENU_MAX_HEIGHT, Math.max(54, charItems.length * 52 + 8))
+    const top = Math.max(8, Math.min(anchorTop, vh - estimatedHeight - 8))
+    setSubmenuPosition({
+      left: canPlaceRight ? rightLeft : leftLeft,
+      top,
+      inline: false,
+      side: canPlaceRight ? 'right' : 'left',
+    })
+  }, [mention, isSubmenuOpen, menuPosition.left, menuPosition.top, charItems.length])
 
   const selectItem = item => {
     if (!mention) return
     const handled = onMentionSelect?.(item, mention)
     if (handled === false) return
+    if (handled && typeof handled === 'object' && handled.handled) {
+      setMention(null)
+      setSubmenuOpen(false)
+      inserting.current = true
+      requestAnimationFrame(() => {
+        textareaRef.current?.focus()
+        if (Number.isInteger(handled.cursor)) textareaRef.current?.setSelectionRange(handled.cursor, handled.cursor)
+        requestAnimationFrame(() => { inserting.current = false; setMention(null) })
+      })
+      return
+    }
     // CHARACTER-LIBRARY-20261114 C: an asynchronous handler writes the text itself (one edit with its
     // references) and resolves to the caret position, or null when nothing was inserted.
     if (handled && typeof handled.then === 'function') {
       setMention(null)
+      setSubmenuOpen(false)
       inserting.current = true
       const finish = cursor => requestAnimationFrame(() => {
         textareaRef.current?.focus()
@@ -250,6 +351,7 @@ export default function PromptMentionTextarea({
     const inserted = insertPromptMention(value, mention, item.token)
     onValueChange(inserted.value)
     setMention(null)
+    setSubmenuOpen(false)
     requestAnimationFrame(() => {
       textareaRef.current?.focus()
       textareaRef.current?.setSelectionRange(inserted.cursor, inserted.cursor)
@@ -270,6 +372,59 @@ export default function PromptMentionTextarea({
     if (next.start !== textarea.selectionStart || next.end !== textarea.selectionEnd) textarea.setSelectionRange(next.start, next.end, textarea.selectionDirection)
   }
   const handleKeyDown = event => {
+    if (mention) {
+      if (event.key === 'Escape') {
+        dismissedMention.current=`${event.currentTarget.value}\u0000${event.currentTarget.selectionStart}`
+        event.preventDefault()
+        event.stopPropagation()
+        setMention(null)
+        setSubmenuOpen(false)
+        return
+      }
+      if (isSubmenuOpen && charItems.length) {
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault()
+          setSubmenuOpen(false)
+          return
+        }
+        if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
+          event.preventDefault()
+          const direction = event.key === 'ArrowDown' ? 1 : -1
+          setSubActiveIndex(index => (index + direction + charItems.length) % charItems.length)
+          return
+        }
+        if (['Enter', 'Tab'].includes(event.key)) {
+          event.preventDefault()
+          selectItem(charItems[subActiveIndex] || charItems[0])
+          return
+        }
+      }
+      if (!isSubmenuOpen && topEntries.length) {
+        if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
+          event.preventDefault()
+          const direction = event.key === 'ArrowDown' ? 1 : -1
+          setActiveIndex(index => (index + direction + topEntries.length) % topEntries.length)
+          return
+        }
+        const currentEntry = topEntries[activeIndex] || topEntries[0]
+        if (event.key === 'ArrowRight' && currentEntry?.kind === 'character-group') {
+          event.preventDefault()
+          setSubmenuOpen(true)
+          setSubActiveIndex(0)
+          return
+        }
+        if (['Enter', 'Tab'].includes(event.key)) {
+          event.preventDefault()
+          if (currentEntry?.kind === 'character-group') {
+            setSubmenuOpen(true)
+            setSubActiveIndex(0)
+            return
+          }
+          if (currentEntry?.item) selectItem(currentEntry.item)
+          return
+        }
+      }
+    }
     if (!isComposing(event) && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const textarea = event.currentTarget, range = referenceDeletionRange(textarea.value, textarea.selectionStart, textarea.selectionEnd, event.key)
       // Select the whole reference and let the browser delete it natively (native undo keeps working).
@@ -278,66 +433,154 @@ export default function PromptMentionTextarea({
       const jump = arrowSelection(textarea.value, textarea.selectionStart, textarea.selectionEnd, textarea.selectionDirection, event.key, event.shiftKey)
       if (jump) { event.preventDefault(); textarea.setSelectionRange(jump.start, jump.end, jump.direction) }
     }
-    if (mention) {
-      if (event.key === 'Escape') {
-        dismissedMention.current=`${event.currentTarget.value}\u0000${event.currentTarget.selectionStart}`
-        event.preventDefault()
-        event.stopPropagation()
-        setMention(null)
-        return
-      }
-      if (filteredItems.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
-        event.preventDefault()
-        const direction = event.key === 'ArrowDown' ? 1 : -1
-        setActiveIndex(index => (index + direction + filteredItems.length) % filteredItems.length)
-        return
-      }
-      if (filteredItems.length && ['Enter', 'Tab'].includes(event.key)) {
-        event.preventDefault()
-        selectItem(filteredItems[activeIndex] || filteredItems[0])
-        return
-      }
-    }
     onKeyDown?.(event)
   }
 
-  const menu = mention && ReactDOM.createPortal(
-    <div
-      id={menuId}
-      role="listbox"
-      aria-label="参考素材"
-      data-testid="prompt-mention-menu"
-      className={`prompt-mention-menu ${menuClassName}`}
-      style={{ left: menuPosition.left, top: menuPosition.top, width: MENU_WIDTH }}
+  const renderItemOption = (item, index, selected, onHover) => (
+    <button
+      key={item.id || item.token}
+      type="button"
+      role="option"
+      aria-selected={selected}
+      className="prompt-mention-option"
+      onMouseEnter={onHover}
+      onMouseDown={event => {
+        event.preventDefault()
+        selectItem(item)
+      }}
     >
-      {filteredItems.length ? filteredItems.map((item, index) => (
-        <button
-          key={item.id || item.token}
-          type="button"
-          role="option"
-          aria-selected={index === activeIndex}
-          className="prompt-mention-option"
-          onMouseEnter={() => setActiveIndex(index)}
-          onMouseDown={event => {
-            event.preventDefault()
-            selectItem(item)
-          }}
+      <span className={`prompt-mention-thumbnail prompt-mention-thumbnail-${item.type}`}>
+        <MentionThumbnail item={item} />
+      </span>
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block font-mono text-xs font-semibold text-nexus-text-light">{item.label}</span>
+        <span className="block truncate text-xs text-nexus-muted">{item.name || item.label}</span>
+      </span>
+      <span className="font-mono text-xs text-nexus-green">
+        {item.type === 'character' ? (item.kind === 'prop' ? '物件卡' : '角色卡') : item.token}
+      </span>
+    </button>
+  )
+
+  const menu = mention && ReactDOM.createPortal(
+    <>
+      <div
+        id={menuId}
+        role="listbox"
+        aria-label={directCharactersOnly ? '角色卡' : '参考素材'}
+        data-testid="prompt-mention-menu"
+        className={`prompt-mention-menu ${menuClassName}`}
+        style={{ left: menuPosition.left, top: menuPosition.top, width: MENU_WIDTH }}
+      >
+        {isSubmenuOpen && submenuPosition.inline ? (
+          <div data-testid="prompt-mention-character-submenu" role="listbox" aria-label="角色卡">
+            <button
+              type="button"
+              data-testid="prompt-mention-character-back"
+              className="prompt-mention-submenu-back"
+              onMouseDown={event => {
+                event.preventDefault()
+                setSubmenuOpen(false)
+              }}
+            >
+              <ChevronLeft size={14} aria-hidden="true" />
+              <span>返回 · 角色卡（{charItems.length}）</span>
+            </button>
+            {charItems.map((item, index) => renderItemOption(
+              item,
+              index,
+              index === subActiveIndex,
+              () => setSubActiveIndex(index),
+            ))}
+          </div>
+        ) : topEntries.length ? topEntries.map((entry, index) => {
+          if (entry.kind === 'character-group') {
+            const active = index === activeIndex || isSubmenuOpen
+            return (
+              <button
+                key={entry.id}
+                ref={groupButtonRef}
+                type="button"
+                role="option"
+                aria-selected={active}
+                aria-haspopup="listbox"
+                aria-expanded={isSubmenuOpen}
+                aria-controls={isSubmenuOpen ? submenuId : undefined}
+                data-testid="prompt-mention-character-group"
+                className={`prompt-mention-option prompt-mention-group-option ${isSubmenuOpen ? 'is-submenu-open' : ''}`}
+                onMouseEnter={() => {
+                  setActiveIndex(index)
+                  const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
+                  const canSideFlyout = vw >= 600 && (
+                    menuPosition.left + MENU_WIDTH + SUBMENU_WIDTH + 12 <= vw
+                    || menuPosition.left - SUBMENU_WIDTH - 12 >= 8
+                  )
+                  if (canSideFlyout) {
+                    setSubmenuOpen(true)
+                    setSubActiveIndex(0)
+                  }
+                }}
+                onMouseDown={event => {
+                  event.preventDefault()
+                  setActiveIndex(index)
+                  setSubmenuOpen(true)
+                  setSubActiveIndex(0)
+                }}
+              >
+                <span className="prompt-mention-thumbnail prompt-mention-thumbnail-character">
+                  <UserRound size={16} aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1 text-left">
+                  <span className="block font-mono text-xs font-semibold text-nexus-text-light">角色卡</span>
+                  <span className="block truncate text-xs text-nexus-muted">{entry.count} 张角色卡 · 展开选择</span>
+                </span>
+                <span className="prompt-mention-group-chevron" aria-hidden="true">
+                  <span className="prompt-mention-group-count">{entry.count}</span>
+                  <ChevronRight size={14} />
+                </span>
+              </button>
+            )
+          }
+          return renderItemOption(
+            entry.item,
+            index,
+            index === activeIndex && !isSubmenuOpen,
+            () => {
+              setActiveIndex(index)
+              if (!autoOpenSubmenu) setSubmenuOpen(false)
+            },
+          )
+        }) : (
+          <div className="px-3 py-4 text-center text-xs text-nexus-muted">
+            {directCharactersOnly
+              ? '暂无可用角色卡'
+              : (mentionItems.length ? '没有匹配的参考素材或角色卡' : '暂无参考素材或角色卡')}
+          </div>
+        )}
+      </div>
+      {isSubmenuOpen && !submenuPosition.inline && (
+        <div
+          id={submenuId}
+          role="listbox"
+          aria-label="角色卡"
+          data-testid="prompt-mention-character-submenu"
+          data-side={submenuPosition.side}
+          className={`prompt-mention-menu prompt-mention-submenu ${menuClassName}`}
+          style={{ left: submenuPosition.left, top: submenuPosition.top, width: SUBMENU_WIDTH }}
         >
-          <span className={`prompt-mention-thumbnail prompt-mention-thumbnail-${item.type}`}>
-            <MentionThumbnail item={item} />
-          </span>
-          <span className="min-w-0 flex-1 text-left">
-            <span className="block font-mono text-xs font-semibold text-nexus-text-light">{item.label}</span>
-            <span className="block truncate text-xs text-nexus-muted">{item.name || item.label}</span>
-          </span>
-          <span className="font-mono text-xs text-nexus-green">{item.type === 'character' ? '角色卡' : item.token}</span>
-        </button>
-      )) : (
-        <div className="px-3 py-4 text-center text-xs text-nexus-muted">
-          {mentionItems.length ? '没有匹配的参考素材' : '暂无参考素材'}
+          <div className="prompt-mention-submenu-head">
+            <span>角色卡</span>
+            <span>{charItems.length}</span>
+          </div>
+          {charItems.map((item, index) => renderItemOption(
+            item,
+            index,
+            index === subActiveIndex,
+            () => setSubActiveIndex(index),
+          ))}
         </div>
       )}
-    </div>,
+    </>,
     document.body,
   )
 

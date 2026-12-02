@@ -1,7 +1,7 @@
 import { nodeGeometry } from '../components/canvas/canvasGeometry.js'
 import { freeNodePosition } from './canvasPlacement.js'
 import { defaultProviderSelection, selectedProvider, toSelection } from './canvasProviderSelection.js'
-import { VIDEO_AUTO_DURATION, VIDEO_RATIOS, defaultVideoResolution, videoCapabilities } from './videoGenerationRules.js'
+import { VIDEO_AUTO_DURATION, VIDEO_RATIOS, defaultVideoResolution, isSeedance25Model, videoCapabilities } from './videoGenerationRules.js'
 
 export const VIDEO_FOLLOW_UP_MODES = Object.freeze(['extend', 'edit'])
 export const VIDEO_FOLLOW_UP_GAP = 120
@@ -104,7 +104,10 @@ export function buildVideoFollowUpNode(
       ? sourceParams.resolution
       : ''
   const resolution = inheritedResolution || defaultVideoResolution(model, supportedModels, adapter)
-  const duration = isVideoGenSource ? resolveValidDuration(model, sourceParams.duration) : 5
+  const is25Edit = mode === 'edit' && isSeedance25Model(model)
+  const duration = is25Edit
+    ? VIDEO_AUTO_DURATION
+    : (isVideoGenSource ? resolveValidDuration(model, sourceParams.duration) : 5)
   const allowedFormats = modelSpec?.outputFormats || ['mp4']
   const inheritedOutputFormat =
     isVideoGenSource && typeof sourceParams.output_format === 'string' && allowedFormats.includes(sourceParams.output_format)
@@ -112,7 +115,7 @@ export function buildVideoFollowUpNode(
       : ''
 
   const ratio =
-    mode === 'extend'
+    mode === 'extend' || is25Edit
       ? 'adaptive'
       : (isVideoGenSource && VIDEO_RATIOS.includes(sourceParams.ratio) ? sourceParams.ratio : '16:9')
 

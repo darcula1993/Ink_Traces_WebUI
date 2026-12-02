@@ -1498,6 +1498,97 @@
   color: var(--color-nexus-cyan);
 }
 
+.prompt-mention-thumbnail-character {
+  color: #f4f4f6;
+}
+
+.prompt-mention-group-chevron {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-nexus-muted);
+  flex-shrink: 0;
+}
+
+.prompt-mention-group-count {
+  display: inline-flex;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: #f5f5f7;
+}
+
+.prompt-mention-submenu {
+  z-index: 1405;
+}
+
+.prompt-mention-submenu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px 6px;
+  margin-bottom: 3px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-nexus-muted);
+}
+
+.prompt-mention-submenu-back {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 5px 5px 0 0;
+  background: transparent;
+  color: #f5f5f7;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.prompt-mention-submenu-back:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.tool-mention-char-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--color-nexus-text-light);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.tool-mention-char-btn:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.tool-mention-char-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .audio-task-artwork {
   background:
     radial-gradient(ellipse 68% 62% at 50% 50%, rgba(var(--accent-rgb, 244, 244, 246), 0.06), transparent 72%),

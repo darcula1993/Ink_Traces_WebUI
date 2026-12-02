@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.6.1 - 2026-12-03
+
+Scene-aware Seedance 2.5 video edit auto-duration linkage, nested `角色卡` submenu in `@` prompt mentions, and full `@` character-card parity across standalone Image, Video, and Audio subpages.
+
+- **Scene-Aware Video Ratio & Auto-Duration Linkage**:
+  - Kept ordinary reference and video-extend (`extend`) guardrails / task-type switches focused on `ratio: 'adaptive'` without overriding user-selected seconds.
+  - Updated Seedance 2.5 video-edit (`edit`) flows across Canvas properties, standalone Desktop/Mobile Video, and downstream **Edit Video** node creation to set both `ratio: 'adaptive'` and `duration: -1` (`Auto`), with targeted guardrail actions (`一键切换为自动画幅与时长` / `一键切换为自动时长`) and deterministic `duration_must_be_auto` error quick-fix decoding.
+- **`@` Mention `角色卡` Submenu**:
+  - Grouped all character cards into a single collapsible **「角色卡」** submenu item inside the `@` dropdown instead of flattening them alongside reference assets at the top level—supporting desktop hover/click/`ArrowRight` side flyouts (auto-flipping near viewport edges), narrow/mobile inline drill-down with a `返回` header, and instant filtered submenu expansion when typing character queries.
+- **Unified `@` Character Cards Across Standalone Image, Video & Audio Subpages**:
+  - Synced global character-card loading, live library-change refresh, `@` submenu selection, and `@角色卡` quick buttons across standalone Desktop, Mobile, and Fullscreen Prompt Editors for Image, Video, and Audio.
+  - Attached character reference images and voice clips via zero-copy canonical `/api/canvas/media/<id>` direct library references with per-mode rules (Image: images + description; Video Reference: images + voice + description; Video Keyframe: up to 2 images without voice; Audio: voice-only with speaker offset & model cap enforcement) and structured `【人物】` / `【物件】` prompt blocks matching Canvas.
+
 ## 2.6.0 - 2026-12-03
 
 Full-stack Cupsy `seed-audio-1.5` integration with video-track synchronization and SRT/JSONL subtitle downloads, Pure Studio Monochrome darkroom visual upgrade, Cupsy Seedance 2.5 `4K` + `MOV` support, and responsive Mobile & Tablet V2 workspaces with PWA support.

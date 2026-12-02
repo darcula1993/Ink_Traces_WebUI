@@ -1023,8 +1023,8 @@ export function MobileVideoParams({
           value={duration}
           includeAuto
           autoLabel="自动"
-          note={provider !== 'cupsy' && isSeedance25 && mode === 'reference' && hasReadyReferenceVideo
-            ? '视频编辑需选择「自动」以跟随输入视频时长'
+          note={isSeedance25 && mode === 'reference' && hasReadyReferenceVideo && (provider !== 'cupsy' || normalizedTaskType === 'edit')
+            ? 'Seedance 2.5 视频编辑需选择「自动」以跟随输入视频时长'
             : ''}
           onChange={onDurationChange}
         />

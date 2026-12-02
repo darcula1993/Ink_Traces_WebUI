@@ -2398,8 +2398,10 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     if (selectedNode.finalized === true) parts.push('已定稿')
     return parts.join(' · ')
   })()
-  const mobileCharacterFilter = (items, mention) =>
+  const isMobileCharactersOnly = mention =>
     mobileCharacterAtRef.current != null && mention.start === mobileCharacterAtRef.current
+  const mobileCharacterFilter = (items, mention) =>
+    isMobileCharactersOnly(mention)
       ? items.filter(item => item.type === 'character')
       : items
   const triggerMobileMentionCharacter = event => {
@@ -2759,6 +2761,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
                   referenceTokenState={referenceTokenState(selectedNode, selectedAssets)}
                   placeholder={promptPlaceholder(selectedNode.type)}
                   filterMentionItems={mobileCharacterFilter}
+                  isCharactersOnlyMention={isMobileCharactersOnly}
                   onBlur={() => { mobileCharacterAtRef.current = null }}
                   onKeyDown={event => { if (event.key === '@') mobileCharacterAtRef.current = null }}
                   onValueChange={text => { promptEditor?.setMentionError?.(''); patchNode(selectedNode.id, { text }) }}

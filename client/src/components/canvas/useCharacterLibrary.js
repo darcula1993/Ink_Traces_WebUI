@@ -3,11 +3,12 @@
 // opened") and when the window regains focus; a failed load keeps the last list and is reported as unknown.
 import {useEffect,useState} from 'react'
 import {listCharacters} from '../../lib/canvasApi'
+import {subscribeLibraryChanged} from '../../lib/librarySync'
 
 let cache = null
 const listeners = new Set()
 let pending = null
-function refresh() {
+export function refreshCharacterLibrary() {
   if (pending) return pending
   pending = listCharacters().then(characters => { cache = { characters, error: '' } }, error => { cache = { characters: cache?.characters || null, error: error?.response?.data?.error || '无法读取角色卡库' } })
     .finally(() => { pending = null; listeners.forEach(listener => listener(cache)) })
@@ -19,10 +20,9 @@ export default function useCharacterLibrary(enabled = true) {
   useEffect(() => {
     if (!enabled) return undefined
     listeners.add(setState)
-    refresh()
-    const focus = () => refresh()
-    window.addEventListener('focus', focus)
-    return () => { listeners.delete(setState); window.removeEventListener('focus', focus) }
+    refreshCharacterLibrary()
+    const unsubscribe = subscribeLibraryChanged(() => refreshCharacterLibrary(), { minFocusIntervalMs: 1200 })
+    return () => { listeners.delete(setState); unsubscribe() }
   }, [enabled])
-  return { characters: state?.characters || null, error: state?.error || '', reload: refresh }
+  return { characters: state?.characters || null, error: state?.error || '', reload: refreshCharacterLibrary }
 }

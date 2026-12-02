@@ -34,12 +34,12 @@ const promptLabel=node=>`${node.title}的${node.type==='text'?'文本':'提示�
 
 // The @-aware prompt editor (card and dialog share it). Mentions, character inserts and the stale-mention rule
 // come from useNodeCharacters; text changes go straight to the node.
-function PromptEditor({node,inputAssets,editor,onText,valueOverride,onValueChangeOverride,onMentionSelectOverride,className,onKeyDown,autoFocus,filterMentionItems,onBlur}) {
+function PromptEditor({node,inputAssets,editor,onText,valueOverride,onValueChangeOverride,onMentionSelectOverride,className,onKeyDown,autoFocus,filterMentionItems,isCharactersOnlyMention,onBlur}) {
  const mentions=node.type!=='text'&&editor
  const value=valueOverride!==undefined?valueOverride:(node.text||'')
  const onValueChange=onValueChangeOverride||(text=>{editor?.setMentionError('');onText(text)})
  const onMentionSelect=onMentionSelectOverride!==undefined?onMentionSelectOverride:(mentions?editor.onMentionSelect:undefined)
- return <PromptMentionTextarea wrapperClassName="cv-prompt-mention" menuClassName="cv-mention-menu" className={className} aria-label={promptLabel(node)} aria-describedby={mentions&&(editor.mentionError||editor.mentionIssues.length)?`cv-prompt-issue-${node.id}`:undefined} aria-invalid={mentions&&(editor.mentionError||editor.mentionIssues.length)?true:undefined} value={value} mentionItems={mentions?editor.mentionItems:[]} referenceTokenState={referenceTokenState(node,inputAssets)} placeholder={promptPlaceholder(node.type)} autoFocus={autoFocus} onKeyDown={onKeyDown} onValueChange={onValueChange} onMentionSelect={onMentionSelect} filterMentionItems={filterMentionItems} onBlur={onBlur}/>
+ return <PromptMentionTextarea wrapperClassName="cv-prompt-mention" menuClassName="cv-mention-menu" className={className} aria-label={promptLabel(node)} aria-describedby={mentions&&(editor.mentionError||editor.mentionIssues.length)?`cv-prompt-issue-${node.id}`:undefined} aria-invalid={mentions&&(editor.mentionError||editor.mentionIssues.length)?true:undefined} value={value} mentionItems={mentions?editor.mentionItems:[]} referenceTokenState={referenceTokenState(node,inputAssets)} placeholder={promptPlaceholder(node.type)} autoFocus={autoFocus} onKeyDown={onKeyDown} onValueChange={onValueChange} onMentionSelect={onMentionSelect} filterMentionItems={filterMentionItems} isCharactersOnlyMention={isCharactersOnlyMention} onBlur={onBlur}/>
 }
 
 // CANVAS-LAYOUT-1-20261117 (user decision 11-17): the prompt lives in the node card again. Only the single
@@ -69,7 +69,8 @@ export default function CanvasNodePrompt({node,editable,inputAssets=[],editor,on
  const stop=event=>event.stopPropagation()
  // User 11-18: the menu opened by the card's @角色卡 button lists character cards only; a typed @ keeps the full menu
  // (references + character cards). Only the mention that starts at the button's own "@" is filtered.
- const charactersOnly=(items,mention)=>characterAt.current!=null&&mention.start===characterAt.current?items.filter(item=>item.type==='character'):items
+ const isCharactersOnly=mention=>characterAt.current!=null&&mention.start===characterAt.current
+ const charactersOnly=(items,mention)=>isCharactersOnly(mention)?items.filter(item=>item.type==='character'):items
  const handleEditText=nextDisplay=>{editor?.setMentionError('');onText(collapsed?joinCharacterPromptBlock(split.block,nextDisplay):nextDisplay)}
  const handleMentionSelect=node.type!=='text'&&editor?(item,mention)=>{
   const offset=collapsed?split.block.length:0
@@ -85,7 +86,7 @@ export default function CanvasNodePrompt({node,editable,inputAssets=[],editor,on
   return handled
  }:undefined
  const previewContent=displayText?(node.type==='text'?displayText:renderPromptPreviewTokens(displayText,referenceTokenState(node,inputAssets))):(node.type==='text'?'点击输入文本':PROMPT_PLACEHOLDER)
- const editorBox=editable?<PromptEditor node={node} inputAssets={inputAssets} editor={editor} onText={onText} valueOverride={displayText} onValueChangeOverride={handleEditText} onMentionSelectOverride={handleMentionSelect} className="cv-card-prompt" filterMentionItems={charactersOnly} onBlur={()=>{characterAt.current=null}} onKeyDown={event=>{if(event.key==='@')characterAt.current=null;if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();rootRef.current?.closest('.cv-node')?.focus({preventScroll:true})}}}/>
+ const editorBox=editable?<PromptEditor node={node} inputAssets={inputAssets} editor={editor} onText={onText} valueOverride={displayText} onValueChangeOverride={handleEditText} onMentionSelectOverride={handleMentionSelect} className="cv-card-prompt" filterMentionItems={charactersOnly} isCharactersOnlyMention={isCharactersOnly} onBlur={()=>{characterAt.current=null}} onKeyDown={event=>{if(event.key==='@')characterAt.current=null;if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();rootRef.current?.closest('.cv-node')?.focus({preventScroll:true})}}}/>
   :<button type="button" className={`cv-node-prompt-preview ${displayText?'':'is-empty'}`} aria-label={`编辑 ${node.title} ${node.type==='text'?'文本':'提示词'}`} title={text||(node.type==='text'?'点击输入文本':PROMPT_PLACEHOLDER)} onClick={event=>{event.stopPropagation();onActivate?.()}}>{previewContent}</button>
  // Legacy text nodes keep the plain editor (read-only compatibility, no new entry points).
  if(node.type==='text')return <div ref={rootRef} className={`cv-node-prompt ${editable?'is-editable':''}`} data-testid="node-prompt" onWheel={editable?stop:undefined}>{editorBox}</div>
@@ -141,7 +142,8 @@ export function CanvasPromptDialog({node,inputAssets,editor,onText,onClose}) {
  },[])
  const close=()=>{onClose();const card=document.querySelector(`.cv-node[data-node-id="${CSS.escape(node.id)}"]`),fromExpand=!!opener.current?.closest?.('[data-testid=card-prompt-expand]'),back=(fromExpand&&card?.querySelector('[data-testid=card-prompt-expand]'))||card?.querySelector('.cv-node-prompt-preview,textarea.cv-card-prompt')||card||opener.current;requestAnimationFrame(()=>back?.focus?.({preventScroll:true}))}
  const dialogTextarea=()=>ref.current?.querySelector('textarea.cv-dialog-prompt')
- const charactersOnly=(items,mention)=>characterAt.current!=null&&mention.start===characterAt.current?items.filter(item=>item.type==='character'):items
+ const dialogIsCharactersOnly=mention=>characterAt.current!=null&&mention.start===characterAt.current
+ const charactersOnly=(items,mention)=>dialogIsCharactersOnly(mention)?items.filter(item=>item.type==='character'):items
  const mentionCharacter=event=>{event.stopPropagation();const field=dialogTextarea();if(!field)return;const text=node.text||'';characterAt.current=field.selectionStart??text.length;insertPromptText(field,'@',{value:text,onFallback:value=>{editor?.setMentionError('');onText(value)}})}
  const keyDown=event=>{
   if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s')return
@@ -152,7 +154,7 @@ export function CanvasPromptDialog({node,inputAssets,editor,onText,onClose}) {
  return createPortal(<div className="canvas-studio cv-expanded-host"><div className="cv-editor-backdrop" onPointerDown={event=>{event.preventDefault();event.stopPropagation()}}/>
   <div ref={ref} className="cv-prompt-dialog" role="dialog" aria-modal="true" aria-label={`编辑${promptLabel(node)}`} tabIndex={-1} onKeyDown={keyDown} onPointerDown={event=>event.stopPropagation()} onWheel={event=>event.stopPropagation()}>
    <header><span>{node.title} · {node.type==='text'?'文本':'提示词'}</span><button type="button" className="btn btn-icon btn-sm" aria-label="关闭提示词编辑" title="关闭 (Esc)" onClick={close}><X size={14}/></button></header>
-   <PromptEditor node={node} inputAssets={inputAssets} editor={editor} onText={onText} className="cv-dialog-prompt" filterMentionItems={charactersOnly} onBlur={()=>{characterAt.current=null}} onKeyDown={event=>{if(event.key==='@')characterAt.current=null}}/>
+   <PromptEditor node={node} inputAssets={inputAssets} editor={editor} onText={onText} className="cv-dialog-prompt" filterMentionItems={charactersOnly} isCharactersOnlyMention={dialogIsCharactersOnly} onBlur={()=>{characterAt.current=null}} onKeyDown={event=>{if(event.key==='@')characterAt.current=null}}/>
    {node.type!=='text'&&<div className="cv-dialog-prompt-tools">
     <PromptLibraryPicker getTextarea={dialogTextarea} value={node.text||''} onInsertFallback={value=>{editor?.setMentionError('');onText(value)}}/>
     {editor&&<button type="button" className="cv-card-tool cv-card-mention" data-testid="dialog-mention-character" aria-label={`@角色卡（插入到 ${node.title}）`} title="输入 @ 选择角色卡或已接入素材" disabled={!!editor.characterBusy} onPointerDown={event=>event.stopPropagation()} onMouseDown={event=>event.preventDefault()} onClick={mentionCharacter}><AtSign size={15} aria-hidden="true"/><span>角色卡</span></button>}

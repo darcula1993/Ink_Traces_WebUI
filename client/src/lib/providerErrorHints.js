@@ -63,7 +63,9 @@ export function decodeProviderError(errorText, context = {}) {
   if (!text || NON_DETERMINISTIC_GUARD.test(text)) return null
 
   const currentRatio = ratio ?? params?.ratio ?? '16:9'
+  const currentDuration = params?.duration
   const canApplyAdaptive = nodeType !== 'image' && nodeType !== 'audio' && currentRatio !== 'adaptive'
+  const canApplyAutoDuration = nodeType === 'video' && Number(currentDuration) !== -1
 
   // 1. ratio must be adaptive / ratio is not valid
   if (/\bratio\b[^.\n]{0,80}\badaptive\b/i.test(text) || /\badaptive\b[^.\n]{0,60}\bratio\b/i.test(text)) {
@@ -74,6 +76,20 @@ export function decodeProviderError(errorText, context = {}) {
       targetField: 'ratio',
       quickFix: canApplyAdaptive
         ? { label: '一键改为自动匹配', field: 'ratio', value: 'adaptive', patch: { ratio: 'adaptive' } }
+        : null,
+    }
+  }
+  if (
+    /\bduration\b[^.\n]{0,80}(?:must\s+be\s+-1|only\s+supports?\s+-1|set\s+to\s+-1)/i.test(text) ||
+    /(?:video\s+edit(?:ing)?|视频编辑)[^.\n]{0,80}(?:\bduration\b|时长)[^.\n]{0,40}(?:-1|auto|自动)/i.test(text)
+  ) {
+    return {
+      code: 'duration_must_be_auto',
+      title: '时长需设为“Auto (-1)”',
+      suggestion: 'Seedance 2.5 视频编辑要求时长为“Auto (-1)”以跟随输入视频时长',
+      targetField: 'duration',
+      quickFix: canApplyAutoDuration
+        ? { label: '一键改为自动时长', field: 'duration', value: -1, patch: { duration: -1 } }
         : null,
     }
   }

@@ -13,6 +13,10 @@ import useModalFocus, { isTopModal } from './components/ui/useModalFocus'
 const ReferenceMediaModal = lazyPanel(() => import('./components/ReferenceMediaModal'))
 const ToolAssetLibrary = lazyPanel(() => import('./components/library/ToolAssetLibrary'))
 import PromptMentionTextarea from './components/PromptMentionTextarea'
+import useCharacterLibrary from './components/canvas/useCharacterLibrary'
+import { characterMentionItems } from './lib/canvasCharacters'
+import { applyStandaloneCharacterInsert } from './lib/standaloneCharacters'
+import { insertTextNatively } from './lib/promptLibrary'
 import SortableReferenceItem, { moveArrayItem } from './components/SortableReferenceItem'
 import IconButton from './components/ui/IconButton'
 import BrandMark from './components/ui/BrandMark'
@@ -49,8 +53,8 @@ import useViewportMode from './lib/useViewportMode'
 import { RatioGlyph, imageRatioPrefix, PanelHeader, PanelSection, PanelField, PanelToggle, CollapsibleAdvanced, CostEstimateFooter } from './components/properties/PropertiesPrimitives'
 import { motion, AnimatePresence } from 'framer-motion'
 import ReactDOM from 'react-dom'
-import { Play, Settings, Cpu, Grid3X3, X, Maximize2, Save, ImageDown, Film, LogOut, Check, Image as ImageIcon, Images, Library, ListTodo, Plus, AudioLines, CircleAlert, AlertTriangle, FileSearch, Layers3, Plug, Clock3, Mic, Music, MoreHorizontal, SlidersHorizontal, Volume2, VolumeX, Subtitles } from 'lucide-react'
-import {videoCapabilities as getVideoCapabilities,videoDurations,videoRatio,videoRatioLabel,videoResolutionLabel,videoOutputFormatLabel,videoOutputSummary,videoAdaptiveRatioGuardrail,videoParameterError,normalizeVideoTaskType,VIDEO_RATIOS,VIDEO_AUTO_DURATION} from './lib/videoGenerationRules.js'
+import { Play, Settings, Cpu, Grid3X3, X, Maximize2, Save, ImageDown, Film, LogOut, Check, Image as ImageIcon, Images, Library, ListTodo, Plus, AudioLines, CircleAlert, AlertTriangle, FileSearch, Layers3, Plug, Clock3, Mic, Music, MoreHorizontal, SlidersHorizontal, Volume2, VolumeX, Subtitles, AtSign } from 'lucide-react'
+import {videoCapabilities as getVideoCapabilities,videoDurations,videoRatio,videoRatioLabel,videoResolutionLabel,videoOutputFormatLabel,videoOutputSummary,videoAdaptiveRatioGuardrail,videoTaskTypeChangePatch,videoParameterError,normalizeVideoTaskType,VIDEO_RATIOS,VIDEO_AUTO_DURATION} from './lib/videoGenerationRules.js'
 import { estimateBytePlusVideoCost, estimateImageParamsCost, formatUsdEstimate, formatWanTokens, IMAGE_PRICING } from './lib/byteplusPricing'
 import { persistWorkspaceBlob, useWorkspaceObjectUrls, useWorkspaceState, workspaceImageFields } from './lib/useWorkspaceState'
 import { initialTabMode, writeTabMode } from './lib/canvasLastLocation'
@@ -355,6 +359,7 @@ function App({ onLogout }) {
   const videoGuardrail = videoAdaptiveRatioGuardrail({
     model: effectiveVideoModel,
     ratio: effectiveVideoRatio,
+    duration: effectiveVideoDuration,
     videoMode: activeTab.mode,
     params: { omni_reference_task_type: activeVideoProvider === 'cupsy' ? effectiveVideoTaskType : 'auto' },
     referenceVideos: activeTab.refVideos.filter(video => video.url && !video.uploading),
@@ -1763,7 +1768,73 @@ function App({ onLogout }) {
     else if (appMode === 'audio') updateAudioForm({ prompt })
     else updateImgTab(activeImgTab.id, { prompt })
   }
-  const promptMentionItems = currentPromptMentionItems(appMode, activeImgTab, activeTab, audioForm)
+  const standaloneCharacterAtRef = useRef(null)
+  const standaloneCharacters = useCharacterLibrary(isStandaloneToolMode(appMode))
+  const promptMentionItems = [
+    ...currentPromptMentionItems(appMode, activeImgTab, activeTab, audioForm),
+    ...(isStandaloneToolMode(appMode) ? characterMentionItems(standaloneCharacters.characters || []) : []),
+  ]
+  const isStandaloneCharactersOnly = mention => (
+    standaloneCharacterAtRef.current != null && mention.start === standaloneCharacterAtRef.current
+  )
+  const standaloneMentionFilter = (items, mention) => (
+    isStandaloneCharactersOnly(mention) ? items.filter(item => item.type === 'character') : items
+  )
+  const handleStandaloneMentionBlur = () => { standaloneCharacterAtRef.current = null }
+  const handleStandaloneMentionKeyDown = event => {
+    if (event.key === '@') standaloneCharacterAtRef.current = null
+  }
+  const triggerStandaloneCharacterMention = (textareaSelector, currentText, setText) => {
+    const field = document.querySelector(textareaSelector)
+    if (!field) return
+    const safeText = String(currentText || '')
+    const from = field.selectionStart ?? safeText.length
+    const to = field.selectionEnd ?? from
+    standaloneCharacterAtRef.current = from
+    if (!insertTextNatively(field, '@', from, to)) {
+      const next = `${safeText.slice(0, from)}@${safeText.slice(to)}`
+      setText(next)
+      requestAnimationFrame(() => {
+        field.focus()
+        field.setSelectionRange(from + 1, from + 1)
+      })
+    }
+  }
+  const handleStandaloneMentionSelect = (item, mention) => {
+    if (item?.type !== 'character') return undefined
+    const character = (standaloneCharacters.characters || []).find(entry => entry.id === item.characterId)
+    if (!character) {
+      notify('角色卡已不在角色卡库中，请重新选择', 'error')
+      return false
+    }
+    const result = applyStandaloneCharacterInsert({
+      appMode,
+      character,
+      caret: mention,
+      imageTab: activeImgTab,
+      videoTab: activeTab,
+      audioForm,
+      imageProvider: effectiveImageProvider,
+      imageModel: imageCapabilityModel,
+      videoProvider: activeVideoProvider,
+      videoModel: effectiveVideoModel,
+      audioModel: selectedAudioModel,
+    })
+    if (!result.ok) {
+      notify(result.error || '无法插入角色卡', 'error')
+      return false
+    }
+    if (appMode === 'image') {
+      setImageSubmitError('')
+      updateImgTab(activeImgTab.id, result.tabPatch)
+    } else if (appMode === 'video') {
+      updateTab(activeTab.id, result.tabPatch)
+    } else if (appMode === 'audio') {
+      updateAudioForm(result.formPatch)
+    }
+    standaloneCharacterAtRef.current = null
+    return { handled: true, cursor: result.cursor }
+  }
   const activeToolHasWarning = appMode === 'image'
     ? Boolean(imageActionError)
     : appMode === 'video'
@@ -2142,6 +2213,12 @@ function App({ onLogout }) {
                     prompt={activeImgTab.prompt}
                     setPrompt={v => { setImageSubmitError(''); updateImgTab(activeImgTab.id, { prompt: v }) }}
                     mentionItems={promptMentionItems}
+                    onMentionSelect={handleStandaloneMentionSelect}
+                    filterMentionItems={standaloneMentionFilter}
+                    isCharactersOnlyMention={isStandaloneCharactersOnly}
+                    onMentionBlur={handleStandaloneMentionBlur}
+                    onMentionKeyDown={handleStandaloneMentionKeyDown}
+                    onTriggerCharacterMention={() => triggerStandaloneCharacterMention('textarea[aria-label="图片提示词"]', activeImgTab.prompt, v => { setImageSubmitError(''); updateImgTab(activeImgTab.id, { prompt: v }) })}
                     isGenerating={false}
                     onSavePrompt={handleSavePrompt}
                     onOpenPromptLibrary={handleTogglePromptLibrary}
@@ -2211,6 +2288,12 @@ function App({ onLogout }) {
               <TextToImage
                 prompt={activeImgTab.prompt} setPrompt={v => { setImageSubmitError(''); updateImgTab(activeImgTab.id, { prompt: v }) }}
                 mentionItems={promptMentionItems}
+                onMentionSelect={handleStandaloneMentionSelect}
+                filterMentionItems={standaloneMentionFilter}
+                isCharactersOnlyMention={isStandaloneCharactersOnly}
+                onMentionBlur={handleStandaloneMentionBlur}
+                onMentionKeyDown={handleStandaloneMentionKeyDown}
+                onTriggerCharacterMention={() => triggerStandaloneCharacterMention('textarea[aria-label="图片提示词"]', activeImgTab.prompt, v => { setImageSubmitError(''); updateImgTab(activeImgTab.id, { prompt: v }) })}
                 isGenerating={false}
                 onSavePrompt={handleSavePrompt}
               />
@@ -2382,7 +2465,7 @@ function App({ onLogout }) {
                 type="button"
                 className="btn btn-secondary btn-sm"
                 data-testid="video-switch-adaptive"
-                onClick={() => updateTab(activeTab.id, { ratio: 'adaptive' })}
+                onClick={() => updateTab(activeTab.id, videoGuardrail?.patch || { ratio: 'adaptive' })}
               >
                 {videoGuardrail.actionLabel}
               </button>
@@ -2537,7 +2620,7 @@ function App({ onLogout }) {
                         const nextType = normalizeVideoTaskType(e.target.value)
                         updateTab(activeTab.id, {
                           omniReferenceTaskType: nextType,
-                          ...(nextType === 'extend' ? { ratio: 'adaptive' } : {}),
+                          ...videoTaskTypeChangePatch(effectiveVideoModel, nextType),
                         })
                       }}
                     >
@@ -2861,7 +2944,7 @@ function App({ onLogout }) {
             const nextType = normalizeVideoTaskType(type)
             updateTab(activeTab.id, {
               omniReferenceTaskType: nextType,
-              ...(nextType === 'extend' ? { ratio: 'adaptive' } : {}),
+              ...videoTaskTypeChangePatch(effectiveVideoModel, nextType),
             })
           }
           const videoQuickParams = [
@@ -2958,6 +3041,18 @@ function App({ onLogout }) {
                       <div className="mobile-prompt-head-actions">
                         <button
                           type="button"
+                          data-testid="tool-mention-character"
+                          aria-label="@角色卡"
+                          title="插入角色卡"
+                          onMouseDown={event => event.preventDefault()}
+                          onClick={() => triggerStandaloneCharacterMention('textarea[aria-label="视频提示词"]', activeTab.prompt, prompt => updateTab(activeTab.id, { prompt }))}
+                          className="mobile-prompt-quick-btn"
+                        >
+                          <AtSign size={13} aria-hidden="true" />
+                          <span>角色卡</span>
+                        </button>
+                        <button
+                          type="button"
                           aria-label="打开提示词库"
                           onClick={handleTogglePromptLibrary}
                           className="mobile-prompt-quick-btn"
@@ -2983,10 +3078,15 @@ function App({ onLogout }) {
                       value={activeTab.prompt}
                       onValueChange={prompt => updateTab(activeTab.id, { prompt })}
                       mentionItems={promptMentionItems}
+                      onMentionSelect={handleStandaloneMentionSelect}
+                      filterMentionItems={standaloneMentionFilter}
+                      isCharactersOnlyMention={isStandaloneCharactersOnly}
+                      onBlur={handleStandaloneMentionBlur}
+                      onKeyDown={handleStandaloneMentionKeyDown}
                       wrapperClassName="mobile-prompt-editor-wrap"
                       className="mobile-prompt-textarea"
                       spellCheck="true"
-                      placeholder="描述镜头、主体、动作、光线与节奏...（输入 @ 可引用参考素材）"
+                      placeholder="描述镜头、主体、动作、光线与节奏...（输入 @ 可引用参考素材与角色卡）"
                     />
                   </div>
                 }
@@ -3064,7 +3164,7 @@ function App({ onLogout }) {
                   onReturnLastFrameChange={returnLastFrame => updateTab(activeTab.id, { returnLastFrame })}
                   hasReadyReferenceVideo={hasReadyReferenceVideo}
                   guardrail={videoGuardrail}
-                  onSwitchAdaptive={() => updateTab(activeTab.id, { ratio: 'adaptive' })}
+                  onSwitchAdaptive={() => updateTab(activeTab.id, videoGuardrail?.patch || { ratio: 'adaptive' })}
                   highlightSection={paramsFocusSection}
                 />
               </BottomSheet>
@@ -3080,7 +3180,21 @@ function App({ onLogout }) {
                 <div className="flex-grow flex flex-col min-h-0 relative bg-transparent">
                   <div className="prompt-pane-header flex h-11 shrink-0 items-center justify-between px-4">
                     <span className="text-xs font-medium text-nexus-text-light">视频提示词</span>
-                    <span className="font-mono text-xs text-nexus-muted">{activeTab.prompt.length}</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="tool-mention-character"
+                        aria-label="@角色卡"
+                        title="输入 @ 选择参考素材或角色卡"
+                        onMouseDown={event => event.preventDefault()}
+                        onClick={() => triggerStandaloneCharacterMention('textarea[aria-label="视频提示词"]', activeTab.prompt, prompt => updateTab(activeTab.id, { prompt }))}
+                        className="tool-mention-char-btn"
+                      >
+                        <AtSign size={12} aria-hidden="true" />
+                        <span>角色卡</span>
+                      </button>
+                      <span className="font-mono text-xs text-nexus-muted">{activeTab.prompt.length}</span>
+                    </div>
                   </div>
                   <div className="flex-grow min-h-0 relative overflow-hidden">
                     <PromptMentionTextarea
@@ -3088,10 +3202,15 @@ function App({ onLogout }) {
                       value={activeTab.prompt}
                       onValueChange={prompt => updateTab(activeTab.id, { prompt })}
                       mentionItems={promptMentionItems}
+                      onMentionSelect={handleStandaloneMentionSelect}
+                      filterMentionItems={standaloneMentionFilter}
+                      isCharactersOnlyMention={isStandaloneCharactersOnly}
+                      onBlur={handleStandaloneMentionBlur}
+                      onKeyDown={handleStandaloneMentionKeyDown}
                       wrapperClassName="absolute inset-0"
                       className="absolute inset-0 resize-none overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-4 py-4 text-sm leading-6 text-nexus-text-light outline-none custom-scrollbar placeholder:text-nexus-muted"
                       spellCheck="true"
-                      placeholder="描述镜头、主体、动作、光线与节奏..."
+                      placeholder="描述镜头、主体、动作、光线与节奏...（输入 @ 可引用参考素材与角色卡）"
                     />
                   </div>
                   <div className="absolute bottom-4 right-4 z-10">
@@ -3618,6 +3737,18 @@ function App({ onLogout }) {
                       <div className="mobile-prompt-head-actions">
                         <button
                           type="button"
+                          data-testid="tool-mention-character"
+                          aria-label="@角色卡"
+                          title="插入角色卡声音"
+                          onMouseDown={event => event.preventDefault()}
+                          onClick={() => triggerStandaloneCharacterMention('textarea[aria-label="音频提示词"]', audioForm.prompt, prompt => updateAudioForm({ prompt }))}
+                          className="mobile-prompt-quick-btn"
+                        >
+                          <AtSign size={13} aria-hidden="true" />
+                          <span>角色卡</span>
+                        </button>
+                        <button
+                          type="button"
                           aria-label="打开提示词库"
                           onClick={handleTogglePromptLibrary}
                           className="mobile-prompt-quick-btn"
@@ -3644,9 +3775,14 @@ function App({ onLogout }) {
                       maxLength={audioCaps.maxPromptChars}
                       onValueChange={prompt => updateAudioForm({ prompt })}
                       mentionItems={promptMentionItems}
+                      onMentionSelect={handleStandaloneMentionSelect}
+                      filterMentionItems={standaloneMentionFilter}
+                      isCharactersOnlyMention={isStandaloneCharactersOnly}
+                      onBlur={handleStandaloneMentionBlur}
+                      onKeyDown={handleStandaloneMentionKeyDown}
                       wrapperClassName="mobile-prompt-editor-wrap"
                       className="mobile-prompt-textarea"
-                      placeholder="描述对白、音乐、环境声、音效及时间关系...（输入 @ 可引用参考）"
+                      placeholder="描述对白、音乐、环境声、音效及时间关系...（输入 @ 可引用参考与角色卡）"
                     />
                   </div>
                 }
@@ -3721,7 +3857,21 @@ function App({ onLogout }) {
               <div className="relative flex min-h-0 flex-grow flex-col">
                 <div className="prompt-pane-header flex h-11 shrink-0 items-center justify-between px-4">
                   <span className="text-xs font-medium text-nexus-text-light">音频场景提示词</span>
-                  <span className={`font-mono text-xs ${audioPromptTooLong ? 'text-nexus-red' : 'text-nexus-muted'}`}>{audioForm.prompt.length} / {audioCaps.maxPromptChars}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="tool-mention-character"
+                      aria-label="@角色卡"
+                      title="输入 @ 选择参考或角色卡声音"
+                      onMouseDown={event => event.preventDefault()}
+                      onClick={() => triggerStandaloneCharacterMention('textarea[aria-label="音频提示词"]', audioForm.prompt, prompt => updateAudioForm({ prompt }))}
+                      className="tool-mention-char-btn"
+                    >
+                      <AtSign size={12} aria-hidden="true" />
+                      <span>角色卡</span>
+                    </button>
+                    <span className={`font-mono text-xs ${audioPromptTooLong ? 'text-nexus-red' : 'text-nexus-muted'}`}>{audioForm.prompt.length} / {audioCaps.maxPromptChars}</span>
+                  </div>
                 </div>
                 <PromptMentionTextarea
                   aria-label="音频提示词"
@@ -3729,9 +3879,14 @@ function App({ onLogout }) {
                   maxLength={audioCaps.maxPromptChars}
                   onValueChange={prompt => updateAudioForm({ prompt })}
                   mentionItems={promptMentionItems}
+                  onMentionSelect={handleStandaloneMentionSelect}
+                  filterMentionItems={standaloneMentionFilter}
+                  isCharactersOnlyMention={isStandaloneCharactersOnly}
+                  onBlur={handleStandaloneMentionBlur}
+                  onKeyDown={handleStandaloneMentionKeyDown}
                   wrapperClassName="relative min-h-0 flex-grow"
                   className="absolute inset-0 resize-none bg-transparent px-4 py-4 text-sm leading-6 text-nexus-text-light outline-none custom-scrollbar placeholder:text-nexus-muted"
-                  placeholder="描述对白、音乐、环境声、音效及时间关系..."
+                  placeholder="描述对白、音乐、环境声、音效及时间关系...（输入 @ 可引用参考与角色卡）"
                 />
                 <div className="absolute bottom-4 right-4 z-10">
                   <button
@@ -3888,7 +4043,7 @@ function App({ onLogout }) {
       {showGlobalLibrary && <ToolAssetLibrary
         browseOnly
         remote
-        onClose={() => setShowGlobalLibrary(false)}
+        onClose={() => { setShowGlobalLibrary(false); standaloneCharacters.reload() }}
         onPreview={setReferenceMedia}
         notify={notify}
       />}
@@ -3899,7 +4054,7 @@ function App({ onLogout }) {
         remote={appMode==='audio'||appMode==='video'&&activeVideoProvider==='cupsy'}
         mode={appMode === 'audio' ? 'audio' : activeTab.mode}
         allowedKinds={appMode === 'image' || (appMode === 'video' && activeTab.mode === 'keyframe') ? ['image'] : appMode === 'audio' ? (isSeedAudio15 ? ['image', 'video', 'audio'] : ['image', 'audio']) : ['image', 'video', 'audio']}
-        onClose={() => setShowCupsyAssets(false)}
+        onClose={() => { setShowCupsyAssets(false); standaloneCharacters.reload() }}
         onUse={useCupsyAsset}
         onPreview={setReferenceMedia}
         notify={notify}
@@ -3947,6 +4102,11 @@ function App({ onLogout }) {
                   value={currentEditorPrompt}
                   onValueChange={setCurrentEditorPrompt}
                   mentionItems={promptMentionItems}
+                  onMentionSelect={handleStandaloneMentionSelect}
+                  filterMentionItems={standaloneMentionFilter}
+                  isCharactersOnlyMention={isStandaloneCharactersOnly}
+                  onBlur={handleStandaloneMentionBlur}
+                  onKeyDown={handleStandaloneMentionKeyDown}
                   wrapperClassName="relative min-w-0 flex-grow"
                   className="absolute inset-0 resize-none overflow-y-auto whitespace-pre-wrap break-words bg-transparent p-4 font-mono text-sm leading-6 text-nexus-text-light outline-none custom-scrollbar"
                   spellCheck="true"
