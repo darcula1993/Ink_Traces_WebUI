@@ -2,7 +2,7 @@
 .cv-ledger-backdrop{position:fixed;inset:0;z-index:3200;background:var(--glass-backdrop,rgba(5,5,7,.56));overflow:auto;padding:clamp(16px,4vw,56px);color:var(--text);font:var(--fs-control)/var(--lh-control) Inter,system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
 .cv-ledger{box-sizing:border-box;max-width:clamp(960px,78vw,1440px);margin:0 auto;padding:var(--sp-5);background:var(--glass-modal-bg,rgba(14,14,18,.66));-webkit-backdrop-filter:var(--glass-blur,blur(26px) saturate(190%));backdrop-filter:var(--glass-blur,blur(26px) saturate(190%));border:1px solid var(--glass-rim,rgba(255,255,255,.14));border-radius:var(--glass-radius,14px);box-shadow:var(--glass-float-shadow,0 18px 44px rgba(0,0,0,.54),inset 0 1px 0 rgba(255,255,255,.14));outline:none}
 .cv-ledger *{box-sizing:border-box}
-.cv-ledger :is(button,input,select):focus-visible{outline:2px solid var(--border-focus);outline-offset:2px}
+.cv-ledger :is(button,input,select):focus-visible{outline:2px solid #f4f4f6;outline-offset:2px}
 .cv-ledger-header{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-4);margin-bottom:var(--sp-4)}
 .cv-ledger-header h1{margin:0 0 var(--sp-1);font-size:var(--fs-display);line-height:var(--lh-display);font-weight:600}
 .cv-ledger-note{margin:0;color:var(--text-2);font-size:var(--fs-control)}.cv-ledger-note strong{color:var(--warning);font-weight:600}
@@ -16,12 +16,12 @@
 .cv-ledger-card span{color:var(--text-2);font-size:var(--fs-caption)}
 .cv-ledger-card strong{font-size:var(--fs-title);line-height:var(--lh-title);font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .cv-ledger-card em{font-style:normal;color:var(--text-3);font-size:var(--fs-caption)}
-.cv-ledger-card.is-main{border-color:rgba(var(--accent-rgb,245,158,11),.36)}.cv-ledger-card.is-main strong{font-size:var(--fs-display);line-height:var(--lh-display);color:var(--accent)}
+.cv-ledger-card.is-main{border-color:rgba(255,255,255,.28)}.cv-ledger-card.is-main strong{font-size:var(--fs-display);line-height:var(--lh-display);color:#ffffff}
 .cv-ledger-card.is-result_unknown strong{color:var(--warning)}
 .cv-ledger-reasons{margin:0 0 var(--sp-3)}
 .cv-ledger-tabs{display:flex;gap:var(--sp-1);border-bottom:1px solid var(--border);margin-bottom:var(--sp-3)}
 .cv-ledger-tabs button{padding:var(--sp-2) var(--sp-3);background:none;border:0;border-bottom:2px solid transparent;color:var(--text-2);font:inherit;cursor:pointer}
-.cv-ledger-tabs button:hover{color:var(--text)}.cv-ledger-tabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent)}
+.cv-ledger-tabs button:hover{color:var(--text)}.cv-ledger-tabs button[aria-selected=true]{color:#ffffff;border-bottom-color:#f4f4f6}
 .cv-ledger-table-wrap{overflow-x:auto}
 .cv-ledger-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .cv-ledger-table :is(th,td){padding:var(--sp-2) var(--sp-3);text-align:left;border-bottom:1px solid var(--border);vertical-align:top;white-space:nowrap}
@@ -43,8 +43,8 @@
 .cv-ledger-place{display:inline-block;max-width:220px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 .cv-ledger-count{color:var(--text-3);font-size:var(--fs-caption)}
 .cv-ledger-filters .cv-ledger-scope-select{min-width:220px}
-.cv-ledger-task-link{display:inline-flex;align-items:center;padding:1px 6px;margin:-1px -6px;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:var(--accent);font:inherit;font-variant-numeric:tabular-nums;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(var(--accent-rgb,245,158,11),.48);text-underline-offset:2px}
-.cv-ledger-task-link:hover{background:var(--accent-soft);border-color:rgba(var(--accent-rgb,245,158,11),.38);text-decoration-color:var(--accent)}
+.cv-ledger-task-link{display:inline-flex;align-items:center;padding:1px 6px;margin:-1px -6px;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:#f4f4f6;font:inherit;font-variant-numeric:tabular-nums;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(255,255,255,.42);text-underline-offset:2px}
+.cv-ledger-task-link:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.30);text-decoration-color:#ffffff}
 /* V24-W3-BUDGET-HISTORY-20261121 (#14): project budget soft-warning bar & submit banners. */
 .cv-ledger-budget{display:flex;flex-direction:column;gap:var(--sp-2);margin-bottom:var(--sp-3);padding:var(--sp-3) var(--sp-4);background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:var(--r-md)}
 .cv-ledger-budget.is-exceeded{border-color:rgba(248,113,113,.50);background:rgba(44,18,18,.34)}
@@ -59,14 +59,14 @@
 .cv-ledger-budget-field input{width:132px;min-height:30px;padding:0 var(--sp-2);background:var(--field);color:var(--text);border:1px solid var(--border);border-radius:var(--r-sm);font:inherit;font-size:var(--fs-control);font-variant-numeric:tabular-nums;color-scheme:dark}
 .cv-ledger-budget-field input:hover{border-color:var(--border-strong)}
 .cv-ledger-budget-track{height:6px;width:100%;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
-.cv-ledger-budget-fill{height:100%;border-radius:999px;background:var(--accent);transition:width .2s ease}
+.cv-ledger-budget-fill{height:100%;border-radius:999px;background:#f4f4f6;transition:width .2s ease}
 .cv-ledger-budget-fill.is-near{background:var(--warning,#fbbf24)}
 .cv-ledger-budget-fill.is-exceeded{background:var(--danger,#f87171)}
 .cv-ledger-budget-warn{display:flex;align-items:center;gap:6px;margin:0;font-size:var(--fs-caption);color:var(--warning,#fbbf24)}
 .cv-ledger-budget-msg{margin:0;font-size:var(--fs-caption)}
-.cv-ledger-budget-notice{color:var(--accent)}
+.cv-ledger-budget-notice{color:#f4f4f6}
 /* Soft warning banner in CanvasPropertiesPanel & CanvasGroupRun (never blocks submission). */
-.cv-budget-soft-warning{display:flex;align-items:flex-start;gap:6px;padding:8px 10px;border:1px solid rgba(251,191,36,.50);border-radius:8px;background:rgba(48,32,8,.50);color:#fde68a;font-size:12px;line-height:1.45;margin:4px 0}
+.cv-budget-soft-warning{display:flex;align-items:flex-start;gap:6px;padding:8px 10px;border:1px solid rgba(251,191,36,.48);border-radius:8px;background:rgba(251,191,36,.10);color:#fde68a;font-size:12px;line-height:1.45;margin:4px 0}
 .cv-budget-soft-warning svg{flex:0 0 auto;margin-top:2px;color:var(--warning,#fbbf24)}
 .cv-budget-soft-warning span{min-width:0;overflow-wrap:anywhere}
 @media (prefers-reduced-transparency: reduce) {

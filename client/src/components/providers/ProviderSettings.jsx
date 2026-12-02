@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Select from '../ui/Select'
 import axios from 'axios'
-import { Plus, Save, X, Server, RefreshCw, Trash2, ShieldCheck, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react'
-import { KINDS, ADAPTERS, ARK_IMAGE_CAPABILITY_OPTIONS, adaptersFor, blankForm, profileForm, ADVANCED_NUMBERS, payloadFor } from './providerForm'
+import { Plus, Save, X, Server, RefreshCw, Trash2, ShieldCheck, CheckCircle2, AlertTriangle, XCircle, ChevronLeft } from 'lucide-react'
+import { KINDS, ADAPTERS, ARK_IMAGE_CAPABILITY_OPTIONS, CUPSY_AUDIO_MODEL_OPTIONS, adaptersFor, blankForm, profileForm, ADVANCED_NUMBERS, payloadFor } from './providerForm'
+import useViewportMode from '../../lib/useViewportMode'
 import './providers.css'
 
 const endpoint = '/api/provider-profiles'
@@ -44,6 +45,8 @@ function StatusIcon({ status }) {
 }
 
 export default function ProviderSettings({ onClose, onSaved }) {
+  const { isMobile } = useViewportMode()
+  const [mobilePane, setMobilePane] = useState('list')
   const [profiles, setProfiles] = useState([])
   const [selected, setSelected] = useState(null)
   const [form, setForm] = useState(blankForm)
@@ -206,6 +209,7 @@ export default function ProviderSettings({ onClose, onSaved }) {
       if (mounted.current) {
         setProfiles(items)
         install(items[0] || null)
+        if (isMobile) setMobilePane(items.length ? 'list' : 'editor')
         setNotice(`已删除接口配置“${target.name}”。`)
       }
       onSaved?.()
@@ -245,10 +249,32 @@ export default function ProviderSettings({ onClose, onSaved }) {
   }
   return <div className="provider-settings-backdrop">
     <section ref={dialogRef} className="provider-settings" role="dialog" aria-modal="true" aria-labelledby="provider-settings-title" tabIndex={-1} onKeyDown={keyboard}>
-      <header className="ps-header"><div><h2 id="provider-settings-title"><Server size={20} />接口管理</h2><p>统一管理所有接口配置与密钥；修改后即时生效，无需重启或修改 config.json。</p></div><button type="button" className="btn btn-icon btn-outlined" onClick={requestClose} disabled={submitting} aria-label="关闭接口管理" title="关闭接口管理"><X size={19} /></button></header>
-      <div className="ps-layout">
+      <header className="ps-header"><div><h2 id="provider-settings-title"><Server size={20} />接口管理</h2><p>统一管理所有接口配置与密钥；修改后即时生效，无需重启或修改 config.json。</p></div><button type="button" className="btn btn-icon btn-outlined ps-close-btn" onClick={requestClose} disabled={submitting} aria-label="关闭接口管理" title="关闭接口管理"><X size={19} /></button></header>
+      {isMobile && (
+        <div className="ps-mobile-tabs" role="tablist" aria-label="接口管理视图" data-testid="mobile-provider-tabs">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePane === 'list'}
+            className={`ps-mobile-tab${mobilePane === 'list' ? ' is-active' : ''}`}
+            onClick={() => setMobilePane('list')}
+          >
+            已保存配置 ({profiles.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePane === 'editor'}
+            className={`ps-mobile-tab${mobilePane === 'editor' ? ' is-active' : ''}`}
+            onClick={() => setMobilePane('editor')}
+          >
+            {selected ? selected.name : '新建配置'}{dirty ? ' *' : ''}
+          </button>
+        </div>
+      )}
+      <div className="ps-layout" data-mobile-pane={isMobile ? mobilePane : undefined}>
         <aside className="ps-sidebar" aria-label="已保存的接口配置">
-          <button type="button" className="btn btn-secondary btn-block ps-add" disabled={formBusy} onClick={() => navigate(() => install(null))}><Plus size={16} />新建配置</button>
+          <button type="button" className="btn btn-secondary btn-block ps-add" disabled={formBusy} onClick={() => navigate(() => { install(null); if (isMobile) setMobilePane('editor') })}><Plus size={16} />新建配置</button>
           <div className="ps-profile-list">
             {!profiles.length && <p className="ps-muted">{loading ? '正在读取配置…' : '还没有接口配置，点击上方「新建配置」开始'}</p>}
             {groupedProfiles.map(group => (
@@ -258,7 +284,7 @@ export default function ProviderSettings({ onClose, onSaved }) {
                   <small>{group.items.length}</small>
                 </div>
                 {group.items.map(profile => (
-                  <button type="button" className="ps-profile" key={profile.id} aria-pressed={selected?.id === profile.id} disabled={formBusy} onClick={() => navigate(() => install(profile))}>
+                  <button type="button" className="ps-profile" key={profile.id} aria-pressed={selected?.id === profile.id} disabled={formBusy} onClick={() => navigate(() => { install(profile); if (isMobile) setMobilePane('editor') })}>
                     <div className="ps-profile-head">
                       <strong>{profile.name}</strong>
                     </div>
@@ -272,7 +298,14 @@ export default function ProviderSettings({ onClose, onSaved }) {
         </aside>
         <form className="ps-form" onSubmit={save}>
           <div className="ps-form-scroll" ref={formScrollRef}>
-            <div className="ps-form-head"><h3>{selected ? '编辑接口配置' : '新建接口配置'}</h3></div>
+            <div className="ps-form-head">
+              {isMobile && (
+                <button type="button" className="btn btn-ghost btn-sm ps-mobile-back" onClick={() => setMobilePane('list')}>
+                  <ChevronLeft size={15} aria-hidden="true" /> 列表
+                </button>
+              )}
+              <h3>{selected ? '编辑接口配置' : '新建接口配置'}</h3>
+            </div>
             {error && <div className="ps-error" role="alert">{error}{conflict && <button type="button" className="btn btn-secondary btn-sm" disabled={loading || submitting} onClick={() => (dirty ? setPending(() => reload) : reload())}><RefreshCw size={14} />重新载入服务器版本</button>}</div>}
             {notice && <div className="ps-notice" role="status">{notice}</div>}
             {preflight && (
@@ -302,19 +335,33 @@ export default function ProviderSettings({ onClose, onSaved }) {
               <p className="ps-muted">{selected?.has_api_key ? `当前密钥：${selected.api_key_mask || '••••••••'}。密钥不会从服务器回显。` : '密钥仅发送到本平台后端保存，不写入节点或浏览器存储。'}</p>
               {selected?.has_api_key && <label className="ps-check"><input type="checkbox" checked={form.clear_api_key} onChange={event => change({ clear_api_key: event.target.checked, api_key: '' })} />清除已保存的密钥</label>}
               {canSyncAdapterKey && <><label className="ps-check ps-sync-key"><input type="checkbox" checked={form.sync_adapter_api_key} onChange={event => change({ sync_adapter_api_key: event.target.checked })} />同时同步更新所有 {ADAPTERS[form.adapter] || form.adapter} 配置的 API Key</label><p className="ps-muted">将同步更新另外 {sameAdapterPeers.length} 个 {ADAPTERS[form.adapter] || form.adapter} 配置的密钥，并立即生效。</p></>}
-              <label>{form.kind === 'video' && form.adapter === 'ark' ? 'Seedance 2.0 模型 / 推理接入点 ID' : '默认模型'}<input readOnly={form.adapter === 'cupsy' && form.kind !== 'video'} value={form.settings.model || ''} onChange={event => setting('model', event.target.value)} spellCheck={false} placeholder={form.kind === 'video' && form.adapter === 'ark' ? '例如 ep-…；按服务账号配置' : '模型标识或 ep-… 推理接入点 ID'} /></label>
-              {form.kind === 'image' && form.adapter === 'ark' && <>
-                <label>底层模型能力版本
+              {form.kind === 'audio' && form.adapter === 'cupsy' ? <>
+                <label>默认模型
                   <Select
-                    ariaLabel="底层模型能力版本"
-                    value={form.settings.capability_model || ''}
-                    options={ARK_IMAGE_CAPABILITY_OPTIONS}
-                    onChange={value => setting('capability_model', value)}
+                    ariaLabel="默认模型"
+                    value={form.settings.model || 'seed-audio-1.0'}
+                    options={CUPSY_AUDIO_MODEL_OPTIONS.some(opt => opt.value === (form.settings.model || 'seed-audio-1.0'))
+                      ? CUPSY_AUDIO_MODEL_OPTIONS
+                      : [{ value: form.settings.model, label: form.settings.model }, ...CUPSY_AUDIO_MODEL_OPTIONS]}
+                    onChange={value => setting('model', value)}
                   />
                 </label>
-                <p className="ps-muted">填写自定义推理接入点（ep-…）时可显式声明底层模型版本，用于开放 1.5K / 原生透明背景与准确费用估算（零计费，不发起远端探测）。</p>
+                <p className="ps-muted">支持 Seed Audio 1.0（seed-audio-1.0）与 Seed Audio 1.5（seed-audio-1.5）；音频工具与画布节点可按需切换模型。</p>
+              </> : <>
+                <label>{form.kind === 'video' && form.adapter === 'ark' ? 'Seedance 2.0 模型 / 推理接入点 ID' : '默认模型'}<input readOnly={form.adapter === 'cupsy' && form.kind !== 'video'} value={form.settings.model || ''} onChange={event => setting('model', event.target.value)} spellCheck={false} placeholder={form.kind === 'video' && form.adapter === 'ark' ? '例如 ep-…；按服务账号配置' : '模型标识或 ep-… 推理接入点 ID'} /></label>
+                {form.kind === 'image' && form.adapter === 'ark' && <>
+                  <label>底层模型能力版本
+                    <Select
+                      ariaLabel="底层模型能力版本"
+                      value={form.settings.capability_model || ''}
+                      options={ARK_IMAGE_CAPABILITY_OPTIONS}
+                      onChange={value => setting('capability_model', value)}
+                    />
+                  </label>
+                  <p className="ps-muted">填写自定义推理接入点（ep-…）时可显式声明底层模型版本，用于开放 1.5K / 原生透明背景与准确费用估算（零计费，不发起远端探测）。</p>
+                </>}
+                {form.adapter === 'cupsy' && form.kind !== 'video' && <p className="ps-muted">此适配器当前使用固定模型，可配置服务地址和账号。</p>}
               </>}
-              {form.adapter === 'cupsy' && form.kind !== 'video' && <p className="ps-muted">此适配器当前使用固定模型，可配置服务地址和账号。</p>}
               <div className="ps-checks"><label className="ps-check"><input type="checkbox" checked={form.enabled} onChange={event => change({ enabled: event.target.checked, is_default: event.target.checked && form.is_default })} />启用此配置</label><label className="ps-check"><input type="checkbox" checked={form.is_default} disabled={!form.enabled} onChange={event => change({ is_default: event.target.checked })} />默认配置</label><span className="ps-muted">该类型尚无“上次选择”时优先选用此配置；不影响已有节点。</span></div>
               <details className="ps-advanced"><summary>高级参数</summary>
                 <p className="ps-muted">留空采用服务端默认值。连接超时限制连接建立阶段，不是整个文件上传时长；查询参数仅用于异步任务。修改配置不会替换已有任务使用的配置版本。</p>

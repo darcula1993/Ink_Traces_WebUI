@@ -69,7 +69,10 @@ def register_task_outputs(task_id, strict=False):
         try:
             if path.resolve() != path or not path.is_relative_to(output_root) or not path.is_file():
                 raise store.CanvasError('任务输出文件不可读取', 409)
-            media_id = media.register_generated(task['id'], path, asset['kind'], name=_display_name(task, path))
+            media_id = media.register_generated(
+                task['id'], path, asset['kind'],
+                name=_display_name(task, path), mime_type=asset.get('mime_type'),
+            )
         except (store.CanvasError, OSError, ValueError) as error:
             if strict:
                 raise store.CanvasError('任务输出文件不可读取', 409) from error

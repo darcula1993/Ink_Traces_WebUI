@@ -125,6 +125,9 @@ export function normalizeDurationModel(taskType, model = null, params = null) {
     if (lower.includes('seedance-2.0') || lower.includes('seedance-2-0') || lower.includes('2.0')) return 'seedance-2.0'
     if (looksLikeEndpoint) return null
   } else if (taskType === 'audio') {
+    if (lower.includes('seed-audio-1.5') || lower.includes('seed-audio-1-5') || lower.includes('audio-1.5') || lower.includes('audio-1-5')) {
+      return 'seed-audio-1.5'
+    }
     if (lower.includes('seed-audio') || lower.includes('audio-1.0') || lower.includes('audio-1-0') || !raw) {
       return 'seed-audio-1.0'
     }

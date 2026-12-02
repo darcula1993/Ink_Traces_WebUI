@@ -31,7 +31,7 @@ LOG = logging.getLogger('nanobanana.canvas_group_run')
 
 GENERATION_TYPES = ('image', 'video', 'audio')
 # client canConnect (canvasReferences.js): target type -> accepted source media kinds; text feeds all.
-ACCEPTS = {'image': ('image',), 'video': ('image', 'video', 'audio'), 'audio': ('image', 'audio')}
+ACCEPTS = {'image': ('image',), 'video': ('image', 'video', 'audio'), 'audio': ('image', 'video', 'audio')}
 ACTIVE_RUN = ('running', 'awaiting_confirm')
 RUN_STATUSES = ACTIVE_RUN + ('completed', 'stopped', 'cancelled')
 LIVE_NODE = ('waiting', 'submitting', 'submitted')

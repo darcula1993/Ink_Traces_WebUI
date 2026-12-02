@@ -152,6 +152,7 @@ export const VIDEO_TOOLBAR_ACTIONS = Object.freeze([
 export const AUDIO_TOOLBAR_ACTIONS = Object.freeze([
   {id: 'preview', label: '播放预览', title: '播放／预览音频', handler: 'onPreview'},
   {id: 'download', label: '下载', title: '下载音频', handler: 'onDownload'},
+  {id: 'downloadSubtitle', label: '下载字幕', title: '下载字幕', handler: 'onDownloadSubtitle'},
   {id: 'history', label: '历史版本', title: '历史版本', handler: 'onHistory'},
   {id: 'more', label: '更多', title: '更多操作', handler: 'onMore'},
 ])

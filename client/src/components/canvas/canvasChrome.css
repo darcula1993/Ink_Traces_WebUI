@@ -1,19 +1,19 @@
-/* CANVAS-LAYOUT-2-20261118 / OBSIDIAN-AMBER-20261122: left icon rail + pop-out panels, node toolbar,
- * bottom-left viewport cluster and minimap. Smoked Obsidian Liquid Glass surfaces; amber gold reserved
- * for focus / selection / primary.
+/* CANVAS-LAYOUT-2-20261118 / STUDIO-MONO-CANVAS-20261202: left icon rail + pop-out panels, node toolbar,
+ * bottom-left viewport cluster and minimap. Pure Studio Monochrome smoked-graphite Liquid Glass surfaces;
+ * titanium white (#f4f4f6 / #ffffff) reserved for focus / selection / primary.
  */
 
-/* Port colour tokens — OBSIDIAN-AMBER-20261122. The single source for every port dot, edge,
+/* Port colour tokens — preserved across Pure Studio Monochrome. The single source for every port dot, edge,
  * drag preview, drop-ready ring, group badge, reference-number corner, minimap block and -soft fill in canvas/;
- * nothing else in canvas/ may hard-code a port colour. Molten amber gold (#F59E0B) is reserved for
- * focus / selection / primary, so image ports use crisp high-contrast jade-emerald (#34D399) to avoid
- * clashing with amber selection/focus while remaining clearly distinct from sky-blue video (#7DD3F5),
- * violet audio (#A47CF3), and danger red (#F87171). Kinds also differ by dot shape (image circle,
- * video rounded square, audio diamond; canvasPorts.css) so colour is never the only cue. */
+ * nothing else in canvas/ may hard-code a port colour. Titanium white (#f4f4f6) is reserved for
+ * focus / selection / primary, while image ports stay crisp high-contrast jade-emerald (#34D399),
+ * clearly distinct from sky-blue video (#7DD3F5), violet audio (#A47CF3), and danger red (#F87171).
+ * Kinds also differ by dot shape (image circle, video rounded square, audio diamond; canvasPorts.css)
+ * so colour is never the only cue. */
 .canvas-studio, .cv-sidebar-menu-portal {
-  /* image: crisp jade-emerald, cleanly separated from amber focus/selection, sky-blue video, violet audio & danger red */
+  /* image: crisp jade-emerald, cleanly separated from titanium focus/selection, sky-blue video, violet audio & danger red */
   --cv-port-image: #34D399;
-  /* video: light sky blue (kept distinct from amber focus and jade image) */
+  /* video: light sky blue (kept distinct from titanium focus and jade image) */
   --cv-port-video: #7DD3F5;
   /* audio: violet, kept far from error/over-limit red */
   --cv-port-audio: #A47CF3;
@@ -77,7 +77,7 @@
 }
 .cv-rail-badge {
   position: absolute; top: 1px; right: 3px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px;
-  font-size: 10px; line-height: 14px; text-align: center; background: var(--cv-green); color: var(--on-accent, #0a0602); font-weight: 600;
+  font-size: 10px; line-height: 14px; text-align: center; background: var(--cv-green, #f4f4f6); color: var(--cv-on-accent, #09090b); font-weight: 600;
 }
 
 /* ---- Pop-out panel ------------------------------------------------------------------------------------- */
@@ -243,8 +243,9 @@
   background: rgba(255, 255, 255, .05);
 }
 .canvas-studio .cv-panel-prompts button.cv-prompt-library-option.is-active {
-  border-color: var(--cv-focus);
-  background: var(--cv-green-soft);
+  border-color: var(--cv-green-rim, rgba(255, 255, 255, .30));
+  background: var(--cv-green-soft, rgba(255, 255, 255, .12));
+  color: #ffffff;
 }
 .cv-panel-prompts-preview { flex: 0 0 auto; max-height: min(30vh, 220px); overflow: auto; margin: 0 8px; padding: 8px; border: 1px solid var(--cv-border); border-radius: 6px; font-size: 12px; white-space: pre-wrap; }
 .cv-panel-prompts-preview p { margin: 0; }
@@ -333,7 +334,7 @@
 .canvas-studio .cv-viewport-bar button:hover:not(:disabled),
 .cv-viewport-bar button:hover:not(:disabled) { background: var(--cv-green-hover); border-color: transparent; }
 .canvas-studio .cv-viewport-bar button[aria-pressed="true"],
-.cv-viewport-bar button[aria-pressed="true"] { color: var(--cv-green); }
+.cv-viewport-bar button[aria-pressed="true"] { color: #ffffff; background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .26); }
 .canvas-studio .cv-viewport-bar button:disabled,
 .cv-viewport-bar button:disabled { opacity: .4; cursor: default; }
 .canvas-studio .cv-viewport-bar button:focus-visible,
@@ -355,7 +356,7 @@
 }
 .cv-minimap:focus-visible { outline: 2px solid var(--cv-focus); outline-offset: 1px; }
 .cv-minimap canvas { display: block; }
-.cv-minimap-frame { position: absolute; border: 1px solid var(--cv-green); border-radius: 2px; background: rgba(var(--accent-rgb, 245, 158, 11), .10); pointer-events: none; }
+.cv-minimap-frame { position: absolute; border: 1px solid rgba(255, 255, 255, .86); border-radius: 2px; background: rgba(255, 255, 255, .12); pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .cv-rail .cv-rail-button, .cv-rail .cv-rail-icon, .cv-workflow-item, .cv-workflow-item-actions, .cv-minimap-frame, .cv-node-toolbar { transition: none; }
@@ -442,15 +443,15 @@
 .cv-version-popover .cv-version-item { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px; border: 1px solid var(--cv-border); border-radius: 6px; background: transparent; color: var(--cv-text); cursor: pointer; text-align: left; }
 .cv-version-popover .cv-version-item:hover:not(:disabled) { background: var(--cv-green-hover); }
 .cv-version-popover .cv-version-item:focus-visible { outline: 2px solid var(--cv-focus); outline-offset: 1px; }
-.cv-version-popover .cv-version-item[aria-pressed=true] { border-color: var(--cv-focus); }
+.cv-version-popover .cv-version-item[aria-pressed=true] { border-color: rgba(255, 255, 255, .38); background: rgba(255, 255, 255, .10); }
 .cv-version-popover .cv-version-item:disabled { opacity: .5; cursor: default; }
 .cv-version-thumb { display: flex; align-items: center; justify-content: center; height: 76px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .04); color: var(--cv-secondary); }
 .cv-version-thumb img, .cv-version-thumb video { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .cv-version-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; font-size: 12px; }
 .cv-version-meta b { font-weight: 600; }
 .cv-version-meta small { font-size: 11px; color: var(--cv-secondary); }
-.cv-version-meta .cv-version-current { color: var(--cv-focus); }
+.cv-version-meta .cv-version-current { color: #ffffff; }
 .cv-version-snapshot { display: flex; flex-direction: column; gap: 3px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, .07); min-width: 0; }
 .cv-version-params { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
-.cv-version-param-chip { display: inline-flex; align-items: center; max-width: 100%; padding: 0 5px; border-radius: 4px; border: 1px solid rgba(var(--accent-rgb, 245, 158, 11), .26); background: rgba(var(--accent-rgb, 245, 158, 11), .11); color: #fde68a; font-size: 10px; line-height: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-version-param-chip { display: inline-flex; align-items: center; max-width: 100%; padding: 0 5px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .09); color: #f4f4f6; font-size: 10px; line-height: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-version-prompt { font-size: 11px; line-height: 1.35; color: var(--cv-secondary); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; word-break: break-word; }

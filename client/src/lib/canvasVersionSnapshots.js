@@ -1,6 +1,7 @@
 // VERSION-SNAPSHOT-20261123: pure helpers for per-version generation snapshots
 // (prompt + params + providerSelection) on canvas generation nodes.
-import { videoModelLabel } from './generationSettings.js'
+import { SEED_AUDIO_10, audioModelLabel, videoModelLabel } from './generationSettings.js'
+import { videoResolutionLabel, videoOutputFormatLabel } from './videoGenerationRules.js'
 
 export const GENERATION_TYPES = new Set(['image', 'video', 'audio'])
 
@@ -33,6 +34,7 @@ const AUDIO_FORMAT_LABELS = {
   mp3: 'MP3',
   wav: 'WAV',
   ogg_opus: 'OGG Opus',
+  pcm: 'PCM',
 }
 
 function isPlainObject(value) {
@@ -311,7 +313,10 @@ export function formatVersionParamChips(snapshot, nodeType) {
       push(params.ratio === 'adaptive' ? '自动匹配' : params.ratio)
     }
     if (typeof params.resolution === 'string' && params.resolution) {
-      push(params.resolution)
+      push(videoResolutionLabel(params.resolution))
+    }
+    if (typeof params.output_format === 'string' && params.output_format) {
+      push(videoOutputFormatLabel(params.output_format))
     }
     if (params.duration !== undefined && params.duration !== null && params.duration !== '') {
       const numeric = Number(params.duration)
@@ -322,6 +327,10 @@ export function formatVersionParamChips(snapshot, nodeType) {
     if (params.generate_audio === true) push('含音频')
     else if (params.generate_audio === false) push('静音')
   } else if (nodeType === 'audio') {
+    const modelId = typeof params.model === 'string' ? params.model.trim() : ''
+    if (modelId) {
+      push(audioModelLabel(modelId))
+    }
     if (typeof params.output_format === 'string' && params.output_format) {
       push(AUDIO_FORMAT_LABELS[params.output_format] || params.output_format.toUpperCase())
     }
@@ -332,8 +341,13 @@ export function formatVersionParamChips(snapshot, nodeType) {
     if (typeof params.speaker === 'string' && params.speaker.trim()) {
       push(AUDIO_SPEAKER_LABELS[params.speaker] || params.speaker.trim())
     }
-    if (params.enable_subtitle === true) push('含字幕')
-    else if (params.enable_subtitle === false) push('无字幕')
+    if (params.enable_subtitle === true) {
+      const subFmt = typeof params.subtitle_format === 'string' ? params.subtitle_format.trim().toUpperCase() : ''
+      if (subFmt && modelId !== SEED_AUDIO_10) push(`字幕 ${subFmt}`)
+      else push('含字幕')
+    } else if (params.enable_subtitle === false) {
+      push('无字幕')
+    }
   }
 
   return chips.slice(0, 5)

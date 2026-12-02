@@ -1,6 +1,7 @@
 import React from 'react'
 import { AudioLines, Film, Image as ImageIcon, Layers3, LayoutList, ListTodo } from 'lucide-react'
 import TaskGallery from './TaskGallery'
+import './gallery/taskMobile.css'
 
 export const GLOBAL_TASK_TYPE_TABS = Object.freeze([
   { value: 'all', label: '全部', icon: LayoutList },

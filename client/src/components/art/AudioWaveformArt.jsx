@@ -24,7 +24,7 @@ const COMPACT_ENVELOPE = [
 export default function AudioWaveformArt({
   variant = 'card',
   compact = false,
-  accent = 'amber',
+  accent = 'studio',
   progress = null,
   className = '',
 }) {
@@ -38,7 +38,7 @@ export default function AudioWaveformArt({
   const usableWidth = viewWidth - padX * 2
   const step = usableWidth / (heights.length - 1)
   const barWidth = isMini ? 2.6 : 2.8
-  const accentColor = accent === 'purple' ? '#A47CF3' : '#f59e0b'
+  const accentColor = accent === 'purple' ? '#A47CF3' : '#f4f4f6'
   const hasProgress = typeof progress === 'number' && Number.isFinite(progress)
 
   return (

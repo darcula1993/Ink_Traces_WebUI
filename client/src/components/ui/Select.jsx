@@ -1,6 +1,8 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Check } from 'lucide-react'
+import { computeSelectPosition } from './selectPosition.js'
+import { MOBILE_MAX_WIDTH } from '../../lib/viewportMode.js'
 import './select.css'
 
 // Themed single-select dropdown (replaces native <select>). Focus stays on the trigger; the
@@ -18,15 +20,36 @@ export default function Select({ value, onChange, options, ariaLabel, placeholde
   const selectedIndex = list.findIndex(o => o.value === value)
   const selected = list[selectedIndex]
 
-  const place = () => {
+  const place = (measuredWidth = 0) => {
     const r = triggerRef.current?.getBoundingClientRect()
     if (!r) return
-    const maxH = 280
-    const below = window.innerHeight - r.bottom - 8
-    const up = below < Math.min(maxH, list.length * 34 + 12) && r.top > below
-    setPos({ left: r.left, width: Math.max(r.width, 160), top: up ? undefined : r.bottom + 4, bottom: up ? window.innerHeight - r.top + 4 : undefined, maxH: Math.max(120, Math.min(maxH, (up ? r.top : below) - 8)) })
+    const next = computeSelectPosition({
+      triggerRect: r,
+      optionCount: list.length,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      menuWidth: measuredWidth,
+      isMobile: window.innerWidth <= MOBILE_MAX_WIDTH,
+    })
+    if (next) setPos(next)
   }
-  useLayoutEffect(() => { if (open) place() }, [open])
+  useLayoutEffect(() => { if (open) place() }, [open, list.length])
+  useLayoutEffect(() => {
+    if (!open || !pos || !menuRef.current) return
+    const menuRect = menuRef.current.getBoundingClientRect()
+    if (!menuRect.width) return
+    const clamped = computeSelectPosition({
+      triggerRect: triggerRef.current?.getBoundingClientRect(),
+      optionCount: list.length,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      menuWidth: menuRect.width,
+      isMobile: window.innerWidth <= MOBILE_MAX_WIDTH,
+    })
+    if (clamped && (clamped.left !== pos.left || clamped.maxWidth !== pos.maxWidth)) {
+      setPos(clamped)
+    }
+  }, [open, pos, list.length])
   useEffect(() => {
     if (!open) return
     const outside = e => { if (!menuRef.current?.contains(e.target) && !triggerRef.current?.contains(e.target)) setOpen(false) }
@@ -69,7 +92,7 @@ export default function Select({ value, onChange, options, ariaLabel, placeholde
         <ChevronDown size={14} aria-hidden="true" />
       </button>
       {open && pos && createPortal(
-        <ul ref={menuRef} id={`${uid}-list`} role="listbox" aria-label={ariaLabel} className="ui-select-menu" style={{ left: pos.left, minWidth: pos.width, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxH }} onPointerDown={e => e.preventDefault()}>
+        <ul ref={menuRef} id={`${uid}-list`} role="listbox" aria-label={ariaLabel} className="ui-select-menu" style={{ left: pos.left, minWidth: pos.width, maxWidth: pos.maxWidth, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxH }} onPointerDown={e => e.preventDefault()}>
           {list.map((o, i) => (
             <li key={o.value} id={`${uid}-o${i}`} role="option" aria-selected={o.value === value} aria-disabled={o.disabled || undefined} data-value={o.value} data-active={i === active} className="ui-select-option" onPointerEnter={() => setActive(i)} onClick={() => choose(i)}>
               <span>{o.label}</span>{o.value === value && <Check size={14} aria-hidden="true" />}

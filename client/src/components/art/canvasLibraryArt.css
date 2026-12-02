@@ -1,6 +1,6 @@
-/* OBSIDIAN-AMBER-20261122: Micro-Ink Precision vector styling & dark subtle surfaces.
- * Palette: pitch obsidian (#050507 / #0b0b0e / #111116), structure lines rgba(245,245,247,0.14-0.34),
- * molten amber #f59e0b strictly <= 15% visual area per graphic. Respects prefers-reduced-motion / contrast / forced-colors.
+/* STUDIO-MONO-CORE-20261202: Micro-Ink Precision vector styling & dark subtle surfaces.
+ * Palette: neutral graphite (#08080a / #101013 / #16161b), structure lines rgba(245,245,247,0.14-0.34),
+ * studio titanium white #f4f4f6 accent strictly restrained. Respects prefers-reduced-motion / contrast / forced-colors.
  */
 
 .ila-svg {
@@ -13,10 +13,10 @@
   --ila-fill-xs: rgba(255, 255, 255, 0.02);
   --ila-fill-sm: rgba(255, 255, 255, 0.032);
   --ila-fill-md: rgba(255, 255, 255, 0.048);
-  --ila-surface: var(--surface-1, #0b0b0e);
-  --ila-accent: var(--accent, #f59e0b);
-  --ila-accent-soft: rgba(var(--accent-rgb, 245, 158, 11), 0.14);
-  --ila-accent-halo: rgba(var(--accent-rgb, 245, 158, 11), 0.16);
+  --ila-surface: var(--surface-1, #101013);
+  --ila-accent: var(--accent, #f4f4f6);
+  --ila-accent-soft: rgba(var(--accent-rgb, 244, 244, 246), 0.11);
+  --ila-accent-halo: rgba(var(--accent-rgb, 244, 244, 246), 0.16);
   --ila-audio-violet: var(--cv-port-audio, #a47cf3);
   --ila-warn: var(--warning, #fbbf24);
   --ila-danger: var(--danger, #f87171);
@@ -68,7 +68,7 @@
   fill: rgba(164, 124, 243, 0.065);
 }
 .ila-waveform.is-card .ila-wave-halo {
-  fill: rgba(var(--accent-rgb, 245, 158, 11), 0.07);
+  fill: rgba(var(--accent-rgb, 244, 244, 246), 0.07);
 }
 .ila-waveform .ila-wave-arcs {
   stroke: rgba(245, 245, 247, 0.085);
@@ -84,13 +84,13 @@
   fill: rgba(164, 124, 243, 0.44);
 }
 .ila-waveform .ila-wave-bar.is-peak {
-  fill: rgba(var(--accent-rgb, 245, 158, 11), 0.68);
+  fill: rgba(var(--accent-rgb, 244, 244, 246), 0.68);
 }
 .ila-waveform .ila-wave-bar.is-played {
-  fill: rgba(var(--accent-rgb, 245, 158, 11), 0.90);
+  fill: rgba(var(--accent-rgb, 244, 244, 246), 0.92);
 }
 .ila-waveform .ila-wave-playhead {
-  stroke: rgba(var(--accent-rgb, 245, 158, 11), 0.60);
+  stroke: rgba(var(--accent-rgb, 244, 244, 246), 0.65);
 }
 .ila-waveform.is-playing .ila-wave-bar.is-played,
 .ila-waveform.is-playing .ila-wave-bar.is-peak {
@@ -261,21 +261,21 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(5, 5, 7, 0.74);
+  background: rgba(8, 8, 10, 0.76);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
 .cv-file-drop-frame {
   position: absolute;
   inset: 14px;
-  border: 1px dashed rgba(var(--accent-rgb, 245, 158, 11), 0.56);
+  border: 1px dashed rgba(var(--accent-rgb, 244, 244, 246), 0.48);
   border-radius: 10px;
 }
 .cv-file-drop-corner {
   position: absolute;
   width: 22px;
   height: 22px;
-  border-color: var(--accent, #f59e0b);
+  border-color: var(--accent, #f4f4f6);
   border-style: solid;
   border-width: 0;
 }
@@ -290,8 +290,8 @@
   gap: 8px;
   padding: 20px 28px;
   border-radius: 10px;
-  background: rgba(17, 17, 22, 0.92);
-  border: 1px solid rgba(var(--accent-rgb, 245, 158, 11), 0.38);
+  background: rgba(20, 20, 24, 0.92);
+  border: 1px solid rgba(var(--accent-rgb, 244, 244, 246), 0.30);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
   text-align: center;
 }
@@ -321,7 +321,7 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .cv-file-drop-overlay {
-    background: rgba(5, 5, 7, 0.92);
+    background: rgba(8, 8, 10, 0.92);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

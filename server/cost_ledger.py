@@ -45,6 +45,7 @@ VIDEO_MODEL_LABELS = {
 }
 AUDIO_MODEL_LABELS = {
     'seed-audio-1.0': 'Seed Audio 1.0',
+    'seed-audio-1.5': 'Seed Audio 1.5',
 }
 BUCKETS = ('billable', 'result_unknown', 'failed', 'cancelled', 'active')
 BUCKET_LABELS = {

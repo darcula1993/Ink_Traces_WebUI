@@ -4,8 +4,8 @@ import useTaskEcho from './useTaskEcho'
 import {imageParameterIssues} from '../../lib/imageGenerationRules'
 import {isBusyTaskStatus,isFailureTaskStatus} from '../../lib/taskStatus'
 import {resolveKeyframeRoles} from '../../lib/canvasReferences'
-import {effectiveVideoModel,videoCapabilities,videoRatio} from '../../lib/videoGenerationRules'
-import {canvasAudioParams,canvasAudioIssue} from '../../lib/generationSettings'
+import {effectiveVideoModel,videoCapabilities,videoRatio,videoParameterError} from '../../lib/videoGenerationRules'
+import {audioCapabilities,canvasAudioParams,canvasAudioIssue} from '../../lib/generationSettings'
 import {taskFailure} from '../../lib/canvasTaskEcho'
 
 const EMPTY={}
@@ -21,25 +21,27 @@ export function quickGenerationBlock(node,provider,blockedReason=''){
 export default function useNodeGeneration({node,provider,inputAssets=[],workflowId,blockedReason='',resultUnknown=false,mentionIssues=[],onPatch}) {
  const generation=!!node&&['image','video','audio'].includes(node.type)
  const params=node?.params||EMPTY,task=node?.task
- const model=effectiveVideoModel(params.model,provider?.models),spec=videoCapabilities(model)
+ const videoAdapter=provider?.provider||provider?.id
+ const model=effectiveVideoModel(params.model,provider?.models),spec=videoCapabilities(model,videoAdapter)
  const inputImages=inputAssets.filter(asset=>asset.kind==='image')
  const ratio=videoRatio(model,params.video_mode,inputImages.length>0,params.ratio||'16:9')
  const unsupported=node?.type==='video'&&!!provider&&!!params.model&&!provider.models?.some(item=>item.id===params.model)
+ const videoParamError=node?.type==='video'&&!!provider&&!unsupported?videoParameterError({model,provider:videoAdapter,duration:params.duration??5,resolution:params.resolution||'720p',ratio:ratio.value,outputFormat:params.output_format||'mp4'}):''
  const frames=node?resolveKeyframeRoles(node,inputAssets):{issues:[]}
  const imageAdapter=provider?.provider||provider?.id
  const imageMetadata=useCanvasImageMetadata(workflowId,inputImages,node?.type==='image')
  const imageDimensions=useImageDimensionDraft(params,patch=>node&&onPatch(node.id,{params:{...params,...patch}}),node?.id)
  const imageIssues=node?.type==='image'&&provider?imageParameterIssues(imageAdapter,params,imageMetadata.references,provider.capability_model||provider.model):[]
  const imageInvalid=node?.type==='image'&&(imageIssues.length>0||(['ark','cupsy'].includes(imageAdapter)&&!!imageDimensions.error))
- const audioParams=canvasAudioParams(params),audioIssue=node?.type==='audio'?canvasAudioIssue(params,{image:inputAssets.filter(a=>a.kind==='image').length,audio:inputAssets.filter(a=>a.kind==='audio').length}):null
+ const audioParams=canvasAudioParams(params,provider),audioSpec=audioCapabilities(audioParams.model),audioIssue=node?.type==='audio'?canvasAudioIssue(params,{image:inputImages.length,video:inputAssets.filter(a=>a.kind==='video').length,audio:inputAssets.filter(a=>a.kind==='audio').length},provider):null,audioPromptIssue=node?.type==='audio'&&typeof node.text==='string'&&node.text.trim().length>audioSpec.maxPromptChars?`音频提示词不能超过 ${audioSpec.maxPromptChars} 个字符`:null
  const failure=!!task&&isFailureTaskStatus(task.status)
  // NODE-ECHO-20261115: failure class from the task detail (FAILURE-CLASS contract); absent → nothing extra shown.
  const taskDetail=useTaskEcho(task,failure&&generation),failureClass=failure?taskFailure(task.failure||taskDetail?.failure,{resultUnknown,status:task.status}):null
  const selection=node?.providerSelection
- const disabledReason=!generation?'':blockedReason||(isBusyTaskStatus(task?.status)?(task.status==='unknown'||(task.status==='submitting'&&!task.id)?'提交结果未知：请先核查并关联已有任务，不会重新生成':'任务进行中，完成后才能再次生成'):!provider?(selection?'节点所选接口已停用或不可用，请重新选择接口':'请先为节点选择接口'):unsupported?'当前接口不支持原模型，请选择受支持的模型':imageInvalid?(imageIssues.join('；')||imageDimensions.error||'图片参数不适用于当前接口'):audioIssue?audioIssue:mentionIssues.length?mentionIssues.join('；'):'')
+ const disabledReason=!generation?'':blockedReason||(isBusyTaskStatus(task?.status)?(task.status==='unknown'||(task.status==='submitting'&&!task.id)?'提交结果未知：请先核查并关联已有任务，不会重新生成':'任务进行中，完成后才能再次生成'):!provider?(selection?'节点所选接口已停用或不可用，请重新选择接口':'请先为节点选择接口'):unsupported?'当前接口不支持原模型，请选择受支持的模型':videoParamError?videoParamError:imageInvalid?(imageIssues.join('；')||imageDimensions.error||'图片参数不适用于当前接口'):(audioIssue||audioPromptIssue)?(audioIssue||audioPromptIssue):mentionIssues.length?mentionIssues.join('；'):'')
  const estimateReferences=node?.type==='image'?imageMetadata.references:inputAssets
  const imageIssue=node?.type==='image'?(imageIssues[0]||(['ark','cupsy'].includes(imageAdapter)&&imageDimensions.error)||''):''
  // Image parameter checks need the reference metadata; a card click waits for it before deciding.
  const ready=node?.type!=='image'||!workflowId||imageMetadata.references.every(reference=>!reference.metadataLoading)
- return {ready,generation,params,model,spec,ratio,unsupported,frames,inputImages,imageAdapter,imageMetadata,imageDimensions,imageIssues,imageInvalid,audioParams,audioIssue,failure,failureClass,disabledReason,estimateReferences,imageIssue}
+ return {ready,generation,params,model,spec,ratio,unsupported,videoParamError,frames,inputImages,imageAdapter,imageMetadata,imageDimensions,imageIssues,imageInvalid,audioParams,audioSpec,audioIssue,audioPromptIssue,failure,failureClass,disabledReason,estimateReferences,imageIssue}
 }

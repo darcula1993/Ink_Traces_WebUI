@@ -1,8 +1,8 @@
 import React from 'react'
 
-export default function SegmentedControl({ value, options, onChange, label }) {
+export default function SegmentedControl({ value, options, onChange, label, className = '' }) {
   return (
-    <div className="liquid-segmented inline-flex p-0.5" role="group" aria-label={label}>
+    <div className={`liquid-segmented inline-flex p-0.5 ${className}`.trim()} role="group" aria-label={label}>
       {options.map(({ value: optionValue, label: optionLabel, icon: Icon }) => {
         const active = value === optionValue
         return (

@@ -103,7 +103,7 @@ def _matching(node, task_id):
 
 GENERATION_TYPES = ('image', 'video', 'audio')
 # client canConnect (canvasReferences.js): target type -> accepted source media kinds; text feeds all.
-ACCEPTS = {'image': ('image',), 'video': ('image', 'video', 'audio'), 'audio': ('image', 'audio')}
+ACCEPTS = {'image': ('image',), 'video': ('image', 'video', 'audio'), 'audio': ('image', 'video', 'audio')}
 
 
 def _is_endpoint_id(value):
@@ -115,7 +115,7 @@ def _allowed_snapshot_param_keys(node_type):
     if node_type == 'image':
         return IMAGE_FIELDS | {'model', 'ratio', 'resolution'}
     if node_type == 'video':
-        return {'model', 'ratio', 'resolution', 'duration', 'video_mode', 'omni_reference_task_type', 'generate_audio'}
+        return {'model', 'ratio', 'resolution', 'duration', 'video_mode', 'omni_reference_task_type', 'generate_audio', 'output_format'}
     if node_type == 'audio':
         return store.AUDIO_FIELDS | {'model'}
     return frozenset()
@@ -266,6 +266,9 @@ def _reconstruct_legacy_params(task_type, task_params):
             coerced = _coerce_bool(task_params.get('generate_audio'))
             if coerced is not None:
                 raw['generate_audio'] = coerced
+        output_format = task_params.get('output_format')
+        if isinstance(output_format, str) and output_format.strip():
+            raw['output_format'] = output_format.strip().lower()
     elif task_type == 'audio':
         if 'speaker' in task_params:
             speaker = task_params.get('speaker')
@@ -280,6 +283,9 @@ def _reconstruct_legacy_params(task_type, task_params):
             coerced = _coerce_bool(task_params.get('enable_subtitle'))
             if coerced is not None:
                 raw['enable_subtitle'] = coerced
+        subtitle_format = task_params.get('subtitle_format')
+        if isinstance(subtitle_format, str) and subtitle_format.strip():
+            raw['subtitle_format'] = subtitle_format.strip().lower()
     return _sanitize_params(task_type, raw)
 
 

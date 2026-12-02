@@ -67,12 +67,12 @@ export function TaskPreview({ item, compact = true, trash = false }) {
       <div className="absolute inset-0 overflow-hidden bg-black">
         <CodeRainCanvas status={item.status} compact={compact} />
         <div className="absolute inset-x-0 bottom-0 z-10 bg-black/80 px-3 py-2">
-          <div className="mb-1 flex items-center justify-between font-mono text-xs text-[#9fffc2]">
+          <div className="mb-1 flex items-center justify-between font-mono text-xs text-[#f4f4f6]">
             <span>{STATUS[item.status]?.label || '生成中'}</span>
             {item.progress > 0 && <span>{Math.min(100, item.progress)}%</span>}
           </div>
           <div className="h-1 overflow-hidden rounded-full bg-white/10">
-            <div className="h-full rounded-full bg-nexus-green transition-[width]" style={{ width: `${item.progress > 0 ? Math.min(100, item.progress) : 38}%` }} />
+            <div className="h-full rounded-full bg-[#f4f4f6] transition-[width]" style={{ width: `${item.progress > 0 ? Math.min(100, item.progress) : 38}%` }} />
           </div>
         </div>
       </div>
@@ -145,10 +145,12 @@ export function TaskPreview({ item, compact = true, trash = false }) {
   }
   if (item.status === 'failed') {
     return (
-      <div className={`absolute inset-0 flex flex-col items-center justify-center gap-3 p-5 text-center ${item.resultUnknown ? 'text-nexus-amber' : 'text-nexus-red'}`}>
-        {item.resultUnknown ? <CircleHelp size={28} /> : <AlertTriangle size={28} />}
+      <div className={`task-preview-failed absolute inset-0 flex flex-col items-center justify-center gap-3 p-5 text-center ${item.resultUnknown ? 'text-nexus-amber' : 'text-nexus-red'}`}>
+        {item.resultUnknown
+          ? <CircleHelp size={28} className="task-preview-failed-icon shrink-0" />
+          : <AlertTriangle size={28} className="task-preview-failed-icon shrink-0" />}
         {item.resultUnknown && <strong className="text-xs">结果未知，可能已计费</strong>}
-        <span className="line-clamp-3 break-all text-xs leading-5">{item.error || '任务执行失败'}</span>
+        <span className="task-preview-failed-text line-clamp-3 break-words text-xs leading-5">{item.error || '任务执行失败'}</span>
       </div>
     )
   }

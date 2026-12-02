@@ -261,7 +261,7 @@ def test_reject_invalid_reference_group_and_huge_number(client):
 
 
 @pytest.mark.parametrize('source_type,target_type,allowed', [
-    (source, target, target in {'text': {'image', 'video', 'audio'}, 'image': {'image', 'video', 'audio'}, 'video': {'video'}, 'audio': {'video', 'audio'}}[source])
+    (source, target, target in {'text': {'image', 'video', 'audio'}, 'image': {'image', 'video', 'audio'}, 'video': {'video', 'audio'}, 'audio': {'video', 'audio'}}[source])
     for source in ('text', 'image', 'video', 'audio') for target in ('text', 'image', 'video', 'audio')
 ])
 def test_connection_type_matrix(client, source_type, target_type, allowed):

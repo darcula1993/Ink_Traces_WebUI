@@ -306,7 +306,7 @@ def _config_profile_data(config, kind, adapter):
         poll = config_v2.polling(config, 'audio')
         default_endpoint = config_v2.DEFAULTS['providers']['cupsy']['endpoint']
         model = str(view.get('model') or '').strip()
-        if model not in {'', 'seed-audio-1.0'}:
+        if model not in {'', 'seed-audio-1.0', 'seed-audio-1.5'}:
             model = 'seed-audio-1.0'
         raw = {
             'endpoint': (view.get('endpoint') or default_endpoint).strip(),
@@ -437,7 +437,7 @@ def _settings(data, kind, adapter):
     if adapter == 'cupsy':
         supported = {
             'image': {'seedream-5.0-pro'},
-            'audio': {'seed-audio-1.0'},
+            'audio': {'seed-audio-1.0', 'seed-audio-1.5'},
             'video': {'seedance-2.5', 'seedance-2.5-moderated', 'dreamina-seedance-2.5'},
         }[kind]
         model = result.get('model', '')
@@ -615,7 +615,7 @@ _KIND_LABELS = {'image': '图像生成', 'video': '视频生成', 'audio': '音�
 _ADAPTER_LABELS = {'ark': 'BytePlus Ark', 'cupsy': 'Cupsy'}
 _CUPSY_MODELS = {
     'image': {'seedream-5.0-pro'},
-    'audio': {'seed-audio-1.0'},
+    'audio': {'seed-audio-1.0', 'seed-audio-1.5'},
     'video': {'seedance-2.5', 'seedance-2.5-moderated', 'dreamina-seedance-2.5'},
 }
 _CUPSY_DEFAULT_MODELS = {'image': 'seedream-5.0-pro', 'audio': 'seed-audio-1.0', 'video': 'seedance-2.5'}

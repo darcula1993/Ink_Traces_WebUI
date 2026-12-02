@@ -1,5 +1,5 @@
-/* V24-W3-EXPORT-PACK-20261121: Obsidian & Amber overlay for scene asset pack export.
- * Glass blur stays on the modal overlay only; amber accent reserved for focus/selection/primary CTA. */
+/* V24-W3-EXPORT-PACK-20261121 / STUDIO-MONO-CANVAS-20261202: Pure Studio Monochrome overlay for scene asset pack export.
+ * Glass blur stays on the modal overlay only; titanium white reserved for focus/selection/primary CTA. */
 
 .cv-ep-overlay {
   position: fixed;
@@ -49,7 +49,7 @@
 
 .cv-ep-title-group > svg {
   margin-top: 3px;
-  color: var(--accent, #f59e0b);
+  color: #f4f4f6;
   flex-shrink: 0;
 }
 
@@ -100,7 +100,7 @@
 
 .cv-ep-icon-btn:focus-visible,
 .cv-ep-scope-btn:focus-visible {
-  outline: 2px solid var(--border-focus, rgba(var(--accent-rgb, 245, 158, 11), .72));
+  outline: 2px solid var(--cv-focus, #f4f4f6);
   outline-offset: 1px;
 }
 
@@ -138,9 +138,9 @@
 }
 
 .cv-ep-scope-btn.is-active {
-  background: var(--accent-soft, rgba(var(--accent-rgb, 245, 158, 11), .14));
-  border-color: var(--accent, #f59e0b);
-  color: #fcd34d;
+  background: rgba(255, 255, 255, .12);
+  border-color: rgba(255, 255, 255, .34);
+  color: #ffffff;
   font-weight: 500;
 }
 
@@ -244,7 +244,7 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent-hover, #fbbf24);
+  color: #f4f4f6;
   min-width: 30px;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -294,8 +294,9 @@
   padding: 1px 6px;
   border-radius: 999px;
   font-size: 11px;
-  background: var(--accent-soft, rgba(var(--accent-rgb, 245, 158, 11), .14));
-  color: #fcd34d;
+  border: 1px solid rgba(255, 255, 255, .30);
+  background: rgba(255, 255, 255, .12);
+  color: #ffffff;
   flex-shrink: 0;
 }
 

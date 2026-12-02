@@ -6,6 +6,7 @@ import { Braces, Copy, FileImage, Grid3X3, Send, SlidersHorizontal, Trash2, Uplo
 import IconButton from './ui/IconButton'
 import useModalFocus, { isTopModal } from './ui/useModalFocus'
 import { DropTargetReticle, PngInfoDropArt } from './art/ShellEmptyArt'
+import './mobileModals.css'
 
 const PARAM_LABELS = {
   aspect_ratio: '画幅',

@@ -97,7 +97,7 @@
 
 .cv-surface {
   position:relative;
-  overflow:hidden;
+  overflow:clip;
   flex:1;
   min-height:360px;
   touch-action:none;
@@ -441,7 +441,7 @@
 
 .cv-upload-progress-icon {
   flex:0 0 auto;
-  color:var(--accent, #f59e0b);
+  color:var(--cv-green, #f4f4f6);
 }
 
 .cv-upload-progress-text {
@@ -457,7 +457,7 @@
   flex:0 0 auto;
   font-variant-numeric:tabular-nums;
   font-family:var(--font-mono, monospace);
-  color:var(--accent, #f59e0b);
+  color:var(--cv-green, #f4f4f6);
   font-weight:600;
 }
 
@@ -472,7 +472,7 @@
 .cv-upload-progress-bar {
   height:100%;
   border-radius:999px;
-  background:var(--accent, #f59e0b);
+  background:var(--cv-green, #f4f4f6);
   transition:width 120ms ease-out;
 }
 
@@ -699,10 +699,10 @@
 .cv-prompt-library-popover{position:fixed;left:8px;bottom:8px;z-index:60;width:360px;max-width:calc(100vw - 16px);color:var(--text,#f5f5f7);padding:8px;border:1px solid var(--glass-rim);border-radius:var(--glass-radius, 14px);background:var(--glass-float-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:var(--glass-float-shadow)}
 .cv-prompt-library-search{display:flex;align-items:center;gap:6px;padding:0 8px;height:32px;border:1px solid rgba(255,255,255,.12);border-radius:6px}
 .cv-prompt-library-search input,.cv-prompt-library-search input:focus,.cv-prompt-library-search input:focus-visible{flex:1;min-width:0;background:transparent;border:0;outline:0!important;box-shadow:none!important;color:inherit;font-size:13px}
-.cv-prompt-library-search:focus-within{border-color:var(--accent,#f59e0b)}
+.cv-prompt-library-search:focus-within{border-color:var(--cv-focus,#f4f4f6)}
 .cv-prompt-library-list{max-height:220px;overflow-y:auto;margin-top:8px;display:flex;flex-direction:column;gap:4px}
 .cv-prompt-library-option{display:block;width:100%;justify-content:flex-start;align-items:flex-start;text-align:left;padding:6px 8px;border-radius:6px;border:1px solid transparent;font-size:12px;line-height:1.5;color:inherit;background:transparent;cursor:pointer}
-.cv-prompt-library-option.is-active{border-color:var(--accent,#f59e0b);background:rgba(255,255,255,.06)}
+.cv-prompt-library-option.is-active{border-color:rgba(255,255,255,.30);background:rgba(255,255,255,.12)}
 .cv-prompt-library-empty{padding:16px 8px;text-align:center;font-size:12px;color:var(--text-2,#a3a3ad)}
 /* FIX-B2-20261114 #3: portalled out of the node panel, fixed next to the trigger (position from JS). */
 .cv-prompt-library-popover.is-floating{bottom:auto;margin:0;z-index:40;display:flex;flex-direction:column;box-sizing:border-box;box-shadow:var(--glass-float-shadow)}
@@ -733,9 +733,9 @@
   gap: 3px;
   padding: 1px 6px;
   border-radius: 999px;
-  border: 1px solid rgba(var(--accent-rgb, 245, 158, 11), .45);
-  background: var(--accent-soft, rgba(245, 158, 11, .14));
-  color: var(--btn-active-text, #fcd34d);
+  border: 1px solid rgba(255, 255, 255, .30);
+  background: rgba(255, 255, 255, .12);
+  color: #ffffff;
   font-size: 11px;
   line-height: 15px;
   font-weight: 500;
@@ -763,7 +763,7 @@
   color: var(--cv-text);
 }
 .canvas-studio .cv-node-final-toggle.is-finalized {
-  color: var(--accent, #f59e0b);
+  color: #ffffff;
 }
 .canvas-studio .cv-world.is-lod-low .cv-node .cv-node-final-toggle {
   visibility: hidden;
@@ -794,9 +794,9 @@
   gap: 5px;
 }
 .cv-version-popover .cv-version-final-toggle.is-finalized {
-  border-color: rgba(var(--accent-rgb, 245, 158, 11), .45);
-  background: var(--accent-soft, rgba(245, 158, 11, .14));
-  color: var(--btn-active-text, #fcd34d);
+  border-color: rgba(255, 255, 255, .30);
+  background: rgba(255, 255, 255, .12);
+  color: #ffffff;
 }
 .cv-version-meta .cv-version-final {
   display: inline-flex;
@@ -804,9 +804,9 @@
   gap: 2px;
   padding: 0 5px;
   border-radius: 999px;
-  border: 1px solid rgba(var(--accent-rgb, 245, 158, 11), .42);
-  background: var(--accent-soft, rgba(245, 158, 11, .14));
-  color: var(--btn-active-text, #fcd34d);
+  border: 1px solid rgba(255, 255, 255, .30);
+  background: rgba(255, 255, 255, .12);
+  color: #ffffff;
   font-size: 10px;
   line-height: 15px;
 }

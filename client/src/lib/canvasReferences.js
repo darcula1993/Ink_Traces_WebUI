@@ -3,11 +3,18 @@ import {deletedInputIssues} from './canvasMediaStatus.js'
 export {referenceTokenPattern}
 // One ordering and compatibility contract for cards, controls and submission.
 export const mediaKind = node => node?.type === 'asset' ? node.asset?.kind : node?.type
+export function isPcmAudioAsset(asset) {
+  if (!asset || typeof asset !== 'object') return false
+  const mime = String(asset.mime_type || '').trim().toLowerCase()
+  if (mime === 'audio/pcm' || mime === 'audio/x-pcm' || mime.startsWith('audio/l16')) return true
+  const stripQuery = value => String(value || '').split(/[?#]/)[0].trim().toLowerCase()
+  return stripQuery(asset.name).endsWith('.pcm') || stripQuery(asset.url).endsWith('.pcm')
+}
 export function canConnect(source, target) {
   if (!source || !target || source.id === target.id || !['image','video','audio'].includes(target.type)) return false
   const kind = mediaKind(source)
   if (kind === 'text') return true // Legacy prompt nodes remain readable.
-  return ({image:['image'],video:['image','video','audio'],audio:['image','audio']}[target.type] || []).includes(kind)
+  return ({image:['image'],video:['image','video','audio'],audio:['image','video','audio']}[target.type] || []).includes(kind)
 }
 export function resolveNodeInputs(node, nodes, edges) {
   const byId = new Map(nodes.map(item => [item.id,item])), assets = [], texts = [], issues = []

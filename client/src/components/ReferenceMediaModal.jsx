@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { AudioLines, Film, Image as ImageIcon, X } from 'lucide-react'
 import IconButton from './ui/IconButton'
 import useModalFocus, { isTopModal } from './ui/useModalFocus'
+import './mobileModals.css'
 
 const MEDIA_LABELS = {
   image: '参考图片预览',

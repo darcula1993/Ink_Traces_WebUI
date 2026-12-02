@@ -228,11 +228,13 @@ def _number(value, minimum=-1000000, maximum=1000000):
 # Prompt reference mentions use the skill-style @图片N/@视频N/@音频N labels (user 2026-11-14).
 MENTION_KEY = re.compile(r'@(?:图片|视频|音频)[1-9][0-9]*')
 LEGACY_MENTION_KEY = re.compile(r'\[(?:Image|Video|Audio)[1-9][0-9]*\]')
-# Canvas audio node options mirror the Cupsy Seed Audio 1.0 values accepted by /api/audio/generate.
-AUDIO_FIELDS = {'speaker', 'output_format', 'sample_rate', 'enable_subtitle'}
+# Canvas audio node options mirror the Cupsy Seed Audio 1.0 / 1.5 values accepted by /api/audio/generate.
+AUDIO_FIELDS = {'speaker', 'output_format', 'sample_rate', 'enable_subtitle', 'subtitle_format'}
 AUDIO_SPEAKERS = ('vivi', 'mindy', 'kian', 'jess', 'opal')
-AUDIO_FORMATS = ('mp3', 'wav', 'ogg_opus')
+AUDIO_FORMATS = ('mp3', 'wav', 'ogg_opus', 'pcm')
 AUDIO_SAMPLE_RATES = (8000, 16000, 24000, 32000, 44100, 48000)
+AUDIO_SUBTITLE_FORMATS = ('srt', 'jsonl')
+VIDEO_FORMATS = ('mp4', 'mov')
 
 
 def _validate_audio_field(key, value):
@@ -241,12 +243,15 @@ def _validate_audio_field(key, value):
             raise CanvasError('预设声线仅支持自动或 ' + '、'.join(AUDIO_SPEAKERS))
     elif key == 'output_format':
         if not isinstance(value, str) or value not in AUDIO_FORMATS:
-            raise CanvasError('音频格式仅支持 MP3、WAV 或 OGG Opus')
+            raise CanvasError('音频格式仅支持 MP3、WAV、OGG Opus 或 PCM')
     elif key == 'sample_rate':
         if type(value) is not int or value not in AUDIO_SAMPLE_RATES:
             raise CanvasError('音频采样率仅支持 8000、16000、24000、32000、44100 或 48000')
     elif key == 'enable_subtitle' and type(value) is not bool:
         raise CanvasError('字幕开关必须为布尔值')
+    elif key == 'subtitle_format':
+        if not isinstance(value, str) or value not in AUDIO_SUBTITLE_FORMATS:
+            raise CanvasError('字幕格式仅支持 SRT 或 JSONL')
 
 
 HEX32 = re.compile(r'[0-9a-f]{32}')
@@ -272,6 +277,9 @@ def _validate_node_params(node_type, params, *, allow_legacy=True):
     for key, value in params.items():
         if node_type == 'audio' and key in AUDIO_FIELDS:
             _validate_audio_field(key, value)
+        elif node_type == 'video' and key == 'output_format':
+            if not isinstance(value, str) or value not in VIDEO_FORMATS:
+                raise CanvasError('视频格式仅支持 MP4 或 MOV')
         elif key in AUDIO_FIELDS - IMAGE_FIELDS:
             raise CanvasError('此参数仅适用于音频生成节点')
         elif key in IMAGE_FIELDS:
@@ -699,7 +707,7 @@ def validate_document(document, workflow_id):
     types = {node['id']: node['type'] for node in nodes}
     source_types = {node['id']: node['asset']['kind'] if node['type'] == 'asset' else node['type'] for node in nodes}
     targets = {'text': {'image', 'video', 'audio'}, 'image': {'image', 'video', 'audio'},
-               'video': {'video'}, 'audio': {'video', 'audio'}}
+               'video': {'video', 'audio'}, 'audio': {'video', 'audio'}}
     adjacency = {node_id: [] for node_id in seen}
     indegree = {node_id: 0 for node_id in seen}
     for edge in edges:
@@ -888,11 +896,16 @@ def _detect_media(path):
     elif head[:3] == b'ID3' or (len(head) >= 2 and head[0] == 255 and head[1] & 0xe0 == 0xe0):
         media = ('audio/mpeg', '.mp3', {'mp3'})
     elif len(head) >= 12 and head[4:8] == b'ftyp':
-        media = ('video/mp4', '.mp4', {'mov', 'mp4'})
+        if head[8:12] == b'qt  ':
+            media = ('video/quicktime', '.mov', {'mov', 'mp4'})
+        else:
+            media = ('video/mp4', '.mp4', {'mov', 'mp4'})
+    elif len(head) >= 8 and head[4:8] in (b'wide', b'moov', b'mdat', b'free'):
+        media = ('video/quicktime', '.mov', {'mov'})
     elif head[:4] == b'\x1aE\xdf\xa3':
         media = ('video/webm', '.webm', {'matroska', 'webm'})
     if media is None:
-        raise CanvasError('仅支持 PNG/JPEG/WebP/GIF、MP4/WebM、MP3/WAV/OGG 媒体')
+        raise CanvasError('仅支持 PNG/JPEG/WebP/GIF、MP4/MOV/WebM、MP3/WAV/OGG 媒体')
     # Inspect the actual container and streams, not the client-provided MIME or filename.
     # Network protocols are disabled; probing is bounded and never invokes a shell.
     try:

@@ -4,6 +4,7 @@ import {resolveNodeInputs} from './canvasReferences.js'
 import {BUSY_TASK_STATUSES} from './taskStatus.js'
 import {estimateBytePlusVideoCost,estimateImageParamsCost} from './byteplusPricing.js'
 import {effectiveVideoModel,videoRatio,videoParameterError} from './videoGenerationRules.js'
+import {audioCapabilities,canvasAudioParams,canvasAudioIssue} from './generationSettings.js'
 
 const GENERATION = new Set(['image', 'video', 'audio'])
 const BUSY = new Set(BUSY_TASK_STATUSES)
@@ -19,10 +20,12 @@ export function estimateNodeCost(node, provider, references = []) {
   const params = node.params || {}, model = effectiveVideoModel(params.model, provider.models)
   if (!provider.models?.some(item => item.id === model)) return { known: false, reason: '接口不支持此模型' }
   const ratio = videoRatio(model, params.video_mode, references.some(asset => asset.kind === 'image'), params.ratio || '16:9').value
-  const error = videoParameterError({ model, ratio, resolution: params.resolution || '720p', duration: params.duration ?? 5 })
+  const adapter = provider.provider || provider.id
+  const error = videoParameterError({ model, provider: adapter, ratio, resolution: params.resolution || '720p', duration: params.duration ?? 5, outputFormat: params.output_format || 'mp4' })
   if (error) return { known: false, reason: error }
   const videos = params.video_mode === 'keyframe' ? [] : references.filter(asset => asset.kind === 'video').map(asset => ({ ...asset, duration: Number(asset.duration) > 0 ? Number(asset.duration) : undefined }))
-  const estimate = estimateBytePlusVideoCost({ model, provider: provider.provider, resolution: params.resolution || '720p', ratio, duration: params.duration ?? 5, referenceVideos: videos })
+  const estimate = estimateBytePlusVideoCost({ model, provider: adapter, resolution: params.resolution || '720p', ratio, duration: params.duration ?? 5, referenceVideos: videos })
+  if (!estimate.known) return { known: false, reason: '当前分辨率暂无价格资料' }
   return { known: true, min: estimate.minimumCost, max: estimate.maximumCost, assumed: estimate.inputDurationAssumed || estimate.ratioAssumed }
 }
 
@@ -31,18 +34,30 @@ export function batchRunPlan(document, ids, { providerFor, isUnknownResult = () 
   for (const id of ids) {
     const node = document.nodes.find(item => item.id === id)
     if (!node || !GENERATION.has(node.type)) continue
+    const provider = providerFor(node)
+    let inputs = null
     const reason = (() => {
       if (isLocked(node.id) || BUSY.has(node.task?.status)) return node.task?.status === 'unknown' ? '上次提交结果未知，请先核查' : '任务进行中'
       if (isUnknownResult(node)) return '上次结果未知，可能已计费；请单独确认后再生成'
-      if (!providerFor(node)) return '未配置可用接口'
-      const inputs = resolveNodeInputs(node, document.nodes, document.edges)
+      if (!provider) return '未配置可用接口'
+      inputs = resolveNodeInputs(node, document.nodes, document.edges)
       if (inputs.issues.length) return inputs.issues[0]
       if (!inputs.prompt) return '未填写提示词'
+      if (node.type === 'audio') {
+        const counts = {
+          image: inputs.assets.filter(a => a.kind === 'image').length,
+          video: inputs.assets.filter(a => a.kind === 'video').length,
+          audio: inputs.assets.filter(a => a.kind === 'audio').length,
+        }
+        const issue = canvasAudioIssue(node.params || {}, counts, provider)
+        if (issue) return issue
+        const spec = audioCapabilities(canvasAudioParams(node.params || {}, provider).model)
+        if (inputs.prompt.length > spec.maxPromptChars) return `音频提示词不能超过 ${spec.maxPromptChars} 个字符`
+      }
       return null
     })()
     if (reason) { skipped.push({ node, reason }); continue }
-    const inputs = resolveNodeInputs(node, document.nodes, document.edges)
-    ready.push({ node, cost: estimateNodeCost(node, providerFor(node), inputs.assets) })
+    ready.push({ node, cost: estimateNodeCost(node, provider, inputs.assets) })
   }
   return { ready, skipped, total: summarizeCosts(ready.map(item => item.cost)) }
 }

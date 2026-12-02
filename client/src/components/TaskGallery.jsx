@@ -19,6 +19,9 @@ import MoveToFolderDialog from './library/MoveToFolderDialog.jsx'
 import EmptyTrashButton from './gallery/EmptyTrashButton.jsx'
 import { collectMedia, listMediaFolders, systemFolderId } from './gallery/taskLibrary.js'
 import { notifyLibraryChanged } from '../lib/librarySync.js'
+import useViewportMode from '../lib/useViewportMode'
+import BottomSheet from './ui/BottomSheet'
+import './gallery/taskMobile.css'
 
 function useLiveCallback(callback) {
   const ref = useRef(callback)
@@ -30,9 +33,14 @@ function TaskGallery({
   mode,
   showTypeBadge = false,
   allowTrash = false,
+  compactMobile = false,
   refreshToken,
   onReuseTask,
 }) {
+  const { isMobile } = useViewportMode()
+  const isCompactMobile = Boolean(isMobile && compactMobile)
+  const [compactSearchOpen, setCompactSearchOpen] = useState(false)
+  const compactSearchInputRef = useRef(null)
   const [tasks, setTasks] = useState([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -148,7 +156,7 @@ function TaskGallery({
   }, [])
 
   useEffect(() => {
-    if (!layoutMenuOpen && !filterMenuOpen) return undefined
+    if (isMobile || (!layoutMenuOpen && !filterMenuOpen)) return undefined
     const closeMenu = event => {
       if (event.type === 'keydown') {
         if (event.key !== 'Escape' || event.defaultPrevented) return
@@ -175,10 +183,10 @@ function TaskGallery({
       document.removeEventListener('pointerdown', closeMenu)
       document.removeEventListener('keydown', closeMenu)
     }
-  }, [filterMenuOpen, layoutMenuOpen, restoreMenuTriggerFocus])
+  }, [filterMenuOpen, isMobile, layoutMenuOpen, restoreMenuTriggerFocus])
 
   useEffect(() => {
-    if (!groupMenuOpen && !bulkGroupMenuOpen && !bulkDownloadMenuOpen) return undefined
+    if (isMobile || (!groupMenuOpen && !bulkGroupMenuOpen && !bulkDownloadMenuOpen)) return undefined
     const closeMenus = event => {
       if (event.type === 'keydown') {
         if (event.key !== 'Escape' || event.defaultPrevented) return
@@ -213,7 +221,7 @@ function TaskGallery({
       document.removeEventListener('pointerdown', closeMenus)
       document.removeEventListener('keydown', closeMenus)
     }
-  }, [bulkDownloadMenuOpen, bulkGroupMenuOpen, groupMenuOpen, restoreMenuTriggerFocus])
+  }, [bulkDownloadMenuOpen, bulkGroupMenuOpen, groupMenuOpen, isMobile, restoreMenuTriggerFocus])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 280)
@@ -393,6 +401,13 @@ function TaskGallery({
   }, [effectiveLoading, visibleItems.length])
 
   const categoryTotal = scopeReady ? total : 0
+  const loadedActiveCount = useMemo(
+    () => items.reduce((count, item) => count + (ACTIVE_STATUSES.has(item.status) ? 1 : 0), 0),
+    [items],
+  )
+  const activeIndicatorCount = effectiveView === 'active'
+    ? (scopeReady ? categoryTotal : loadedActiveCount)
+    : loadedActiveCount
   const selectedTaskCount = [...selectedKeys].filter(token => token.startsWith('task-')).length
   const activeFavoriteGroup = favoriteGroups.find(group => Number(group.id) === Number(favoriteGroup))
   const favoriteGroupLabel = favoriteGroup === 'ungrouped'
@@ -423,6 +438,18 @@ function TaskGallery({
     setBulkDownloadMenuOpen(false)
     setBulkGroupMenuOpen(false)
   }, [effectiveView, mode])
+
+  useEffect(() => {
+    if (!isCompactMobile || selectionMode) setCompactSearchOpen(false)
+  }, [isCompactMobile, selectionMode])
+
+  useEffect(() => {
+    if (!compactSearchOpen) return undefined
+    const frame = window.requestAnimationFrame(() => {
+      compactSearchInputRef.current?.focus({ preventScroll: true })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [compactSearchOpen])
 
   const loadNavigation = useCallback(async taskId => {
     navigationRequestRef.current.controller?.abort()
@@ -1097,12 +1124,424 @@ function TaskGallery({
                   ? '还没有图层任务'
                   : '还没有图片任务'
 
+  const filterFieldsContent = (
+    <>
+      <label className="task-filter-field">
+        <span>状态</span>
+        <select aria-label="按任务状态筛选" value={filters.status} onChange={event => setFilters(previous => ({ ...previous, status: event.target.value }))}>
+          {STATUS_FILTER_OPTIONS.map(option => <option key={option.value || 'all'} value={option.value}>{option.label}</option>)}
+        </select>
+      </label>
+      <label className="task-filter-field">
+        <span>接口</span>
+        <select aria-label="按任务端点筛选" value={filters.provider} onChange={event => setFilters(previous => ({ ...previous, provider: event.target.value }))}>
+          <option value="">全部接口</option>
+          {filterOptions.providers.map(provider => <option key={provider} value={provider}>{providerLabel(provider)}</option>)}
+        </select>
+      </label>
+      <label className="task-filter-field">
+        <span>模型</span>
+        <select aria-label="按任务模型筛选" value={filters.model} onChange={event => setFilters(previous => ({ ...previous, model: event.target.value }))}>
+          <option value="">全部模型</option>
+          {filterOptions.models.map(model => <option key={model} value={model}>{model}</option>)}
+        </select>
+      </label>
+      <label className="task-filter-field">
+        <span>创建时间</span>
+        <select aria-label="按任务日期筛选" value={filters.dateRange} onChange={event => setFilters(previous => ({ ...previous, dateRange: event.target.value }))}>
+          {DATE_FILTER_OPTIONS.map(option => <option key={option.value || 'all'} value={option.value}>{option.label}</option>)}
+        </select>
+      </label>
+    </>
+  )
+
+  const layoutMenuContent = (
+    <>
+      <div className="task-layout-heading">卡片尺寸</div>
+      {CARD_SIZE_OPTIONS.map(option => (
+        <button
+          key={option.value}
+          type="button"
+          role="menuitemradio"
+          aria-checked={cardSize === option.value}
+          onClick={() => updateGalleryPreference('cardSize', option.value)}
+          className="task-layout-option"
+        >
+          <span className="task-layout-check">{cardSize === option.value && <Check size={12} />}</span>
+          {option.label}
+        </button>
+      ))}
+      <div className="task-layout-divider" />
+      <div className="task-layout-heading">卡片内容</div>
+      {CARD_DETAIL_OPTIONS.map(option => (
+        <button
+          key={option.value}
+          type="button"
+          role="menuitemradio"
+          aria-checked={cardDetails === option.value}
+          onClick={() => updateGalleryPreference('cardDetails', option.value)}
+          className="task-layout-option"
+        >
+          <span className="task-layout-check">{cardDetails === option.value && <Check size={12} />}</span>
+          {option.label}
+        </button>
+      ))}
+      <div className="task-layout-divider" />
+      <div className="task-layout-heading flex items-center gap-1.5"><SortDesc size={11} /> 排序</div>
+      {SORT_OPTIONS.map(option => (
+        <button
+          key={option.value}
+          type="button"
+          role="menuitemradio"
+          aria-checked={cardSort === option.value}
+          onClick={() => updateGalleryPreference('sort', option.value)}
+          className="task-layout-option"
+        >
+          <span className="task-layout-check">{cardSort === option.value && <Check size={12} />}</span>
+          {option.label}
+        </button>
+      ))}
+    </>
+  )
+
+  const groupMenuContent = (
+    <>
+      <button type="button" role="menuitemradio" aria-checked={favoriteGroup === 'all'} onClick={() => { setFavoriteGroup('all'); setGroupMenuOpen(false) }} className="task-group-option">
+        <span className="task-layout-check">{favoriteGroup === 'all' && <Check size={12} />}</span>
+        <span className="truncate">全部收藏</span>
+      </button>
+      <button type="button" role="menuitemradio" aria-checked={favoriteGroup === 'ungrouped'} onClick={() => { setFavoriteGroup('ungrouped'); setGroupMenuOpen(false) }} className="task-group-option">
+        <span className="task-layout-check">{favoriteGroup === 'ungrouped' && <Check size={12} />}</span>
+        <span className="truncate">未分组</span>
+      </button>
+      {favoriteGroups.length > 0 && <div className="task-layout-divider" />}
+      <div className="custom-scrollbar max-h-56 overflow-y-auto">
+        {favoriteGroups.map(group => (
+          <div key={group.id} className="task-group-row">
+            {editingGroupId === group.id ? (
+              <form className="flex min-w-0 flex-1 items-center gap-1" onSubmit={event => { event.preventDefault(); saveFavoriteGroup(group.id) }}>
+                <input
+                  value={editingGroupName}
+                  onChange={event => setEditingGroupName(event.target.value)}
+                  aria-label={`重命名分组 ${group.name}`}
+                  autoFocus
+                  maxLength={40}
+                  className="task-group-input min-w-0 flex-1"
+                />
+                <IconButton label="保存分组名称" type="submit" className="btn-sm"><Check size={12} /></IconButton>
+              </form>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={Number(favoriteGroup) === Number(group.id)}
+                  onClick={() => { setFavoriteGroup(group.id); setGroupMenuOpen(false) }}
+                  className="task-group-row-main"
+                >
+                  <span className="favorite-group-dot" data-color={group.color} />
+                  <span className="min-w-0 flex-1 truncate">{group.name}</span>
+                  <span className="font-mono text-xs text-nexus-muted">{group.task_count || 0}</span>
+                </button>
+                <IconButton label={`重命名分组 ${group.name}`} onClick={() => { setEditingGroupId(group.id); setEditingGroupName(group.name) }} className="size-7"><Pencil size={11} /></IconButton>
+                <IconButton label={`删除分组 ${group.name}`} onClick={() => removeFavoriteGroup(group)} className="size-7 hover:text-nexus-red"><Trash2 size={11} /></IconButton>
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="task-layout-divider" />
+      <div className="favorite-group-swatches" role="radiogroup" aria-label="新分组颜色">
+        {GROUP_COLORS.map(color => (
+          <button
+            key={color}
+            type="button"
+            role="radio"
+            aria-label={`${color} 分组颜色`}
+            aria-checked={newGroupColor === color}
+            onClick={() => setNewGroupColor(color)}
+            className="favorite-group-swatch"
+            data-color={color}
+          >
+            {newGroupColor === color && <Check size={10} />}
+          </button>
+        ))}
+      </div>
+      <form onSubmit={createFavoriteGroup} className="flex items-center gap-1.5 p-1">
+        <input value={newGroupName} onChange={event => setNewGroupName(event.target.value)} maxLength={40} aria-label="新收藏分组名称" placeholder="新分组" className="task-group-input min-w-0 flex-1" />
+        <IconButton label="创建收藏分组" type="submit" disabled={!newGroupName.trim()} className="btn-sm"><FolderPlus size={13} /></IconButton>
+      </form>
+    </>
+  )
+
   return (
     <div
-      className="task-gallery relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden"
+      className={`task-gallery relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden ${isCompactMobile ? 'is-compact-mobile' : ''}`}
       data-card-size={cardSize}
       data-card-details={cardDetails}
+      data-compact-mobile={isCompactMobile ? 'true' : undefined}
+      data-mode={mode}
     >
+      {isCompactMobile ? (
+        <>
+          <div
+            data-testid="mobile-compact-gallery-bar"
+            className={`task-gallery-toolbar task-gallery-compact-bar liquid-glass ${selectionMode ? 'task-gallery-toolbar-selection' : ''}`}
+          >
+            {selectionMode ? (
+              <>
+                <div data-testid="selection-summary" className="task-selection-summary task-compact-selection-summary font-mono text-xs text-nexus-text">
+                  已选 <span className="text-nexus-green">{selectedKeys.size}</span>
+                  <span className="text-nexus-muted/60">/</span>
+                  <span className="text-nexus-muted">{categoryTotal}</span>
+                </div>
+                <div className="task-compact-actions task-compact-selection-actions">
+                  <IconButton
+                    label="退出批量选择"
+                    aria-pressed={selectionMode}
+                    onClick={toggleSelectionMode}
+                    className="task-compact-icon-btn is-active"
+                  >
+                    <X size={16} />
+                  </IconButton>
+                  <IconButton
+                    label={allCategorySelected ? '取消全选' : '全选当前分类'}
+                    onClick={toggleSelectAll}
+                    disabled={selectingAll || categoryTotal === 0}
+                    className={`task-compact-icon-btn ${allCategorySelected ? 'is-active' : ''}`}
+                  >
+                    <CheckCheck size={16} className={selectingAll ? 'animate-pulse' : ''} />
+                  </IconButton>
+                  <IconButton
+                    label={selectedTaskCount >= 2 && selectedTaskCount <= 4 ? '对比已选任务' : '选择 2 到 4 个任务进行对比'}
+                    onClick={openSelectedComparison}
+                    disabled={compareLoading || selectedTaskCount < 2 || selectedTaskCount > 4}
+                    className="task-compact-icon-btn"
+                  >
+                    <Columns3 size={16} className={compareLoading ? 'animate-pulse' : ''} />
+                  </IconButton>
+                  {mode === 'image' ? (
+                    <IconButton
+                      label="下载已选任务结果"
+                      aria-haspopup="dialog"
+                      aria-expanded={bulkDownloadMenuOpen}
+                      onClick={() => setBulkDownloadMenuOpen(open => !open)}
+                      disabled={selectedTaskCount === 0}
+                      className={`task-compact-icon-btn ${bulkDownloadMenuOpen ? 'is-active' : ''}`}
+                    >
+                      <Download size={16} />
+                    </IconButton>
+                  ) : (
+                    <IconButton
+                      label="下载已选任务结果"
+                      onClick={() => downloadSelected(false)}
+                      disabled={selectedTaskCount === 0}
+                      className="task-compact-icon-btn"
+                    >
+                      <Download size={16} />
+                    </IconButton>
+                  )}
+                  {effectiveView !== 'trash' && favoriteGroups.length > 0 && (
+                    <IconButton
+                      label="将已选任务加入收藏分组"
+                      aria-haspopup="dialog"
+                      aria-expanded={bulkGroupMenuOpen}
+                      onClick={() => setBulkGroupMenuOpen(open => !open)}
+                      disabled={selectedTaskCount === 0}
+                      className={`task-compact-icon-btn ${bulkGroupMenuOpen ? 'is-active' : ''}`}
+                    >
+                      <FolderHeart size={16} />
+                    </IconButton>
+                  )}
+                  {effectiveView !== 'trash' && (
+                    <IconButton
+                      label="已选任务结果复制到文件夹"
+                      onClick={moveSelectedResults}
+                      disabled={selectedTaskCount === 0 || collectingMedia}
+                      className="task-compact-icon-btn"
+                    >
+                      <FolderInput size={16} />
+                    </IconButton>
+                  )}
+                  {allowTrash && effectiveView === 'trash' && (
+                    <IconButton
+                      label="恢复已选任务"
+                      onClick={restoreSelected}
+                      disabled={selectedTaskCount === 0}
+                      className="task-compact-icon-btn"
+                    >
+                      <ArchiveRestore size={16} />
+                    </IconButton>
+                  )}
+                  <IconButton
+                    label={allowTrash && effectiveView === 'trash' ? '彻底删除已选任务' : '将已选任务移到回收站'}
+                    onClick={deleteSelected}
+                    disabled={!selectedKeys.size}
+                    className="task-compact-icon-btn hover:text-nexus-red"
+                  >
+                    <Trash2 size={16} />
+                  </IconButton>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="task-compact-views" role="group" aria-label="任务视图">
+                  <button
+                    type="button"
+                    aria-pressed={effectiveView === 'all'}
+                    onClick={() => changeView('all')}
+                    className={`task-compact-pill ${effectiveView === 'all' ? 'is-active' : ''}`}
+                  >
+                    <span>全部</span>
+                    {scopeReady && effectiveView === 'all' && categoryTotal > 0 && (
+                      <span className="task-compact-pill-count">{categoryTotal}</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={effectiveView === 'favorite'}
+                    onClick={() => changeView('favorite')}
+                    className={`task-compact-pill ${effectiveView === 'favorite' ? 'is-active' : ''}`}
+                  >
+                    <span>收藏</span>
+                    {scopeReady && effectiveView === 'favorite' && categoryTotal > 0 && (
+                      <span className="task-compact-pill-count">{categoryTotal}</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={effectiveView === 'active'}
+                    onClick={() => changeView('active')}
+                    data-active-count={activeIndicatorCount || undefined}
+                    className={`task-compact-pill ${effectiveView === 'active' ? 'is-active' : ''} ${activeIndicatorCount > 0 ? 'has-live' : ''}`}
+                  >
+                    {activeIndicatorCount > 0 && (
+                      <span className="task-compact-live-dot" data-testid="mobile-compact-active-dot" aria-hidden="true" />
+                    )}
+                    <span>进行中</span>
+                    {activeIndicatorCount > 0 && (
+                      <span className="task-compact-pill-count is-live">{activeIndicatorCount}</span>
+                    )}
+                  </button>
+                  {allowTrash && (
+                    <button
+                      type="button"
+                      aria-pressed={effectiveView === 'trash'}
+                      onClick={() => changeView('trash')}
+                      className={`task-compact-pill ${effectiveView === 'trash' ? 'is-active' : ''}`}
+                    >
+                      <span>回收站</span>
+                      {scopeReady && effectiveView === 'trash' && categoryTotal > 0 && (
+                        <span className="task-compact-pill-count">{categoryTotal}</span>
+                      )}
+                    </button>
+                  )}
+                </div>
+                <div className="task-compact-actions">
+                  <IconButton
+                    label={compactSearchOpen ? '收起搜索' : '搜索任务'}
+                    aria-expanded={compactSearchOpen}
+                    data-testid="mobile-compact-search-toggle"
+                    onClick={() => {
+                      setCompactSearchOpen(open => !open)
+                      setFilterMenuOpen(false)
+                      setLayoutMenuOpen(false)
+                      setGroupMenuOpen(false)
+                    }}
+                    className={`task-compact-icon-btn ${compactSearchOpen || query.trim() ? 'is-active' : ''}`}
+                  >
+                    <Search size={16} />
+                    {query.trim() && (
+                      <span className="task-compact-dot" data-testid="mobile-compact-search-dot" aria-hidden="true" />
+                    )}
+                  </IconButton>
+                  <IconButton
+                    label="筛选任务"
+                    aria-haspopup="dialog"
+                    aria-expanded={filterMenuOpen}
+                    data-testid="mobile-compact-filter-toggle"
+                    onClick={() => {
+                      setFilterMenuOpen(open => !open)
+                      setLayoutMenuOpen(false)
+                      setGroupMenuOpen(false)
+                    }}
+                    className={`task-compact-icon-btn ${filterMenuOpen || activeFilters.length > 0 ? 'is-active' : ''}`}
+                  >
+                    <Filter size={16} />
+                    {activeFilters.length > 0 && (
+                      <span className="task-compact-dot" data-testid="mobile-compact-filter-dot" aria-hidden="true" />
+                    )}
+                  </IconButton>
+                  <IconButton
+                    label="批量选择任务"
+                    aria-pressed={selectionMode}
+                    data-testid="mobile-compact-select-toggle"
+                    onClick={toggleSelectionMode}
+                    className="task-compact-icon-btn"
+                  >
+                    <ListChecks size={16} />
+                  </IconButton>
+                </div>
+              </>
+            )}
+          </div>
+          {!selectionMode && compactSearchOpen && (
+            <div className="task-compact-search-row" data-testid="mobile-compact-search-row">
+              <div className="task-compact-search-box">
+                <Search size={14} className="task-compact-search-icon" aria-hidden="true" />
+                <input
+                  ref={compactSearchInputRef}
+                  type="search"
+                  value={query}
+                  onChange={event => setQuery(event.target.value)}
+                  onKeyDown={event => {
+                    if (event.key === 'Escape') {
+                      event.preventDefault()
+                      setCompactSearchOpen(false)
+                    }
+                  }}
+                  aria-label="搜索任务画廊"
+                  placeholder="搜索提示词 / 任务 ID"
+                  className="glass-input task-compact-search-input"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    aria-label="清空搜索"
+                    onClick={() => {
+                      setQuery('')
+                      compactSearchInputRef.current?.focus({ preventScroll: true })
+                    }}
+                    className="task-compact-search-clear"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {!selectionMode && effectiveView === 'favorite' && (favoriteGroups.length > 0 || favoriteGroup !== 'all') && (
+            <div className="task-compact-group-row">
+              <button
+                type="button"
+                aria-label="筛选收藏分组"
+                aria-haspopup="dialog"
+                aria-expanded={groupMenuOpen}
+                onClick={() => {
+                  setGroupMenuOpen(open => !open)
+                  setFilterMenuOpen(false)
+                  setLayoutMenuOpen(false)
+                }}
+                className="favorite-group-filter task-compact-group-trigger"
+              >
+                <FolderHeart size={13} />
+                <span className="truncate">{favoriteGroupLabel}</span>
+                <ChevronRight size={12} className={`transition-transform ${groupMenuOpen ? 'rotate-90' : ''}`} />
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
       <div className={`task-gallery-toolbar liquid-glass flex min-h-[44px] shrink-0 flex-wrap items-center gap-2 px-3 py-1 ${selectionMode ? 'task-gallery-toolbar-selection' : ''}`}>
         <div className="task-gallery-title flex shrink-0 items-center gap-2 text-sm font-semibold text-nexus-text-light">
           <TaskTypeIcon type={mode} />
@@ -1143,84 +1582,22 @@ function TaskGallery({
               <span className="max-w-24 truncate">{favoriteGroupLabel}</span>
               <ChevronRight size={12} className={`transition-transform ${groupMenuOpen ? 'rotate-90' : ''}`} />
             </button>
-            <AnimatePresence>
-              {groupMenuOpen && (
-                <motion.div
-                  role="menu"
-                  aria-label="收藏分组"
-                  className="task-group-menu absolute left-0 top-[calc(100%+8px)] z-50 w-64 p-2"
-                  initial={{ opacity: 0, y: -5, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                >
-                  <button type="button" role="menuitemradio" aria-checked={favoriteGroup === 'all'} onClick={() => { setFavoriteGroup('all'); setGroupMenuOpen(false) }} className="task-group-option">
-                    <span className="task-layout-check">{favoriteGroup === 'all' && <Check size={12} />}</span>
-                    <span className="truncate">全部收藏</span>
-                  </button>
-                  <button type="button" role="menuitemradio" aria-checked={favoriteGroup === 'ungrouped'} onClick={() => { setFavoriteGroup('ungrouped'); setGroupMenuOpen(false) }} className="task-group-option">
-                    <span className="task-layout-check">{favoriteGroup === 'ungrouped' && <Check size={12} />}</span>
-                    <span className="truncate">未分组</span>
-                  </button>
-                  {favoriteGroups.length > 0 && <div className="task-layout-divider" />}
-                  <div className="custom-scrollbar max-h-56 overflow-y-auto">
-                    {favoriteGroups.map(group => (
-                      <div key={group.id} className="task-group-row">
-                        {editingGroupId === group.id ? (
-                          <form className="flex min-w-0 flex-1 items-center gap-1" onSubmit={event => { event.preventDefault(); saveFavoriteGroup(group.id) }}>
-                            <input
-                              value={editingGroupName}
-                              onChange={event => setEditingGroupName(event.target.value)}
-                              aria-label={`重命名分组 ${group.name}`}
-                              autoFocus
-                              maxLength={40}
-                              className="task-group-input min-w-0 flex-1"
-                            />
-                            <IconButton label="保存分组名称" type="submit" className="btn-sm"><Check size={12} /></IconButton>
-                          </form>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              role="menuitemradio"
-                              aria-checked={Number(favoriteGroup) === Number(group.id)}
-                              onClick={() => { setFavoriteGroup(group.id); setGroupMenuOpen(false) }}
-                              className="task-group-row-main"
-                            >
-                              <span className="favorite-group-dot" data-color={group.color} />
-                              <span className="min-w-0 flex-1 truncate">{group.name}</span>
-                              <span className="font-mono text-xs text-nexus-muted">{group.task_count || 0}</span>
-                            </button>
-                            <IconButton label={`重命名分组 ${group.name}`} onClick={() => { setEditingGroupId(group.id); setEditingGroupName(group.name) }} className="size-7"><Pencil size={11} /></IconButton>
-                            <IconButton label={`删除分组 ${group.name}`} onClick={() => removeFavoriteGroup(group)} className="size-7 hover:text-nexus-red"><Trash2 size={11} /></IconButton>
-                          </>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  <div className="task-layout-divider" />
-                  <div className="favorite-group-swatches" role="radiogroup" aria-label="新分组颜色">
-                    {GROUP_COLORS.map(color => (
-                      <button
-                        key={color}
-                        type="button"
-                        role="radio"
-                        aria-label={`${color} 分组颜色`}
-                        aria-checked={newGroupColor === color}
-                        onClick={() => setNewGroupColor(color)}
-                        className="favorite-group-swatch"
-                        data-color={color}
-                      >
-                        {newGroupColor === color && <Check size={10} />}
-                      </button>
-                    ))}
-                  </div>
-                  <form onSubmit={createFavoriteGroup} className="flex items-center gap-1.5 p-1">
-                    <input value={newGroupName} onChange={event => setNewGroupName(event.target.value)} maxLength={40} aria-label="新收藏分组名称" placeholder="新分组" className="task-group-input min-w-0 flex-1" />
-                    <IconButton label="创建收藏分组" type="submit" disabled={!newGroupName.trim()} className="btn-sm"><FolderPlus size={13} /></IconButton>
-                  </form>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {!isMobile && (
+              <AnimatePresence>
+                {groupMenuOpen && (
+                  <motion.div
+                    role="menu"
+                    aria-label="收藏分组"
+                    className="task-group-menu absolute left-0 top-[calc(100%+8px)] z-50 w-64 p-2"
+                    initial={{ opacity: 0, y: -5, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                  >
+                    {groupMenuContent}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            )}
           </div>
         )}
         <div className="task-gallery-toolbar-right ml-auto flex max-w-full shrink-0 items-center justify-end gap-1.5">
@@ -1234,7 +1611,7 @@ function TaskGallery({
           <div ref={filterMenuRef} className="relative shrink-0">
             <IconButton
               label="筛选任务"
-              aria-haspopup="menu"
+              aria-haspopup={isMobile ? 'dialog' : 'menu'}
               aria-expanded={filterMenuOpen}
               onClick={() => {
                 setFilterMenuOpen(open => !open)
@@ -1246,56 +1623,33 @@ function TaskGallery({
               <Filter size={15} />
               {activeFilters.length > 0 && <span className="task-filter-count">{activeFilters.length}</span>}
             </IconButton>
-            <AnimatePresence>
-              {filterMenuOpen && (
-                <motion.div
-                  role="menu"
-                  aria-label="任务筛选"
-                  className="task-filter-menu absolute right-0 top-[calc(100%+8px)] z-50 w-72 p-3"
-                  initial={{ opacity: 0, y: -5, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                >
-                  <div className="mb-3 flex items-center gap-2">
-                    <Filter size={13} className="text-nexus-cyan" />
-                    <span className="text-xs font-semibold text-nexus-text-light">筛选任务</span>
-                    <button type="button" onClick={clearFilters} disabled={!activeFilters.length} className="ml-auto text-xs text-nexus-muted hover:text-nexus-text-light disabled:opacity-35">全部清除</button>
-                  </div>
-                  <label className="task-filter-field">
-                    <span>状态</span>
-                    <select aria-label="按任务状态筛选" value={filters.status} onChange={event => setFilters(previous => ({ ...previous, status: event.target.value }))}>
-                      {STATUS_FILTER_OPTIONS.map(option => <option key={option.value || 'all'} value={option.value}>{option.label}</option>)}
-                    </select>
-                  </label>
-                  <label className="task-filter-field">
-                    <span>接口</span>
-                    <select aria-label="按任务端点筛选" value={filters.provider} onChange={event => setFilters(previous => ({ ...previous, provider: event.target.value }))}>
-                      <option value="">全部接口</option>
-                      {filterOptions.providers.map(provider => <option key={provider} value={provider}>{providerLabel(provider)}</option>)}
-                    </select>
-                  </label>
-                  <label className="task-filter-field">
-                    <span>模型</span>
-                    <select aria-label="按任务模型筛选" value={filters.model} onChange={event => setFilters(previous => ({ ...previous, model: event.target.value }))}>
-                      <option value="">全部模型</option>
-                      {filterOptions.models.map(model => <option key={model} value={model}>{model}</option>)}
-                    </select>
-                  </label>
-                  <label className="task-filter-field">
-                    <span>创建时间</span>
-                    <select aria-label="按任务日期筛选" value={filters.dateRange} onChange={event => setFilters(previous => ({ ...previous, dateRange: event.target.value }))}>
-                      {DATE_FILTER_OPTIONS.map(option => <option key={option.value || 'all'} value={option.value}>{option.label}</option>)}
-                    </select>
-                  </label>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {!isMobile && (
+              <AnimatePresence>
+                {filterMenuOpen && (
+                  <motion.div
+                    role="menu"
+                    aria-label="任务筛选"
+                    className="task-filter-menu absolute right-0 top-[calc(100%+8px)] z-50 w-72 p-3"
+                    initial={{ opacity: 0, y: -5, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                  >
+                    <div className="mb-3 flex items-center gap-2">
+                      <Filter size={13} className="text-nexus-cyan" />
+                      <span className="text-xs font-semibold text-nexus-text-light">筛选任务</span>
+                      <button type="button" onClick={clearFilters} disabled={!activeFilters.length} className="ml-auto text-xs text-nexus-muted hover:text-nexus-text-light disabled:opacity-35">全部清除</button>
+                    </div>
+                    {filterFieldsContent}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            )}
           </div>
         )}
         <div ref={layoutMenuRef} className="relative shrink-0">
           <IconButton
             label="任务卡片布局"
-            aria-haspopup="menu"
+            aria-haspopup={isMobile ? 'dialog' : 'menu'}
             aria-expanded={layoutMenuOpen}
             onClick={() => {
               setLayoutMenuOpen(open => !open)
@@ -1306,63 +1660,22 @@ function TaskGallery({
           >
             <LayoutGrid size={15} />
           </IconButton>
-          <AnimatePresence>
-            {layoutMenuOpen && (
-              <motion.div
-                role="menu"
-                aria-label="任务卡片布局设置"
-                className="task-layout-menu absolute right-0 top-[calc(100%+8px)] z-50 w-48 p-2"
-                initial={{ opacity: 0, y: -5, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -4, scale: 0.98 }}
-              >
-                <div className="task-layout-heading">卡片尺寸</div>
-                {CARD_SIZE_OPTIONS.map(option => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={cardSize === option.value}
-                    onClick={() => updateGalleryPreference('cardSize', option.value)}
-                    className="task-layout-option"
-                  >
-                    <span className="task-layout-check">{cardSize === option.value && <Check size={12} />}</span>
-                    {option.label}
-                  </button>
-                ))}
-                <div className="task-layout-divider" />
-                <div className="task-layout-heading">卡片内容</div>
-                {CARD_DETAIL_OPTIONS.map(option => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={cardDetails === option.value}
-                    onClick={() => updateGalleryPreference('cardDetails', option.value)}
-                    className="task-layout-option"
-                  >
-                    <span className="task-layout-check">{cardDetails === option.value && <Check size={12} />}</span>
-                    {option.label}
-                  </button>
-                ))}
-                <div className="task-layout-divider" />
-                <div className="task-layout-heading flex items-center gap-1.5"><SortDesc size={11} /> 排序</div>
-                {SORT_OPTIONS.map(option => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={cardSort === option.value}
-                    onClick={() => updateGalleryPreference('sort', option.value)}
-                    className="task-layout-option"
-                  >
-                    <span className="task-layout-check">{cardSort === option.value && <Check size={12} />}</span>
-                    {option.label}
-                  </button>
-                ))}
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {!isMobile && (
+            <AnimatePresence>
+              {layoutMenuOpen && (
+                <motion.div
+                  role="menu"
+                  aria-label="任务卡片布局设置"
+                  className="task-layout-menu absolute right-0 top-[calc(100%+8px)] z-50 w-48 p-2"
+                  initial={{ opacity: 0, y: -5, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                >
+                  {layoutMenuContent}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          )}
         </div>
         <IconButton
           label={selectionMode ? '退出批量选择' : '批量选择任务'}
@@ -1394,7 +1707,7 @@ function TaskGallery({
               <div ref={bulkDownloadMenuRef} className="relative">
                 <IconButton
                   label="下载已选任务结果"
-                  aria-haspopup="menu"
+                  aria-haspopup={isMobile ? 'dialog' : 'menu'}
                   aria-expanded={bulkDownloadMenuOpen}
                   onClick={() => setBulkDownloadMenuOpen(open => !open)}
                   disabled={selectedTaskCount === 0}
@@ -1402,25 +1715,27 @@ function TaskGallery({
                 >
                   <Download size={15} />
                 </IconButton>
-                <AnimatePresence>
-                  {bulkDownloadMenuOpen && (
-                    <motion.div
-                      role="menu"
-                      aria-label="批量图片下载选项"
-                      className="task-layout-menu absolute right-0 top-[calc(100%+8px)] z-50 w-48 p-2"
-                      initial={{ opacity: 0, y: -5, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                    >
-                      <button type="button" role="menuitem" onClick={() => downloadSelected(false)} className="task-group-option">
-                        <Download size={14} /> 带生成参数
-                      </button>
-                      <button type="button" role="menuitem" onClick={() => downloadSelected(true)} className="task-group-option">
-                        <ImageIcon size={14} /> 原始生成图
-                      </button>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                {!isMobile && (
+                  <AnimatePresence>
+                    {bulkDownloadMenuOpen && (
+                      <motion.div
+                        role="menu"
+                        aria-label="批量图片下载选项"
+                        className="task-layout-menu absolute right-0 top-[calc(100%+8px)] z-50 w-48 p-2"
+                        initial={{ opacity: 0, y: -5, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                      >
+                        <button type="button" role="menuitem" onClick={() => downloadSelected(false)} className="task-group-option">
+                          <Download size={14} /> 带生成参数
+                        </button>
+                        <button type="button" role="menuitem" onClick={() => downloadSelected(true)} className="task-group-option">
+                          <ImageIcon size={14} /> 原始生成图
+                        </button>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                )}
               </div>
             ) : (
               <IconButton
@@ -1435,7 +1750,7 @@ function TaskGallery({
               <div ref={bulkGroupMenuRef} className="relative">
                 <IconButton
                   label="将已选任务加入收藏分组"
-                  aria-haspopup="menu"
+                  aria-haspopup={isMobile ? 'dialog' : 'menu'}
                   aria-expanded={bulkGroupMenuOpen}
                   onClick={() => setBulkGroupMenuOpen(open => !open)}
                   disabled={selectedTaskCount === 0}
@@ -1443,26 +1758,28 @@ function TaskGallery({
                 >
                   <FolderHeart size={15} />
                 </IconButton>
-                <AnimatePresence>
-                  {bulkGroupMenuOpen && (
-                    <motion.div
-                      role="menu"
-                      aria-label="批量加入收藏分组"
-                      className="task-group-menu absolute right-0 top-[calc(100%+8px)] z-50 w-52 p-2"
-                      initial={{ opacity: 0, y: -5, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                    >
-                      <div className="task-layout-heading">加入分组</div>
-                      {favoriteGroups.map(group => (
-                        <button key={group.id} type="button" role="menuitem" onClick={() => addSelectedToGroup(group.id)} className="task-group-option">
-                          <span className="favorite-group-dot" data-color={group.color} />
-                          <span className="truncate">{group.name}</span>
-                        </button>
-                      ))}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                {!isMobile && (
+                  <AnimatePresence>
+                    {bulkGroupMenuOpen && (
+                      <motion.div
+                        role="menu"
+                        aria-label="批量加入收藏分组"
+                        className="task-group-menu absolute right-0 top-[calc(100%+8px)] z-50 w-52 p-2"
+                        initial={{ opacity: 0, y: -5, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                      >
+                        <div className="task-layout-heading">加入分组</div>
+                        {favoriteGroups.map(group => (
+                          <button key={group.id} type="button" role="menuitem" onClick={() => addSelectedToGroup(group.id)} className="task-group-option">
+                            <span className="favorite-group-dot" data-color={group.color} />
+                            <span className="truncate">{group.name}</span>
+                          </button>
+                        ))}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                )}
               </div>
             )}
             {effectiveView !== 'trash' && (
@@ -1489,6 +1806,7 @@ function TaskGallery({
         )}
         </div>
       </div>
+      )}
 
       {!selectionMode && allowTrash && effectiveView === 'trash' && (
         <div
@@ -1655,13 +1973,90 @@ function TaskGallery({
           />
         )}
       </AnimatePresence>
+      {isMobile && (
+        <>
+          <BottomSheet
+            open={filterMenuOpen}
+            onClose={() => setFilterMenuOpen(false)}
+            title="筛选任务"
+            height="auto"
+            testId="mobile-task-filter-sheet"
+            footer={
+              <>
+                <button type="button" className="btn btn-secondary task-mobile-sheet-footer-btn" onClick={clearFilters} disabled={!activeFilters.length}>全部清除</button>
+                <button type="button" className="btn btn-primary task-mobile-sheet-footer-btn" onClick={() => setFilterMenuOpen(false)}>完成</button>
+              </>
+            }
+          >
+            <div className="task-mobile-sheet-fields">
+              {filterFieldsContent}
+            </div>
+          </BottomSheet>
+          <BottomSheet
+            open={layoutMenuOpen}
+            onClose={() => setLayoutMenuOpen(false)}
+            title="卡片布局与排序"
+            height="auto"
+            testId="mobile-task-layout-sheet"
+          >
+            <div className="task-mobile-sheet-list">
+              {layoutMenuContent}
+            </div>
+          </BottomSheet>
+          <BottomSheet
+            open={groupMenuOpen}
+            onClose={() => { setGroupMenuOpen(false); setEditingGroupId(null) }}
+            title="收藏分组"
+            height="tall"
+            testId="mobile-task-group-sheet"
+          >
+            <div className="task-mobile-sheet-list">
+              {groupMenuContent}
+            </div>
+          </BottomSheet>
+          <BottomSheet
+            open={bulkDownloadMenuOpen}
+            onClose={() => setBulkDownloadMenuOpen(false)}
+            title="批量图片下载选项"
+            height="auto"
+            testId="mobile-task-bulk-download-sheet"
+          >
+            <div className="task-mobile-sheet-list">
+              <button type="button" onClick={() => downloadSelected(false)} className="task-group-option">
+                <Download size={16} /> 带生成参数
+              </button>
+              <button type="button" onClick={() => downloadSelected(true)} className="task-group-option">
+                <ImageIcon size={16} /> 原始生成图
+              </button>
+            </div>
+          </BottomSheet>
+          <BottomSheet
+            open={bulkGroupMenuOpen}
+            onClose={() => setBulkGroupMenuOpen(false)}
+            title="批量加入收藏分组"
+            height="auto"
+            testId="mobile-task-bulk-group-sheet"
+          >
+            <div className="task-mobile-sheet-list">
+              {favoriteGroups.map(group => (
+                <button key={group.id} type="button" onClick={() => addSelectedToGroup(group.id)} className="task-group-option">
+                  <span className="favorite-group-dot" data-color={group.color} />
+                  <span className="truncate">{group.name}</span>
+                </button>
+              ))}
+            </div>
+          </BottomSheet>
+        </>
+      )}
     </div>
   )
 }
 
 const MemoTaskGallery = React.memo(TaskGallery)
 
-export default function TaskGalleryBoundary({ mode, showTypeBadge = false, allowTrash = false, refreshToken, onReuseTask }) {
+export { TaskGallery }
+
+export default function TaskGalleryBoundary({ mode, showTypeBadge = false, allowTrash = false, compactMobile = false, refreshToken, onReuseTask }) {
   const reuseTask = useLiveCallback(onReuseTask)
-  return <MemoTaskGallery mode={mode} showTypeBadge={showTypeBadge} allowTrash={allowTrash} refreshToken={refreshToken} onReuseTask={reuseTask} />
+  return <MemoTaskGallery mode={mode} showTypeBadge={showTypeBadge} allowTrash={allowTrash} compactMobile={compactMobile} refreshToken={refreshToken} onReuseTask={reuseTask} />
 }

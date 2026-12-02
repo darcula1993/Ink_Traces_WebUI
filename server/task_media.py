@@ -38,7 +38,61 @@ def _task_png_text_entries(task):
 
 
 OUTPUT_KINDS = ('output_image', 'output_video', 'output_audio')
+SUBTITLE_MIME_TYPES = {
+    'srt': 'application/x-subrip; charset=utf-8',
+    'jsonl': 'application/x-ndjson; charset=utf-8',
+}
 RESULT_DELETED = '结果已删除'
+
+
+def task_audio_deleted(task_id):
+    """Return True when every library-registered ``output_audio`` asset of ``task_id`` was deleted."""
+    audio_assets = [item for item in task_db.list_assets(task_id) if item.get('kind') == 'output_audio']
+    return bool(audio_assets) and all(
+        _library_state(item.get('media_id'))[0] == 'deleted' for item in audio_assets
+    )
+
+
+def find_task_subtitle(task_id, *, check_deleted=False):
+    """Locate a verified local ``output_subtitle`` file inside ``task['output_dir']``.
+
+    Returns ``(task, filepath, subtitle_format, mime_type)`` or ``None``.
+    When ``check_deleted=True``, raises ``ResultDeleted`` if the task's generated audio
+    was deleted from the media library (matching ``_task_output_asset`` -> HTTP 410).
+    """
+    if not isinstance(task_id, int) or isinstance(task_id, bool) or task_id <= 0:
+        return None
+    task = task_db.get_task(task_id)
+    if not task or not task.get('output_dir'):
+        return None
+    output_dir = os.path.realpath(task['output_dir'])
+    if not os.path.isdir(output_dir):
+        return None
+    assets = task_db.list_assets(task_id)
+    subtitle_asset = next(
+        (item for item in assets if item.get('kind') == 'output_subtitle'),
+        None,
+    )
+    if not subtitle_asset or not subtitle_asset.get('path'):
+        return None
+    if check_deleted and task_audio_deleted(task_id):
+        raise ResultDeleted(os.path.basename(subtitle_asset['path']))
+    filepath = os.path.realpath(subtitle_asset['path'])
+    try:
+        if os.path.commonpath([output_dir, filepath]) != output_dir:
+            return None
+    except ValueError:
+        return None
+    if not os.path.isfile(filepath):
+        return None
+    ext = os.path.splitext(filepath)[1].lower().lstrip('.')
+    if ext in SUBTITLE_MIME_TYPES:
+        fmt = ext
+    else:
+        fmt = str((task.get('result') or {}).get('subtitle_format') or '').strip().lower()
+        if fmt not in SUBTITLE_MIME_TYPES:
+            fmt = 'srt'
+    return task, filepath, fmt, SUBTITLE_MIME_TYPES[fmt]
 
 
 class ResultDeleted(Exception):
@@ -84,8 +138,11 @@ def _task_output_asset(task_id, filename):
 
 
 def deleted_thumbnail(task, filename):
-    """A result thumbnail whose source output was deleted from the library is hidden too."""
+    """A result thumbnail or companion subtitle whose source output was deleted from the library is hidden too."""
     result = task.get('result') if isinstance(task.get('result'), dict) else {}
+    subtitle_name = result.get('subtitle_filename')
+    if subtitle_name and filename == os.path.basename(str(subtitle_name)):
+        return task_audio_deleted(task['id'])
     thumbnails = [os.path.basename(str(u)) for u in result.get('local_thumbnails') or []]
     images = [os.path.basename(str(u)) for u in result.get('local_images') or []]
     if filename not in thumbnails or thumbnails.index(filename) >= len(images):

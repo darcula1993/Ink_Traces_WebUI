@@ -1,0 +1,718 @@
+/* MOBILE-LIBRARY-TASKS-20261202: Mobile (<768px) & tablet (768-1023px) adaptive styles
+ * for LibraryShell, UnifiedAssetLibrary, CupsyLibrary, MediaFolderTree and sub-dialogs.
+ * Desktop >=1024px remains 100% untouched. */
+
+/* Touch devices: keep folder tree action button visible without hover */
+@media (hover: none), (pointer: coarse) {
+  .ul-tree-row .ul-more {
+    opacity: 1;
+  }
+}
+
+/* Tablet 768-1023px: balanced margin & 180-200px left nav without cramping cards */
+@media (min-width: 768px) and (max-width: 1023px) {
+  body .ul-overlay {
+    padding: 14px;
+  }
+
+  .ul-overlay .ul-library {
+    width: 100%;
+    max-width: 100%;
+    height: min(100%, 92dvh);
+  }
+
+  .ul-overlay .ul-nav {
+    width: 190px;
+    padding: 18px 10px;
+  }
+
+  .ul-overlay .ul-main {
+    padding: 18px 16px 0;
+  }
+
+  .ul-overlay .ul-grid {
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+    gap: 12px;
+  }
+
+  .ul-overlay .ul-tools {
+    flex-wrap: wrap;
+  }
+
+  .ul-overlay .ul-selected {
+    flex-basis: auto;
+  }
+}
+
+/* Mobile <768px: full-bleed 100vw x 100dvh, top source nav, folder BottomSheet, 2-col grid */
+@media (max-width: 767px) {
+  body .ul-overlay {
+    padding: 0;
+  }
+
+  .ul-overlay .ul-library {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Compact top navigation header replacing 150px left sidebar */
+  .ul-mobile-header {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    border-bottom: 1px solid var(--border, rgba(255, 255, 255, .085));
+    background: rgba(10, 10, 14, .88);
+    padding-top: var(--safe-top, 0px);
+  }
+
+  .ul-mobile-head-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 44px;
+    padding: 2px 6px 2px 14px;
+  }
+
+  .ul-mobile-head-row h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text, #f5f5f7);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ul-library .ul-mobile-head-row .ul-close {
+    position: static;
+    width: var(--touch-target, 44px);
+    height: var(--touch-target, 44px);
+    min-width: var(--touch-target, 44px);
+    min-height: var(--touch-target, 44px);
+    flex-shrink: 0;
+    justify-content: center;
+  }
+
+  .ul-mobile-source-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .ul-mobile-source-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ul-library .ul-mobile-source-bar button:where(:not(.btn)) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border, rgba(255, 255, 255, .10));
+    background: rgba(255, 255, 255, .04);
+    color: var(--text-2, #a3a3ad);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .ul-library .ul-mobile-source-bar button:where(:not(.btn)).is-current,
+  .ul-library .ul-mobile-source-bar button:where(:not(.btn))[aria-current="true"],
+  .ul-library .ul-mobile-source-bar button:where(:not(.btn))[aria-selected="true"] {
+    border-color: rgba(255, 255, 255, .30);
+    background: rgba(255, 255, 255, .12);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
+    color: #ffffff;
+  }
+
+  /* Fallback if a consumer does not pass mobileNav */
+  .ul-overlay .ul-nav.ul-nav-fallback {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 6px 12px;
+  }
+
+  .ul-overlay .ul-nav.ul-nav-fallback h2 {
+    display: none;
+  }
+
+  /* Main workspace area */
+  .ul-overlay .ul-main {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    padding: 8px 12px 0;
+    gap: 8px;
+    overflow: hidden;
+  }
+
+  .ul-overlay .ul-title {
+    padding-right: 0;
+    gap: 8px;
+    min-height: 0;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .ul-overlay .ul-title h3 {
+    margin: 0;
+    font-size: 15px;
+  }
+
+  .ul-overlay .ul-title h3.is-mobile-hidden {
+    display: none;
+  }
+
+  /* P1-5: merge folder trigger (left) + upload button (right) into one balanced row */
+  .ul-mobile-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .ul-mobile-title-row .ul-upload-anchor {
+    flex: 0 0 auto;
+  }
+
+  .ul-library .ul-mobile-title-row .ul-upload-anchor > button:where(:not(.btn)) {
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  /* Prominent folder-tree sheet trigger pill */
+  .ul-library button:where(:not(.btn)).ul-mobile-folder-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    max-width: calc(100% - 108px);
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, .30);
+    background: rgba(255, 255, 255, .12);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 500;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .ul-mobile-folder-trigger svg {
+    flex-shrink: 0;
+    color: #f4f4f6;
+  }
+
+  .ul-mobile-folder-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ul-overlay .ul-system-hint {
+    font-size: 11.5px;
+    white-space: normal;
+    line-height: 1.35;
+  }
+
+  .ul-overlay .ul-kinds {
+    margin-left: 0;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+  }
+
+  .ul-overlay .ul-kinds::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ul-library .ul-kinds button:where(:not(.btn)) {
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 13px;
+    flex: 1 0 auto;
+    justify-content: center;
+  }
+
+  .ul-library .ul-kinds button:where(:not(.btn))[aria-pressed="true"] {
+    border-color: rgba(255, 255, 255, .30);
+    background: rgba(255, 255, 255, .12);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
+    color: #ffffff;
+  }
+
+  /* Toolbar controls: >=16px inputs, spacious sort + select-all row with zero truncation */
+  .ul-overlay .ul-tools {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .ul-library .ul-tools input {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 16px;
+    line-height: 1.3;
+  }
+
+  .ul-library .ul-tools .ul-sort-select {
+    flex: 1 1 120px;
+    min-width: 112px;
+  }
+
+  .ul-library .ul-tools > button:where(:not(.btn)),
+  .ul-library .ul-tools > .ul-popover-anchor > button:where(:not(.btn)) {
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .ul-library .ul-tools > .ul-popover-anchor {
+    flex: 0 0 auto;
+  }
+
+  .ul-overlay .ul-popover {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: calc(16px + var(--safe-bottom, 0px));
+    width: auto;
+    max-width: calc(100vw - 24px);
+    max-height: 70dvh;
+    z-index: 1200;
+  }
+
+  .ul-overlay .ul-history-filters {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .ul-overlay .ul-history-filters .ul-history-select {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+    max-width: none;
+  }
+
+  .ul-overlay .ul-history-finalized,
+  .ul-library button:where(:not(.btn)).ul-history-reset {
+    min-height: 40px;
+  }
+
+  .ul-overlay .ul-duplicate {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .ul-overlay .ul-duplicate p {
+    min-width: 0;
+    flex: 1 1 100%;
+    font-size: 12.5px;
+  }
+
+  .ul-library .ul-duplicate button:where(:not(.btn)) {
+    min-height: 36px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+
+  /* Asset grid: neat 2-column grid on mobile */
+  .ul-overlay .ul-scroll {
+    padding: 2px 0 0;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* P2-5: preserve bottom safe area when browse-only 0-selected batch bar is collapsed */
+  .ul-overlay .ul-library[data-mobile-browse-idle="true"] .ul-scroll {
+    padding-bottom: calc(8px + var(--safe-bottom, 0px));
+  }
+
+  .ul-overlay .ul-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .ul-overlay .ul-grid.ul-group-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .ul-overlay .ul-grid .ul-folder:not(.ul-group-card) {
+    grid-column: 1 / -1;
+    min-height: 46px;
+  }
+
+  /* P2-5: unify media preview, title, metadata and more button inside one rounded dark-glass card frame */
+  .ul-overlay .ul-grid > .ul-item:not(.ul-folder) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, .12);
+    background: rgba(14, 14, 18, .72);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07);
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+  }
+
+  .ul-overlay .ul-grid > .ul-item.ul-deleted:not(.ul-folder) {
+    border-style: dashed;
+    border-color: var(--border-strong, rgba(255, 255, 255, .18));
+  }
+
+  .ul-overlay .ul-grid > .ul-item.is-selected:not(.ul-folder),
+  .ul-overlay .ul-grid > .ul-item:not(.ul-folder):has(> .ul-card[aria-pressed="true"]) {
+    border-color: rgba(255, 255, 255, .38);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .30), inset 0 1px 0 rgba(255, 255, 255, .18);
+  }
+
+  .ul-overlay .ul-grid > .ul-item.is-focus:not(.ul-folder) {
+    border-color: rgba(255, 255, 255, .48);
+    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .40);
+  }
+
+  .ul-overlay .ul-grid > .ul-item:not(.ul-folder) > .ul-card,
+  .ul-overlay .ul-grid > .ul-item.ul-deleted:not(.ul-folder) > .ul-deleted-card {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .ul-overlay .ul-grid > .ul-item:not(.ul-folder) > .ul-card:hover {
+    border-color: transparent;
+    background: rgba(255, 255, 255, .03);
+  }
+
+  .ul-overlay .ul-grid > .ul-item:not(.ul-folder) > .ul-card[aria-pressed="true"] {
+    border: 0;
+    box-shadow: none;
+    background: rgba(255, 255, 255, .10);
+    color: #ffffff;
+  }
+
+  .ul-overlay .ul-card img,
+  .ul-overlay .ul-card video,
+  .ul-overlay .ul-video-thumb,
+  .ul-overlay .ul-audio,
+  .ul-overlay .ul-deleted-mark {
+    height: 124px;
+  }
+
+  .ul-overlay .ul-card strong {
+    padding: 6px 8px;
+    font-size: 12.5px;
+  }
+
+  .ul-overlay .ul-check {
+    width: 24px;
+    height: 24px;
+  }
+
+  .ul-overlay .ul-grid > .ul-item:not(.ul-folder) > .ul-item-meta {
+    margin-top: auto;
+    padding: 5px 6px 6px 8px;
+    gap: 4px;
+    border-top: 1px solid rgba(255, 255, 255, .10);
+    background: rgba(6, 6, 9, .52);
+  }
+
+  .ul-overlay .ul-grid > .ul-item:not(.ul-folder) > .ul-item-meta .ul-info {
+    font-size: 11px;
+    line-height: 1.3;
+    color: var(--text-2, #a3a3ad);
+  }
+
+  .ul-overlay .ul-grid > .ul-item:not(.ul-folder) > .ul-item-meta .ul-more > button:where(:not(.btn)) {
+    border-color: transparent;
+    background: rgba(255, 255, 255, .05);
+    border-radius: 7px;
+  }
+
+  .ul-overlay .ul-item-tools button:where(:not(.btn)),
+  .ul-overlay .ul-more > button:where(:not(.btn)) {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 4px 8px;
+    justify-content: center;
+  }
+
+  .ul-overlay .ul-more-menu button:where(:not(.btn)) {
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 14px;
+  }
+
+  .ul-overlay .ul-pager {
+    padding: 12px 0 16px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .ul-overlay .ul-pager button:where(:not(.btn)) {
+    min-height: 40px;
+    padding: 0 12px;
+  }
+
+  /* Sticky bottom footer with safe-bottom & >=40-44px tap targets */
+  .ul-overlay .ul-footer {
+    flex-shrink: 0;
+    min-height: 0;
+    margin: 0 -12px;
+    padding: 10px 12px calc(10px + var(--safe-bottom, 0px));
+    gap: 8px;
+    background: rgba(8, 8, 12, .94);
+    border-top: 1px solid var(--border, rgba(255, 255, 255, .10));
+    align-items: center;
+  }
+
+  .ul-overlay .ul-footer.is-mobile-batch-bar {
+    animation: ulMobileFooterSlideUp 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .ul-overlay .ul-selected {
+    flex: 1 1 100%;
+    max-height: 48px;
+    gap: 6px;
+  }
+
+  .ul-overlay .ul-selected:empty {
+    display: none;
+  }
+
+  .ul-overlay .ul-selected button:where(:not(.btn)) {
+    min-width: 42px;
+    width: 42px;
+    height: 42px;
+  }
+
+  .ul-overlay .ul-footer > span {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .ul-overlay .ul-footer button,
+  .ul-overlay .ul-footer button:where(:not(.btn)) {
+    min-height: 40px;
+    padding: 0 11px;
+    font-size: 13px;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ul-overlay .ul-footer .btn-icon {
+    min-width: 40px;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+  }
+
+  .ul-overlay .ul-footer .btn-primary {
+    min-height: var(--touch-target, 44px);
+    padding: 0 14px;
+    margin-left: auto;
+  }
+
+  /* Folder tree rendered inside BottomSheet */
+  .ul-mobile-folder-sheet .ul-tree {
+    margin: 0;
+    padding: 0;
+    gap: 4px;
+    overflow: visible;
+  }
+
+  .ul-mobile-folder-sheet .ul-tree-row {
+    min-height: 44px;
+    padding-right: 4px;
+  }
+
+  .ul-mobile-folder-sheet .ul-tree-toggle {
+    width: 34px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+    flex-shrink: 0;
+  }
+
+  .ul-mobile-folder-sheet button.ul-tree-item,
+  .ul-mobile-folder-sheet button.ul-tree-top,
+  .ul-mobile-folder-sheet button.ul-tree-new {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text, #f5f5f7);
+    font-size: 14px;
+    text-align: left;
+  }
+
+  .ul-mobile-folder-sheet button.ul-tree-top.is-current,
+  .ul-mobile-folder-sheet .ul-tree-row.is-current {
+    border-color: rgba(255, 255, 255, .30);
+    background: rgba(255, 255, 255, .12);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
+    color: #ffffff;
+  }
+
+  .ul-mobile-folder-sheet button.ul-tree-top.is-current svg,
+  .ul-mobile-folder-sheet .ul-tree-row.is-current .ul-tree-item svg {
+    color: #ffffff;
+  }
+
+  .ul-mobile-folder-sheet button.ul-tree-new {
+    margin-top: 8px;
+    border: 1px dashed var(--border-strong, rgba(255, 255, 255, .18));
+    color: var(--text-2, #a3a3ad);
+  }
+
+  .ul-mobile-folder-sheet .ul-tree-row .ul-more {
+    opacity: 1;
+    width: 36px;
+    flex: 0 0 36px;
+  }
+
+  .ul-mobile-folder-sheet .ul-tree-row .ul-more > button {
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+  }
+
+  .ul-mobile-folder-sheet .ul-more-menu {
+    z-index: 1300;
+  }
+
+  .ul-mobile-folder-sheet .ul-more-menu button {
+    min-height: 42px;
+    padding: 8px 12px;
+    font-size: 14px;
+  }
+
+  /* Sub-dialogs (rename, delete preview, move to folder, add to group, create character) */
+  body .ul-subdialog {
+    padding: max(12px, var(--safe-top, 0px)) 12px max(12px, var(--safe-bottom, 0px));
+  }
+
+  body .ul-subdialog > section {
+    width: min(520px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px - var(--safe-top, 0px) - var(--safe-bottom, 0px));
+    padding: 18px 16px 14px;
+  }
+
+  body .ul-subdialog input:not([type="checkbox"]):not([type="radio"]),
+  body .ul-subdialog select,
+  body .ul-subdialog textarea {
+    font-size: 16px;
+    min-height: 44px;
+    padding: 9px 12px;
+  }
+
+  body .ul-subdialog label {
+    flex-wrap: wrap;
+  }
+
+  body .ul-subdialog footer {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  body .ul-subdialog footer button {
+    min-height: var(--touch-target, 44px);
+    flex: 1 1 110px;
+    justify-content: center;
+    font-size: 14px;
+  }
+
+  /* Media preview lightbox inside library */
+  .ul-preview-host .cv-media-overlay {
+    padding: 0;
+  }
+
+  .ul-preview-host .cv-media-viewer {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    padding: calc(12px + var(--safe-top, 0px)) 12px calc(12px + var(--safe-bottom, 0px));
+  }
+}
+
+@keyframes ulMobileFooterSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  .ul-overlay .ul-footer.is-mobile-batch-bar {
+    animation: none;
+  }
+}

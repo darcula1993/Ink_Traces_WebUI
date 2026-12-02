@@ -39,7 +39,7 @@
 
 .cv-project-overview .cv-project-tile[aria-current="page"] .cv-project-corner-art,
 .cv-project-overview .cv-project-tile.is-selected .cv-project-corner-art {
-  color: var(--accent, #f59e0b);
+  color: #f4f4f6;
   opacity: 0.16;
 }
 
@@ -98,7 +98,7 @@
   border: 2px solid rgba(255, 255, 255, .48);
   border-radius: 5px;
   background: rgba(0, 0, 0, .38);
-  color: var(--on-accent, #0a0602);
+  color: #09090b;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35);
 }
 
@@ -108,10 +108,10 @@
 }
 
 .cv-project-overview .cv-project-checkbox.is-checked {
-  background: var(--accent, #f59e0b);
-  border-color: var(--accent, #f59e0b);
-  color: var(--on-accent, #0a0602);
-  box-shadow: 0 0 0 1px rgba(var(--accent-rgb, 245, 158, 11), .38);
+  background: #f4f4f6;
+  border-color: #f4f4f6;
+  color: #09090b;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .30);
 }
 
 /* LIQUID-GLASS-MODALS-20261122 / POLISH-MODALS-20261122: unified single-layer Liquid Glass shell for ProjectOverview
@@ -144,11 +144,11 @@ div.cv-project-overview-backdrop {
 
 .cv-project-overview .cv-project-overview-grid .cv-project-tile:not(.is-selected):hover:not(:disabled) {
   border-color: var(--glass-rim-strong, rgba(255, 255, 255, .20));
-  background: linear-gradient(145deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .015) 52%, rgba(var(--accent-rgb, 245, 158, 11), .08)), rgba(18, 16, 14, .42);
+  background: linear-gradient(145deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .02) 52%, rgba(255, 255, 255, .05)), rgba(17, 17, 21, .56);
 }
 
 .cv-project-overview .cv-project-overview-grid .cv-project-tile.is-selected {
-  background: linear-gradient(145deg, rgba(var(--accent-rgb, 245, 158, 11), .16), rgba(255, 255, 255, .015) 52%, rgba(var(--accent-rgb, 245, 158, 11), .07)), rgba(24, 18, 11, .48);
+  background: linear-gradient(145deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .02) 52%, rgba(255, 255, 255, .06)), rgba(20, 20, 25, .64);
 }
 
 .cv-project-overview-backdrop .cv-project-bulk-confirm-backdrop {

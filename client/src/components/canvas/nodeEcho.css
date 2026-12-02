@@ -1,5 +1,5 @@
-/* NODE-ECHO-20261115: latest-task echo in the node footer (task number · duration · cost) and the
-   failure-class actions. Neutral text, green only on the focused/hovered task link; 1px hairlines. */
+/* NODE-ECHO-20261115 / STUDIO-MONO-CANVAS-20261202: latest-task echo in the node footer (task number · duration · cost) and the
+   failure-class actions. Neutral text, titanium white only on the focused/hovered task link; 1px hairlines. */
 .canvas-studio .cv-node-echo { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; min-width: 0; max-width: 78%; overflow: hidden; white-space: nowrap; font-size: 12px; line-height: 20px; color: var(--cv-secondary); font-variant-numeric: tabular-nums; }
 .canvas-studio .cv-node-echo > * { flex-shrink: 0; }
 .canvas-studio .cv-node-echo > :last-child { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

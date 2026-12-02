@@ -1,7 +1,7 @@
 // CANVAS-INPUT-20261114 #1: files carried by a paste event (copied files or a
 // screenshot bitmap). Text-only clipboards yield no files and are ignored by the
 // canvas; unsupported types are still returned so the upload path can explain why.
-const EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/webm': 'webm', 'audio/mpeg': 'mp3', 'audio/wav': 'wav' }
+const EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/webm': 'webm', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/pcm': 'pcm' }
 const pad = value => String(value).padStart(2, '0')
 export function pastedFileName(file, now = new Date()) {
   if (file.name && file.name !== 'image.png') return file.name

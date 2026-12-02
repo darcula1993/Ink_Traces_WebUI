@@ -1,0 +1,259 @@
+/* MOBILE-LIBRARY-TASKS-20261202: Mobile (<768px) & tablet (768-1023px) adaptive styles
+ * for global modals (PngInfoModal, ReferenceMediaModal, CupsyAssetManager, ConfirmDialog).
+ * Desktop >=1024px remains 100% untouched. */
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  body .png-info-backdrop,
+  body .reference-media-backdrop,
+  body .cupsy-assets-backdrop {
+    padding: 16px;
+  }
+
+  .png-info-backdrop .png-info-modal,
+  .png-info-backdrop .png-info-modal.liquid-glass-strong {
+    width: calc(100vw - 32px);
+    height: calc(100dvh - 32px);
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr) 310px;
+    border-color: rgba(255, 255, 255, .14);
+  }
+
+  .reference-media-backdrop .reference-media-modal,
+  .reference-media-backdrop .reference-media-modal.liquid-glass-strong {
+    width: calc(100vw - 32px);
+    height: calc(100dvh - 32px);
+    max-width: 100%;
+    border-color: rgba(255, 255, 255, .14);
+  }
+
+  .reference-media-backdrop .reference-media-modal[data-media-type="audio"] {
+    width: min(620px, calc(100vw - 32px));
+    height: auto;
+    min-height: 220px;
+  }
+
+  .cupsy-assets-backdrop .cupsy-assets-modal {
+    width: calc(100vw - 32px);
+    height: calc(100dvh - 32px);
+    max-width: 100%;
+    border-color: rgba(255, 255, 255, .14);
+  }
+}
+
+@media (max-width: 767px) {
+  /* ConfirmDialog: safe width + >=44px touch targets */
+  body .ink-confirm-backdrop {
+    padding: max(12px, var(--safe-top, 0px)) 12px max(12px, var(--safe-bottom, 0px));
+  }
+
+  .ink-confirm-backdrop .ink-confirm-dialog {
+    width: min(420px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px - var(--safe-top, 0px) - var(--safe-bottom, 0px));
+    padding: 18px 16px 14px;
+    border-color: rgba(255, 255, 255, .14);
+    border-radius: var(--glass-radius, 14px);
+    overflow-x: hidden;
+  }
+
+  .ink-confirm-backdrop .ink-confirm-dialog h2 {
+    font-size: 16px;
+    line-height: 1.35;
+  }
+
+  .ink-confirm-backdrop .ink-confirm-dialog .ink-confirm-body {
+    font-size: 14px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  .ink-confirm-backdrop .ink-confirm-dialog footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .ink-confirm-backdrop .ink-confirm-dialog footer button {
+    min-height: var(--touch-target, 44px);
+    flex: 1 1 120px;
+    justify-content: center;
+    font-size: 14px;
+  }
+
+  /* PngInfoModal: full-bleed 100vw x 100dvh respecting safe areas */
+  body .png-info-backdrop {
+    padding: 0;
+  }
+
+  .png-info-backdrop .png-info-modal,
+  .png-info-backdrop .png-info-modal.liquid-glass-strong {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    overflow: hidden;
+  }
+
+  .png-info-backdrop .png-info-modal > header {
+    flex: 0 0 auto;
+    height: auto;
+    min-height: calc(48px + var(--safe-top, 0px));
+    padding: calc(4px + var(--safe-top, 0px)) 8px 4px 12px;
+    gap: 4px;
+  }
+
+  .png-info-backdrop .png-info-modal > header button {
+    min-width: var(--touch-target, 44px);
+    min-height: var(--touch-target, 44px);
+  }
+
+  .png-info-backdrop .png-info-preview {
+    flex: 0 0 auto;
+    min-height: 30dvh;
+    max-height: 40dvh;
+    width: 100%;
+    background-color: #060608;
+    background-image: none;
+  }
+
+  .png-info-backdrop .png-info-preview img {
+    padding: 12px;
+  }
+
+  .png-info-backdrop .png-info-data {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    width: 100%;
+    border-left: 0;
+    border-top: 1px solid rgba(255, 255, 255, .12);
+    background: rgba(8, 8, 12, .56);
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .png-info-backdrop .png-info-modal > footer {
+    flex: 0 0 auto;
+    height: auto;
+    min-height: 56px;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px calc(10px + var(--safe-bottom, 0px));
+    background: rgba(8, 8, 12, .92);
+  }
+
+  .png-info-backdrop .png-info-modal > footer > div {
+    width: 100%;
+    margin-left: 0;
+    display: flex;
+    gap: 8px;
+  }
+
+  .png-info-backdrop .png-info-modal > footer button {
+    flex: 1 1 0;
+    min-height: var(--touch-target, 44px);
+    justify-content: center;
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+
+  /* ReferenceMediaModal: full-bleed 100vw x 100dvh */
+  body .reference-media-backdrop {
+    padding: 0;
+  }
+
+  .reference-media-backdrop .reference-media-modal,
+  .reference-media-backdrop .reference-media-modal.liquid-glass-strong,
+  .reference-media-backdrop .reference-media-modal[data-media-type="audio"] {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .reference-media-backdrop .reference-media-modal > header {
+    height: auto;
+    min-height: calc(48px + var(--safe-top, 0px));
+    padding: calc(4px + var(--safe-top, 0px)) 8px 4px 12px;
+    gap: 4px;
+  }
+
+  .reference-media-backdrop .reference-media-modal > header button {
+    min-width: var(--touch-target, 44px);
+    min-height: var(--touch-target, 44px);
+  }
+
+  .reference-media-backdrop .reference-media-stage {
+    background-color: #060608;
+    background-image: none;
+    padding: 12px 12px calc(12px + var(--safe-bottom, 0px));
+  }
+
+  .reference-media-backdrop .reference-media-modal[data-media-type="video"] .reference-media-stage {
+    padding: 0 0 var(--safe-bottom, 0px);
+  }
+
+  .reference-media-backdrop .reference-audio-player {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    width: calc(100vw - 24px);
+    max-width: 100%;
+    padding: 16px;
+    border: 1px solid rgba(255, 255, 255, .12);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07);
+  }
+
+  /* Legacy CupsyAssetManager modal fallback classes */
+  body .cupsy-assets-backdrop {
+    padding: 0;
+  }
+
+  .cupsy-assets-backdrop .cupsy-assets-modal {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .cupsy-assets-backdrop .cupsy-assets-header {
+    height: auto;
+    min-height: calc(48px + var(--safe-top, 0px));
+    padding: calc(4px + var(--safe-top, 0px)) 12px 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, .10);
+    background: rgba(255, 255, 255, .025);
+  }
+
+  .cupsy-assets-backdrop .cupsy-assets-toolbar {
+    height: auto;
+    min-height: 48px;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, .10);
+    background: rgba(255, 255, 255, .025);
+  }
+
+  .cupsy-assets-backdrop .cupsy-assets-command.active {
+    border-color: rgba(255, 255, 255, .30);
+    background: rgba(255, 255, 255, .12);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
+    color: #ffffff;
+  }
+
+  .cupsy-assets-backdrop .cupsy-assets-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 10px 10px calc(14px + var(--safe-bottom, 0px));
+  }
+}

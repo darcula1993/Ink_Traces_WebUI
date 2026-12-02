@@ -123,6 +123,10 @@ export function providerLabel(provider) {
   return ({ ark: 'BytePlus Ark', cupsy: 'Cupsy' })[provider] || provider
 }
 
+export function shortProviderLabel(provider) {
+  return ({ ark: 'Ark', cupsy: 'Cupsy' })[provider] || providerLabel(provider)
+}
+
 export function createdAfterForRange(value) {
   const days = Number(value)
   if (!Number.isFinite(days) || days <= 0) return ''
@@ -137,7 +141,22 @@ export function downloadExtension(item, url) {
   if (dataType) return dataType === 'jpeg' ? 'jpg' : dataType.split('+')[0]
   const pathExtension = String(url || '').split('?', 1)[0].match(/\.([a-z0-9]{2,5})$/i)?.[1]
   if (pathExtension) return pathExtension.toLowerCase() === 'jpeg' ? 'jpg' : pathExtension.toLowerCase()
+  if (item.type === 'video' && ['mp4', 'mov'].includes(configured)) return configured
+  if (item.type === 'audio') {
+    if (configured === 'ogg_opus') return 'ogg'
+    if (['mp3', 'wav', 'pcm', 'ogg'].includes(configured)) return configured
+  }
   return item.type === 'video' ? 'mp4' : item.type === 'audio' ? 'mp3' : 'png'
+}
+
+export function subtitleFormatLabel(item) {
+  const raw = String(item?.subtitleFormat || '').trim().toLowerCase()
+  if (raw === 'jsonl') return 'JSONL'
+  if (raw === 'srt') return 'SRT'
+  const url = String(item?.subtitleUrl || '').split('?', 1)[0].toLowerCase()
+  if (url.endsWith('.jsonl')) return 'JSONL'
+  if (url.endsWith('.srt')) return 'SRT'
+  return raw ? raw.toUpperCase() : 'SRT'
 }
 
 export function uniqueDownloadName(item, outputIndex, url, openedAt, original = false) {
@@ -272,6 +291,12 @@ export function serverItem(task) {
     thumbnail: resultDeleted ? null : (imageOutputs.length && imageOutputs[0].deleted ? null : (result.local_thumbnail || result.local_thumbnails?.[0] || (task.type === 'layer' ? result.base_image : null) || null)),
     video: task.type === 'video' ? (liveMain?.url || null) : (taskDisplayUrl(task.id, result.local_video) || null),
     audio: task.type === 'audio' ? (liveMain?.url || null) : (result.local_audio || null),
+    subtitleUrl: result.local_subtitle || null,
+    subtitleFormat: result.subtitle_format || (params.model === 'seed-audio-1.5' && params.enable_subtitle ? (params.subtitle_format || 'srt') : null),
+    isPcmAudio: task.type === 'audio' && (
+      String(params.output_format || '').toLowerCase() === 'pcm'
+      || /\.pcm(\?|$)/i.test(String(result.local_audio || ''))
+    ),
     poster: task.type === 'video' && resultDeleted ? null : (taskDisplayUrl(task.id, result.local_last_frame) || null),
     refs: result.local_refs || [],
     refTypes: result.local_ref_types || [],

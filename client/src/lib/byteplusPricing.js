@@ -55,6 +55,14 @@ const OUTPUT_DIMENSIONS = {
       '9:16': [1080, 1920],
       '21:9': [2206, 946],
     },
+    '4k': {
+      '16:9': [3840, 2160],
+      '4:3': [3326, 2494],
+      '1:1': [2880, 2880],
+      '3:4': [2494, 3326],
+      '9:16': [2160, 3840],
+      '21:9': [4398, 1886],
+    },
   },
 }
 
@@ -67,12 +75,14 @@ const STANDARD_UNIT_PRICE_USD = {
 const FAST_UNIT_PRICE_USD = {
   '480p': { withoutVideo: 5.6, withVideo: 3.3 },
   '720p': { withoutVideo: 5.6, withVideo: 3.3 },
+  '1080p': { withoutVideo: 5.6, withVideo: 3.3 },
 }
 
 const SEEDANCE_25_UNIT_PRICE_USD = {
   '480p': { withoutVideo: 10.70, withVideo: 6.40 },
   '720p': { withoutVideo: 10.70, withVideo: 6.40 },
   '1080p': { withoutVideo: 11.70, withVideo: 7.00 },
+  '4k': { withoutVideo: 4.70, withVideo: 2.90 },
 }
 const SEEDANCE_25_1080P_PROMOTION_FACTOR = 0.72
 const SEEDANCE_25_1080P_PROMOTION_START = Date.parse('2026-08-14T06:00:00Z')
@@ -123,21 +133,39 @@ export function estimateBytePlusVideoCost({
   const normalizedModel = ['seedance-2.5', 'seedance-2.5-moderated'].includes(model)
     ? 'seedance-2.5'
     : 'seedance-2.0'
-  const dimensionsByRatio = OUTPUT_DIMENSIONS[normalizedModel][resolution]
-    || OUTPUT_DIMENSIONS[normalizedModel]['720p']
-  const ratioAssumed = !dimensionsByRatio[ratio]
-  const billedRatio = ratioAssumed ? '16:9' : ratio
-  const [width, height] = dimensionsByRatio[billedRatio]
-  const readyVideos = (referenceVideos || []).filter(video => video?.url && !video.uploading)
-  const input = referenceVideoSeconds(normalizedModel, readyVideos)
-  const hasVideo = readyVideos.length > 0
+  const dimensionsByRatio = OUTPUT_DIMENSIONS[normalizedModel]?.[resolution]
   const useFastPrice = normalizedModel === 'seedance-2.0' && Boolean(fast)
   const priceTable = normalizedModel === 'seedance-2.5'
     ? SEEDANCE_25_UNIT_PRICE_USD
     : useFastPrice
       ? FAST_UNIT_PRICE_USD
       : STANDARD_UNIT_PRICE_USD
-  const priceRow = priceTable[resolution] || priceTable['720p']
+  const priceRow = priceTable?.[resolution]
+  if (!dimensionsByRatio || !priceRow) {
+    return {
+      known: false,
+      reason: 'no_price_data',
+      model: normalizedModel,
+      resolution,
+      currency: 'USD',
+      minimumCost: null,
+      maximumCost: null,
+      minimumListCost: null,
+      maximumListCost: null,
+      minimumTokens: null,
+      maximumTokens: null,
+      listUnitPrice: null,
+      unitPrice: null,
+      discountFactor: 1,
+      promotionActive: false,
+    }
+  }
+  const ratioAssumed = !dimensionsByRatio[ratio]
+  const billedRatio = ratioAssumed ? '16:9' : ratio
+  const [width, height] = dimensionsByRatio[billedRatio]
+  const readyVideos = (referenceVideos || []).filter(video => video?.url && !video.uploading)
+  const input = referenceVideoSeconds(normalizedModel, readyVideos)
+  const hasVideo = readyVideos.length > 0
   const listUnitPrice = hasVideo ? priceRow.withVideo : priceRow.withoutVideo
   const promotionActive = normalizedModel === 'seedance-2.5'
     && provider === 'ark'
@@ -151,6 +179,7 @@ export function estimateBytePlusVideoCost({
   const maximumTokens = tokensForSeconds(input.seconds + maximumOutputSeconds, width, height)
 
   return {
+    known: true,
     model: normalizedModel,
     width,
     height,
@@ -178,12 +207,16 @@ export function estimateBytePlusVideoCost({
 }
 
 export function formatUsdEstimate(estimate) {
+  if (!estimate || estimate.known === false || !Number.isFinite(estimate.minimumCost) || !Number.isFinite(estimate.maximumCost)) {
+    return '未知'
+  }
   const minimum = estimate.minimumCost.toFixed(3)
   const maximum = estimate.maximumCost.toFixed(3)
   return minimum === maximum ? `$${minimum}` : `$${minimum}~$${maximum}`
 }
 
 export function formatWanTokens(minimumTokens, maximumTokens) {
+  if (!Number.isFinite(minimumTokens) || !Number.isFinite(maximumTokens)) return '未知'
   const minimum = (minimumTokens / 10_000).toFixed(1)
   const maximum = (maximumTokens / 10_000).toFixed(1)
   return minimum === maximum ? `${minimum}万 tokens` : `${minimum}~${maximum}万 tokens`

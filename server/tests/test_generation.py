@@ -972,10 +972,11 @@ def test_cupsy_video_queues_assets_and_sends_only_declared_fields(monkeypatch):
     assert observed['url'] == 'https://cupsy.invalid/v1/videos'
     assert observed['headers']['Idempotency-Key'] == f'nanobanana-video-{task_id}'
     assert set(observed['body']) == {
-        'model', 'content', 'ratio', 'duration', 'resolution', 'generate_audio', 'watermark', 'omni_reference_task_type',
+        'model', 'content', 'ratio', 'duration', 'resolution', 'output_format', 'generate_audio', 'watermark', 'omni_reference_task_type',
     }
     assert observed['body']['model'] == 'seedance-2.5-moderated'
     assert observed['body']['resolution'] == '1080p'
+    assert observed['body']['output_format'] == 'mp4'
     assert observed['body']['content'][1] == {
         'type': 'image_url', 'image_url': {'url': 'asset://asset_remote_2'},
         'role': 'reference_image',
@@ -1037,10 +1038,10 @@ def test_cupsy_video_queues_assets_and_sends_only_declared_fields(monkeypatch):
 
     invalid_resolution = application.app.test_client().post('/api/video/generate', json={
         'provider': 'cupsy', 'model': 'seedance-2.5', 'prompt': 'invalid resolution',
-        'ratio': '16:9', 'duration': 4, 'resolution': '4k',
+        'ratio': '16:9', 'duration': 4, 'resolution': '8k',
     })
     assert invalid_resolution.status_code == 400
-    assert '仅支持 480p、720p 或 1080p' in invalid_resolution.get_json()['error']
+    assert '仅支持 480p、720p、1080p 或 4k' in invalid_resolution.get_json()['error']
 
     auto_response = application.app.test_client().post('/api/video/generate', json={
         'provider': 'cupsy', 'model': 'seedance-2.5', 'prompt': 'automatic duration',

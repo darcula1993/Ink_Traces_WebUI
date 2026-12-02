@@ -1,7 +1,7 @@
-/* PROPS-PANEL-REDESIGN-20261118 / OBSIDIAN-AMBER-20261122: right Properties column in the ImagineArt layout.
+/* PROPS-PANEL-REDESIGN-20261118 / STUDIO-MONO-CANVAS-20261202: right Properties column in the ImagineArt layout.
  * One column; label above a full-width 36px control; sections separated by one 1px rim and a 16px rhythm.
  * Type: 14 (title) / 13 (controls, toggles) / 12 (labels, captions). Radius 8 (controls) / 6 (chips, glyph boxes).
- * Amber gold only for focus, checked switch, selected version and the primary 生成 button. Presentation only. */
+ * Titanium white only for focus, checked switch, selected version and the primary 生成 button. Presentation only. */
 .canvas-studio .cv-properties {
   --pf-h: 36px;
   --pf-gap: 12px;
@@ -44,7 +44,7 @@
 }
 .canvas-studio .cv-properties .ip-controls.is-panel input:not([type=checkbox]) { padding-right: 12px; font-variant-numeric: tabular-nums; }
 .canvas-studio .cv-properties :is(.cv-pf-field select, .ip-controls.is-panel select, .ip-controls.is-panel input:not([type=checkbox])):hover:not(:disabled) { border-color: var(--pf-rim-hover); background-color: var(--pf-fill-hover); }
-.canvas-studio .cv-properties :is(.cv-pf-field select, .ip-controls.is-panel select, .ip-controls.is-panel input:not([type=checkbox])):focus-visible { outline: none; border-color: var(--border-focus); box-shadow: var(--ring-focus); }
+.canvas-studio .cv-properties :is(.cv-pf-field select, .ip-controls.is-panel select, .ip-controls.is-panel input:not([type=checkbox])):focus-visible { outline: none; border-color: var(--cv-focus, #f4f4f6); box-shadow: var(--cv-ring-focus, 0 0 0 2px rgba(255, 255, 255, .32)); }
 .canvas-studio .cv-properties :is(.cv-pf-field select, .ip-controls.is-panel select):disabled { opacity: .5; cursor: not-allowed; }
 /* Decorative prefix (icon / ratio box) sits inside the control's left edge: (36 - 16) / 2 = 10px from the bottom. */
 .canvas-studio .cv-pf-prefix { position: absolute; left: 12px; bottom: 10px; width: 16px; height: 16px; display: grid; place-items: center; color: var(--text-2); pointer-events: none; }
@@ -69,9 +69,9 @@
   content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-2);
   transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
-.canvas-studio .cv-properties :is(.cv-pf-switch, .ip-controls.is-panel .ip-toggle input):checked { border-color: transparent; background: var(--accent); }
-.canvas-studio .cv-properties :is(.cv-pf-switch, .ip-controls.is-panel .ip-toggle input):checked::after { transform: translateX(14px); background: var(--on-accent); }
-.canvas-studio .cv-properties :is(.cv-pf-switch, .ip-controls.is-panel .ip-toggle input):focus-visible { outline: none; box-shadow: var(--ring-focus); }
+.canvas-studio .cv-properties :is(.cv-pf-switch, .ip-controls.is-panel .ip-toggle input):checked { border-color: transparent; background: var(--cv-green, #f4f4f6); }
+.canvas-studio .cv-properties :is(.cv-pf-switch, .ip-controls.is-panel .ip-toggle input):checked::after { transform: translateX(14px); background: var(--cv-on-accent, #09090b); }
+.canvas-studio .cv-properties :is(.cv-pf-switch, .ip-controls.is-panel .ip-toggle input):focus-visible { outline: none; box-shadow: var(--cv-ring-focus, 0 0 0 2px rgba(255, 255, 255, .32)); }
 .canvas-studio .cv-properties :is(.cv-pf-switch, .ip-controls.is-panel .ip-toggle input):disabled { opacity: .45; cursor: not-allowed; }
 @media (forced-colors: active) {
   .canvas-studio .cv-properties :is(.cv-pf-switch, .ip-controls.is-panel .ip-toggle input) { border-color: CanvasText; }
@@ -103,7 +103,7 @@
   min-height: 32px; height: 32px; padding: 0 8px; border: 1px solid var(--btn-rim); border-radius: 6px; background: var(--btn-fill);
   font-size: 12px; font-weight: 500; color: var(--btn-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.canvas-studio .cv-properties .ip-controls.is-panel button:where(:not(.btn, .cv-pf-advanced-toggle))[aria-pressed=true] { border-color: var(--btn-active-rim); background: var(--btn-active-fill); color: var(--btn-active-text); }
+.canvas-studio .cv-properties .ip-controls.is-panel button:where(:not(.btn, .cv-pf-advanced-toggle))[aria-pressed=true] { border-color: var(--cv-green-rim, rgba(255, 255, 255, .30)); background: var(--cv-green-soft, rgba(255, 255, 255, .12)); color: #ffffff; }
 .canvas-studio .cv-properties .ip-controls.is-panel .ip-reference-size button:where(:not(.btn)) { height: var(--pf-h); min-height: var(--pf-h); border-radius: 8px; padding: 0 12px; }
 .canvas-studio .cv-properties .ip-controls.is-panel .ip-errors button:where(:not(.btn)) { align-self: flex-start; }
 
@@ -114,7 +114,7 @@
   border: 0; border-radius: 6px; background: transparent; color: var(--cv-text); font-size: 12px; font-weight: 600; text-align: left;
 }
 .canvas-studio .cv-properties .cv-pf-advanced-toggle:hover:not(:disabled) { background: transparent; color: var(--cv-text); }
-.canvas-studio .cv-properties .cv-pf-advanced-toggle:focus-visible { outline: none; box-shadow: var(--ring-focus); }
+.canvas-studio .cv-properties .cv-pf-advanced-toggle:focus-visible { outline: none; box-shadow: var(--cv-ring-focus, 0 0 0 2px rgba(255, 255, 255, .32)); }
 .canvas-studio .cv-pf-advanced-toggle .cv-pf-chevron { flex: 0 0 auto; color: var(--text-2); transition: transform var(--dur-fast) var(--ease-out); }
 .canvas-studio .cv-pf-advanced.is-open .cv-pf-chevron { transform: rotate(90deg); }
 .canvas-studio .cv-pf-advanced-toggle small { margin-left: auto; min-width: 0; font-size: 12px; font-weight: 400; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -134,7 +134,7 @@
 /* references: header action (上传) right-aligned; thumbnails wrap left-aligned */
 .canvas-studio .cv-properties .cv-pf-refs .ul-upload-menu summary { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1px solid var(--btn-rim); border-radius: 6px; background: var(--btn-fill); font-size: 12px; font-weight: 500; color: var(--btn-text); }
 .canvas-studio .cv-properties .cv-pf-refs .ul-upload-menu summary:hover { border-color: var(--btn-rim-hover); background: var(--btn-fill-hover); }
-.canvas-studio .cv-properties .cv-pf-refs .ul-upload-menu summary:focus-visible { outline: none; box-shadow: var(--ring-focus); }
+.canvas-studio .cv-properties .cv-pf-refs .ul-upload-menu summary:focus-visible { outline: none; box-shadow: var(--cv-ring-focus, 0 0 0 2px rgba(255, 255, 255, .32)); }
 .canvas-studio .cv-properties .cv-pf-refs .ul-upload-menu > div { left: auto; right: 0; }
 .canvas-studio .cv-properties .cv-pf-refs .cv-reference-thumbnails { flex-wrap: wrap; gap: 8px; overflow: visible; padding: 2px 2px 0 0; }
 .canvas-studio .cv-properties .cv-pf-refs .cv-reference-thumb .cv-reference-preview-btn {
@@ -142,7 +142,7 @@
   line-height: 0; cursor: zoom-in;
 }
 .canvas-studio .cv-properties .cv-pf-refs .cv-reference-thumb .cv-reference-preview-btn:focus-visible {
-  outline: none; box-shadow: var(--ring-focus);
+  outline: none; box-shadow: var(--cv-ring-focus, 0 0 0 2px rgba(255, 255, 255, .32));
 }
 .canvas-studio .cv-properties .cv-pf-refs .cv-reference-thumb .cv-reference-remove {
   position: absolute; top: -6px; right: -6px; z-index: 3; width: 18px; height: 18px; min-height: 0; min-width: 0;
@@ -154,7 +154,7 @@
   color: var(--cv-text); border-color: var(--danger); background: var(--surface-raised, #18181f);
 }
 .canvas-studio .cv-properties .cv-pf-refs .cv-reference-thumb .cv-reference-remove:focus-visible {
-  outline: none; box-shadow: var(--ring-focus); color: var(--cv-text);
+  outline: none; box-shadow: var(--cv-ring-focus, 0 0 0 2px rgba(255, 255, 255, .32)); color: var(--cv-text);
 }
 .canvas-studio .cv-properties .cv-pf-field select.is-mixed { color: var(--text-2); }
 
@@ -169,7 +169,7 @@
 .canvas-studio .cv-pf-estimate > :last-child { color: var(--cv-text); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .canvas-studio .cv-properties-footer .cv-pf-estimate .cv-video-estimate { font-size: 12px; color: var(--cv-text); }
 .canvas-studio .cv-properties-footer .btn.cv-pf-primary { width: 100%; min-height: var(--pf-h); height: var(--pf-h); border-radius: 8px; font-size: 13px; font-weight: 600; gap: 6px; }
-.canvas-studio .cv-properties-footer .btn.cv-pf-primary:disabled { opacity: .45; cursor: not-allowed; }
+.canvas-studio .cv-properties-footer .btn.cv-pf-primary:disabled { opacity: 1; cursor: not-allowed; }
 
 /* non-generation contents (canvas / text / asset / multi / group) share the same .cv-pf-section rhythm as generation */
 .canvas-studio .cv-properties .cv-pf-section .cv-prop-hint { margin: 0; }

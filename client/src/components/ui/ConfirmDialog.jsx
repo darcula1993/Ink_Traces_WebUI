@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import ReactDOM from 'react-dom'
+import '../mobileModals.css'
 
 // Small modal confirmation shared by the task center and the canvas. It keeps
 // focus inside, restores it on close and never runs the action on Escape.

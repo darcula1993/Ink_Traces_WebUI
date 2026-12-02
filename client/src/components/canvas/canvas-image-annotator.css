@@ -62,7 +62,7 @@
 
 .ca-toolbar input[type=range] {
   width: 88px;
-  accent-color: var(--accent, #f59e0b);
+  accent-color: #f4f4f6;
   cursor: pointer;
 }
 
@@ -124,8 +124,8 @@
 .ca-text textarea:focus-visible,
 .ca-text input:focus-visible {
   outline: none;
-  border-color: var(--border-focus);
-  box-shadow: var(--ring-focus);
+  border-color: #f4f4f6;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .30);
 }
 
 .ca-dialog [role=alert] {
@@ -139,7 +139,7 @@
 }
 
 .ca-dialog :focus-visible {
-  outline: 2px solid var(--border-focus);
+  outline: 2px solid #f4f4f6;
   outline-offset: 2px;
 }
 

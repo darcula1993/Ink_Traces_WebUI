@@ -18,32 +18,34 @@ export const VIDEO_MODEL_LABELS = Object.freeze({
 })
 export const videoModelLabel = id => VIDEO_MODEL_LABELS[id] || String(id || '')
 
-export const CUPSY_AUDIO_MODEL = 'seed-audio-1.0'
+export const SEED_AUDIO_10 = 'seed-audio-1.0'
+
+export const SEED_AUDIO_15 = 'seed-audio-1.5'
+
+export const CUPSY_AUDIO_MODEL = SEED_AUDIO_10
+
+export const CUPSY_AUDIO_MODELS = [SEED_AUDIO_10, SEED_AUDIO_15]
+
+export const AUDIO_MODEL_LABELS = Object.freeze({
+  [SEED_AUDIO_10]: 'Seed Audio 1.0',
+  [SEED_AUDIO_15]: 'Seed Audio 1.5',
+})
+
+export const audioModelLabel = id => AUDIO_MODEL_LABELS[id] || String(id || '')
 
 export const AUDIO_SAMPLE_RATES = [8000, 16000, 24000, 32000, 44100, 48000]
 
-export const AUDIO_OUTPUT_FORMATS = [{ value: 'mp3', label: 'MP3' }, { value: 'wav', label: 'WAV' }, { value: 'ogg_opus', label: 'OGG Opus' }]
-// V140 #13: canvas audio node output defaults (unchanged from the previous fixed submission).
-export const CANVAS_AUDIO_DEFAULTS = Object.freeze({ speaker: '', output_format: 'mp3', sample_rate: 48000, enable_subtitle: true })
-export function canvasAudioParams(params = {}) {
-  return {
-    speaker: params.speaker ?? CANVAS_AUDIO_DEFAULTS.speaker,
-    output_format: params.output_format ?? CANVAS_AUDIO_DEFAULTS.output_format,
-    sample_rate: params.sample_rate ?? CANVAS_AUDIO_DEFAULTS.sample_rate,
-    enable_subtitle: params.enable_subtitle ?? CANVAS_AUDIO_DEFAULTS.enable_subtitle,
-  }
-}
-// Returns a user-facing reason when the audio node cannot be submitted as configured, else null.
-export function canvasAudioIssue(params = {}, counts = { image: 0, audio: 0 }) {
-  const audio = canvasAudioParams(params)
-  if (!AUDIO_SPEAKERS.some(item => item.value === audio.speaker)) return '不支持的预设声线，请重新选择'
-  if (!AUDIO_OUTPUT_FORMATS.some(item => item.value === audio.output_format)) return '不支持的音频格式，请重新选择'
-  if (!AUDIO_SAMPLE_RATES.includes(audio.sample_rate)) return '不支持的采样率，请重新选择'
-  if (typeof audio.enable_subtitle !== 'boolean') return '字幕开关无效，请重新设置'
-  if (audio.speaker && counts.image) return '预设声线不能与图片参考同时使用：请改为“模型自动”或移除图片参考'
-  if (audio.speaker && counts.audio > 2) return '使用预设声线时最多再接入 2 段音频参考'
-  return null
-}
+export const AUDIO_OUTPUT_FORMATS = [
+  { value: 'mp3', label: 'MP3' },
+  { value: 'wav', label: 'WAV' },
+  { value: 'ogg_opus', label: 'OGG Opus' },
+  { value: 'pcm', label: 'PCM' },
+]
+
+export const AUDIO_SUBTITLE_FORMATS = Object.freeze([
+  { value: 'srt', label: 'SRT' },
+  { value: 'jsonl', label: 'JSONL' },
+])
 
 export const AUDIO_SPEAKERS = [
   { value: '', label: '模型自动' },
@@ -54,10 +56,145 @@ export const AUDIO_SPEAKERS = [
   { value: 'opal', label: 'Opal' },
 ]
 
+export const AUDIO_MODEL_CAPABILITIES = Object.freeze({
+  [SEED_AUDIO_10]: Object.freeze({
+    label: 'Seed Audio 1.0',
+    defaultFormat: 'mp3',
+    formats: Object.freeze(['mp3', 'wav', 'ogg_opus']),
+    sampleRates: AUDIO_SAMPLE_RATES,
+    oggOpusSampleRate: null,
+    maxDurationSeconds: 120,
+    maxAudioReferences: 3,
+    maxImageReferences: 1,
+    maxVideoReferences: 0,
+    maxPromptChars: 3000,
+    subtitleFormats: Object.freeze([]),
+  }),
+  [SEED_AUDIO_15]: Object.freeze({
+    label: 'Seed Audio 1.5',
+    defaultFormat: 'wav',
+    formats: Object.freeze(['wav', 'mp3', 'pcm', 'ogg_opus']),
+    sampleRates: AUDIO_SAMPLE_RATES,
+    oggOpusSampleRate: 48000,
+    maxDurationSeconds: 360,
+    maxAudioReferences: 6,
+    maxImageReferences: 1,
+    maxVideoReferences: 1,
+    maxPromptChars: 10000,
+    subtitleFormats: Object.freeze(['srt', 'jsonl']),
+  }),
+})
+
+export function effectiveAudioModel(requestedModel, provider = null) {
+  const requested = typeof requestedModel === 'string' ? requestedModel.trim() : ''
+  if (requested) return requested
+  const fromProvider = typeof provider?.model === 'string' ? provider.model.trim() : ''
+  return fromProvider || CUPSY_AUDIO_MODEL
+}
+
+export function audioCapabilities(model) {
+  const id = typeof model === 'string' ? model.trim() : ''
+  return AUDIO_MODEL_CAPABILITIES[id] || AUDIO_MODEL_CAPABILITIES[SEED_AUDIO_10]
+}
+
+export function audioFormatOptions(model) {
+  const spec = audioCapabilities(model)
+  return spec.formats
+    .map(value => AUDIO_OUTPUT_FORMATS.find(item => item.value === value))
+    .filter(Boolean)
+}
+
+export function audioSampleRateOptions(model, outputFormat) {
+  const id = typeof model === 'string' ? model.trim() : ''
+  if (id === SEED_AUDIO_15 && outputFormat === 'ogg_opus') {
+    return [48000]
+  }
+  return AUDIO_SAMPLE_RATES
+}
+
+// V140 #13 / CUPSY-AUDIO-15: canvas audio node output defaults.
+export const CANVAS_AUDIO_DEFAULTS = Object.freeze({
+  speaker: '',
+  output_format: 'mp3',
+  sample_rate: 48000,
+  enable_subtitle: true,
+  subtitle_format: 'srt',
+})
+
+export function canvasAudioParams(params = {}, provider = null) {
+  return {
+    model: effectiveAudioModel(params?.model, provider),
+    speaker: params?.speaker ?? CANVAS_AUDIO_DEFAULTS.speaker,
+    output_format: params?.output_format ?? CANVAS_AUDIO_DEFAULTS.output_format,
+    sample_rate: params?.sample_rate ?? CANVAS_AUDIO_DEFAULTS.sample_rate,
+    enable_subtitle: params?.enable_subtitle ?? CANVAS_AUDIO_DEFAULTS.enable_subtitle,
+    subtitle_format: params?.subtitle_format ?? CANVAS_AUDIO_DEFAULTS.subtitle_format,
+  }
+}
+
+// Returns a user-facing reason when the audio node cannot be submitted as configured, else null.
+export function canvasAudioIssue(params = {}, counts = { image: 0, video: 0, audio: 0 }, provider = null) {
+  const audio = canvasAudioParams(params, provider)
+  if (!CUPSY_AUDIO_MODELS.includes(audio.model)) {
+    return '不支持的音频模型，请重新选择'
+  }
+  const spec = audioCapabilities(audio.model)
+  if (!AUDIO_SPEAKERS.some(item => item.value === audio.speaker)) {
+    return '不支持的预设声线，请重新选择'
+  }
+  if (!spec.formats.includes(audio.output_format)) {
+    return `${spec.label} 不支持 ${String(audio.output_format || '').toUpperCase()} 格式，请重新选择`
+  }
+  const sampleRate = typeof audio.sample_rate === 'boolean' ? NaN : Number(audio.sample_rate)
+  if (!AUDIO_SAMPLE_RATES.includes(sampleRate)) {
+    return '不支持的采样率，请重新选择'
+  }
+  if (audio.output_format === 'ogg_opus' && spec.oggOpusSampleRate && sampleRate !== spec.oggOpusSampleRate) {
+    return `${spec.label} 的 OGG Opus 固定使用 ${spec.oggOpusSampleRate / 1000} kHz 采样率`
+  }
+  if (typeof audio.enable_subtitle !== 'boolean') {
+    return '字幕开关无效，请重新设置'
+  }
+  if (audio.enable_subtitle && spec.subtitleFormats.length > 0 && !spec.subtitleFormats.includes(audio.subtitle_format)) {
+    return '不支持的字幕格式，请重新选择'
+  }
+  const imageCount = Number(counts?.image) || 0
+  const videoCount = Number(counts?.video) || 0
+  const audioCount = Number(counts?.audio) || 0
+  if (imageCount > spec.maxImageReferences) {
+    return `图片参考最多 ${spec.maxImageReferences} 张`
+  }
+  if (videoCount > 0 && spec.maxVideoReferences <= 0) {
+    return `${spec.label} 不支持视频参考，请切换为 Seed Audio 1.5 或移除视频参考`
+  }
+  if (videoCount > spec.maxVideoReferences) {
+    return `${spec.label} 最多支持 ${spec.maxVideoReferences} 段视频参考`
+  }
+  if (imageCount > 0 && (audioCount > 0 || videoCount > 0)) {
+    return '图片参考不能与音频或视频参考同时使用'
+  }
+  if (audio.speaker && imageCount > 0) {
+    return '预设声线不能与图片参考同时使用：请改为“模型自动”或移除图片参考'
+  }
+  const maxAudioWithSpeaker = Math.max(0, spec.maxAudioReferences - (audio.speaker ? 1 : 0))
+  if (audioCount > maxAudioWithSpeaker) {
+    return audio.speaker
+      ? `使用预设声线时最多再接入 ${maxAudioWithSpeaker} 段音频参考`
+      : `${spec.label} 最多支持 ${spec.maxAudioReferences} 段音频参考`
+  }
+  return null
+}
+
+export const VIDEO_OUTPUT_FORMATS = Object.freeze([
+  { value: 'mp4', label: 'MP4' },
+  { value: 'mov', label: 'MOV' },
+])
+
 export const VIDEO_MODEL_CAPABILITIES = {
   [SEEDANCE_20]: {
     label: 'Dreamina Seedance 2.0',
     resolutions: ['480p', '720p', '1080p'],
+    outputFormats: ['mp4'],
     minDuration: 4,
     maxDuration: 15,
     maxRefImages: 9,
@@ -67,6 +204,7 @@ export const VIDEO_MODEL_CAPABILITIES = {
   [SEEDANCE_25]: {
     label: 'Dreamina Seedance 2.5',
     resolutions: ['480p', '720p', '1080p'],
+    outputFormats: ['mp4', 'mov'],
     minDuration: 4,
     maxDuration: 30,
     maxRefImages: 30,

@@ -109,6 +109,45 @@ def info(media_id):
     return jsonify(success=True, media=media.public(media.get_media(media_id)))
 
 
+@media_api.get(PREFIX + '/<media_id>/subtitle')
+def read_subtitle(media_id):
+    import os
+    from task_media import find_task_subtitle
+
+    row = media.get_media(media_id)
+    source_task_id = row.get('source_task_id')
+    found = find_task_subtitle(source_task_id) if source_task_id else None
+    if request.args.get('meta') == '1':
+        if not found:
+            return jsonify(success=True, has_subtitle=False, subtitle_format=None, download_url=None)
+        _task, _filepath, fmt, _mime = found
+        return jsonify(
+            success=True,
+            has_subtitle=True,
+            subtitle_format=fmt,
+            download_url=f'{PREFIX}/{media_id}/subtitle?download=1',
+        )
+    if not found:
+        raise media.MediaError('此素材没有字幕文件', 404, 'no_subtitle')
+    _task, filepath, fmt, mime = found
+    stem = os.path.splitext(row['name'])[0] or 'subtitle'
+    as_attachment = request.args.get('download') == '1'
+    try:
+        response = send_file(
+            filepath,
+            mimetype=mime.split(';', 1)[0].strip(),
+            download_name=f'{stem}.{fmt}',
+            as_attachment=as_attachment,
+            conditional=not as_attachment,
+        )
+    except FileNotFoundError:
+        raise media.MediaError('字幕文件不可读取', 404, 'no_subtitle') from None
+    response.headers['Content-Type'] = mime
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Cache-Control'] = 'no-store' if as_attachment else 'private, no-cache'
+    return response
+
+
 @media_api.get(PREFIX + '/<media_id>/metadata')
 def read_metadata(media_id):
     import canvas_image_params

@@ -5,10 +5,31 @@ export const VIDEO_AUTO_DURATION = -1
 export const VIDEO_OMNI_TASK_TYPES = ['auto', 'reference', 'edit', 'extend']
 export const normalizeVideoTaskType = value => VIDEO_OMNI_TASK_TYPES.includes(value) ? value : 'auto'
 export const videoRatioLabel = value => value === 'adaptive' ? '自动匹配' : (value || '16:9')
-export const videoOutputSummary = ({ ratio = '16:9', resolution = '720p', duration = 5 } = {}) =>
- `${videoRatioLabel(ratio)} · ${resolution || '720p'} · ${(duration ?? 5) === VIDEO_AUTO_DURATION ? 'Auto' : `${duration ?? 5}s`}`
+export const videoResolutionLabel = value => String(value || '').toLowerCase() === '4k' ? '4K' : String(value || '')
+export const videoOutputFormatLabel = value => String(value || 'mp4').toUpperCase()
+export const videoOutputSummary = ({ ratio = '16:9', resolution = '720p', duration = 5, outputFormat } = {}) => {
+ const parts = [
+  videoRatioLabel(ratio),
+  videoResolutionLabel(resolution || '720p'),
+  (duration ?? 5) === VIDEO_AUTO_DURATION ? 'Auto' : `${duration ?? 5}s`,
+ ]
+ if (outputFormat && String(outputFormat).toLowerCase() !== 'mp4') parts.push(videoOutputFormatLabel(outputFormat))
+ return parts.join(' · ')
+}
 export const effectiveVideoModel = (model,models=[]) => model || models[0]?.id || ''
-export const videoCapabilities = model => VIDEO_MODEL_CAPABILITIES[model===SEEDANCE_25_MODERATED?SEEDANCE_25:model]
+const normalizeVideoProvider = provider => typeof provider === 'string' ? provider : (provider?.provider || provider?.id || '')
+export const videoCapabilities = (model, provider) => {
+ const base = VIDEO_MODEL_CAPABILITIES[model === SEEDANCE_25_MODERATED ? SEEDANCE_25 : model]
+ if (!base) return undefined
+ if (normalizeVideoProvider(provider) === 'cupsy' && isSeedance25Model(model)) {
+  return {
+   ...base,
+   resolutions: base.resolutions.includes('4k') ? base.resolutions : [...base.resolutions, '4k'],
+   outputFormats: ['mp4', 'mov'],
+  }
+ }
+ return base
+}
 export const videoDurations = model => {
  const spec=videoCapabilities(model)
  return spec?[...Array.from({length:spec.maxDuration-spec.minDuration+1},(_,i)=>spec.minDuration+i),VIDEO_AUTO_DURATION]:[]
@@ -17,10 +38,13 @@ export const videoDurations = model => {
 // the model supports when 480p is not among them. Only for new nodes; saved nodes keep their own value (and the old
 // `|| '720p'` fallback for nodes without one is unchanged).
 export const DEFAULT_VIDEO_RESOLUTION='480p'
-export function defaultVideoResolution(model,models=[]) {
- const list=videoCapabilities(effectiveVideoModel(model,models))?.resolutions||[]
+export function defaultVideoResolution(model,models=[],provider) {
+ const list=videoCapabilities(effectiveVideoModel(model,models),provider)?.resolutions||[]
  if(!list.length||list.includes(DEFAULT_VIDEO_RESOLUTION))return DEFAULT_VIDEO_RESOLUTION
- const height=value=>{const m=/^(\d+)/.exec(String(value));return m?Number(m[1]):Infinity}
+ const height=value=>{
+  if(String(value).toLowerCase()==='4k')return 2160
+  const m=/^(\d+)/.exec(String(value));return m?Number(m[1]):Infinity
+ }
  return [...list].sort((a,b)=>height(a)-height(b))[0]
 }
 export const VIDEO_EXTEND_PROMPT_PATTERN = /(续写|延长|接着|延展|继续|续镜|续拍|延接|\bextend(?:ed|ing|s)?\b|\bcontinue(?:d|s|ing)?\b)/i
@@ -83,12 +107,14 @@ export function videoAdaptiveRatioGuardrail({model,ratio,videoMode,params,refere
  }
  return null
 }
-export function videoParameterError({model,duration=5,resolution='720p',ratio='16:9'}) {
- const spec=videoCapabilities(model)
+export function videoParameterError({model,provider,duration=5,resolution='720p',ratio='16:9',outputFormat='mp4'}={}) {
+ const spec=videoCapabilities(model,provider)
  if(!spec)return '当前视频模型能力未知，请选择受支持的模型'
  const seconds=Number(duration)
  if(!Number.isInteger(seconds)||(seconds!==VIDEO_AUTO_DURATION&&(seconds<spec.minDuration||seconds>spec.maxDuration)))return `视频时长应为 ${spec.minDuration}–${spec.maxDuration} 秒的整数或 Auto`
  if(!spec.resolutions.includes(resolution))return '所选视频分辨率不受支持'
  if(!VIDEO_RATIOS.includes(ratio))return '所选视频画幅不受支持'
+ const allowedFormats=spec.outputFormats||['mp4']
+ if(!allowedFormats.includes(outputFormat))return '所选视频输出格式不受支持'
  return ''
 }

@@ -38,6 +38,15 @@ export const MEDIA_SORT_OPTIONS=[
  {value:'size_asc',label:'大小：从小到大'},
 ]
 
+export const MOBILE_MEDIA_SORT_OPTIONS=[
+ {value:'newest',label:'最新'},
+ {value:'oldest',label:'最早'},
+ {value:'name_asc',label:'名称 A–Z'},
+ {value:'name_desc',label:'名称 Z–A'},
+ {value:'size_desc',label:'从大到小'},
+ {value:'size_asc',label:'从小到大'},
+]
+
 export function formatMediaDimensions(asset){
  const w=Number(asset?.width),h=Number(asset?.height)
  return Number.isInteger(w)&&w>0&&Number.isInteger(h)&&h>0?`${w}×${h}`:''

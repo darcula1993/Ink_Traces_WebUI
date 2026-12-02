@@ -1,0 +1,182 @@
+/* STUDIO-MONO-CORE-20261202: Pure Studio Monochrome BottomSheet for mobile/tablet overlays */
+.ink-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--glass-backdrop, rgba(2, 2, 4, .62));
+  padding-top: max(12px, var(--safe-top, 0px));
+  animation: ink-sheet-fade-in var(--dur-fast, 120ms) var(--ease-out, ease-out) both;
+}
+
+.ink-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 720px;
+  max-height: calc(100dvh - max(12px, var(--safe-top, 0px)));
+  overflow: hidden;
+  border: 1px solid var(--glass-rim-strong, rgba(255, 255, 255, .22));
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+  background: var(--glass-modal-bg, #141418);
+  -webkit-backdrop-filter: var(--glass-blur-soft, blur(14px) saturate(145%));
+  backdrop-filter: var(--glass-blur-soft, blur(14px) saturate(145%));
+  box-shadow: var(--glass-float-shadow, 0 -16px 40px rgba(0, 0, 0, .68));
+  color: var(--text, #f5f5f7);
+  outline: none;
+  transform: translate3d(0, 0, 0);
+  transition: transform 180ms var(--ease-out, cubic-bezier(.2, .7, .3, 1));
+  animation: ink-sheet-rise 200ms var(--ease-out, cubic-bezier(.2, .7, .3, 1)) both;
+}
+
+.ink-sheet.is-dragging {
+  transition: none;
+}
+
+.ink-sheet.is-auto {
+  height: auto;
+  max-height: min(84dvh, calc(100dvh - max(24px, var(--safe-top, 0px))));
+}
+
+.ink-sheet.is-half {
+  height: min(56dvh, 520px);
+}
+
+.ink-sheet.is-tall {
+  height: min(84dvh, 760px);
+}
+
+.ink-sheet.is-full {
+  height: calc(100dvh - max(8px, var(--safe-top, 0px)));
+  border-radius: 14px 14px 0 0;
+}
+
+.ink-sheet-grab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 20px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.ink-sheet-pill {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .24);
+}
+
+.ink-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 8px 4px 14px;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, .085));
+}
+
+.ink-sheet-heading {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ink-sheet-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text, #f5f5f7);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ink-sheet-subtitle {
+  margin: 1px 0 0;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--text-2, #a3a3ad);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ink-sheet-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.ink-sheet .ink-sheet-close.btn.btn-icon {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+}
+
+.ink-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 10px 14px calc(14px + var(--safe-bottom, 0px));
+}
+
+.ink-sheet-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 14px calc(10px + var(--safe-bottom, 0px));
+  border-top: 1px solid var(--border, rgba(255, 255, 255, .085));
+  background: rgba(6, 6, 9, .62);
+}
+
+.ink-sheet:has(.ink-sheet-footer) .ink-sheet-body {
+  padding-bottom: 12px;
+}
+
+@keyframes ink-sheet-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ink-sheet-rise {
+  from { transform: translate3d(0, 28px, 0); opacity: .75; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ink-sheet {
+    background: var(--surface-solid, #141418);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ink-sheet {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--surface-solid, #141418);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ink-sheet-backdrop,
+  .ink-sheet {
+    animation: none;
+    transition: none;
+  }
+}

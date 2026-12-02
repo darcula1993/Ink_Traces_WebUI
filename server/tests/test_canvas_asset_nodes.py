@@ -52,7 +52,7 @@ def test_asset_edge_compatibility(media, source, target):
     workflow, document = setup(media, source)
     document['nodes'].append({'id': 'target', 'type': target, 'title': '生成', 'x': 300, 'y': 0})
     document['edges'] = [{'id': 'edge', 'source': 'asset-one', 'target': 'target'}]
-    allowed = target == 'video' or source == 'image' or (source == 'audio' and target == 'audio')
+    allowed = target in ('video', 'audio') or source == 'image'
     if allowed:
         store.validate_document(document, workflow['id'])
     else:

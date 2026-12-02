@@ -2,7 +2,18 @@
 import { nodeProvider, selectionOptionId, toSelection } from './canvasProviderSelection.js'
 import { imageCapabilities, imageEffectiveParams, imageSizePatch } from './imageGenerationRules.js'
 import { effectiveVideoModel, videoCapabilities, videoDurations, VIDEO_RATIOS } from './videoGenerationRules.js'
-import { AUDIO_OUTPUT_FORMATS, AUDIO_SAMPLE_RATES, AUDIO_SPEAKERS, canvasAudioParams } from './generationSettings.js'
+import {
+  AUDIO_OUTPUT_FORMATS,
+  AUDIO_SPEAKERS,
+  AUDIO_SUBTITLE_FORMATS,
+  CUPSY_AUDIO_MODELS,
+  SEED_AUDIO_15,
+  audioCapabilities,
+  audioFormatOptions,
+  audioModelLabel,
+  audioSampleRateOptions,
+  canvasAudioParams,
+} from './generationSettings.js'
 
 export const MIXED_VALUE = '__mixed__'
 const GENERATION_KINDS = new Set(['image', 'video', 'audio'])
@@ -20,6 +31,7 @@ export const BATCH_FIELD_LABELS = Object.freeze({
   speaker: '声线',
   sample_rate: '采样率',
   enable_subtitle: '生成字幕',
+  subtitle_format: '字幕格式',
 })
 
 // Returns 'image' | 'video' | 'audio' only when 2+ nodes are selected and ALL share the same generation type.
@@ -65,8 +77,9 @@ export function batchParamSummary(nodes = [], capabilities = {}) {
     const modelCatalog = new Map(providerOptions.flatMap(p => (p.models || []).map(m => [m.id, m])))
     const modelOptions = commonModelIds.map(id => modelCatalog.get(id) || { id, name: id })
     const effectiveModels = nodes.map((node, index) => effectiveVideoModel(node.params?.model, providers[index]?.models))
-    const specs = effectiveModels.map(id => videoCapabilities(id)).filter(Boolean)
+    const specs = effectiveModels.map((id, index) => videoCapabilities(id, providers[index]?.provider)).filter(Boolean)
     const resolutions = intersect(specs.map(s => s.resolutions))
+    const formats = intersect(specs.map(s => s.outputFormats || ['mp4']))
     const durations = intersect(effectiveModels.map(id => videoDurations(id)))
     return {
       kind,
@@ -74,6 +87,7 @@ export function batchParamSummary(nodes = [], capabilities = {}) {
       modelOptions,
       ratioOptions: VIDEO_RATIOS,
       resolutionOptions: resolutions.length ? resolutions : ['480p', '720p', '1080p'],
+      formatOptions: formats.length ? formats : ['mp4'],
       durationOptions: durations.length ? durations : [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, -1],
       values: {
         providerSelection: providerValue,
@@ -81,6 +95,7 @@ export function batchParamSummary(nodes = [], capabilities = {}) {
         video_mode: commonValue(nodes.map(n => n.params?.video_mode || 'reference')),
         ratio: commonValue(nodes.map(n => n.params?.ratio || '16:9')),
         resolution: commonValue(nodes.map(n => n.params?.resolution || '720p')),
+        output_format: commonValue(nodes.map(n => n.params?.output_format || 'mp4')),
         duration: commonValue(nodes.map(n => Number(n.params?.duration ?? 5))),
         generate_audio: commonValue(nodes.map(n => (n.params?.generate_audio === undefined || n.params?.generate_audio === true) ? 'true' : 'false')),
       },
@@ -113,19 +128,48 @@ export function batchParamSummary(nodes = [], capabilities = {}) {
   }
 
   // audio
-  const effective = nodes.map(node => canvasAudioParams(node.params || {}))
+  const modelLists = providers.map(p => (p?.models || []).map(m => m.id))
+  const fallbackModels = providerOptions.flatMap(p => (p.models || []).map(m => m.id))
+  const commonModelIds = intersect(
+    modelLists.length && modelLists.some(l => l.length)
+      ? modelLists
+      : [fallbackModels.length ? fallbackModels : CUPSY_AUDIO_MODELS],
+  )
+  const modelCatalog = new Map(providerOptions.flatMap(p => (p.models || []).map(m => [m.id, m])))
+  const effectiveModelIds = commonModelIds.length ? commonModelIds : CUPSY_AUDIO_MODELS
+  const modelOptions = effectiveModelIds.map(id => modelCatalog.get(id) || { id, name: audioModelLabel(id) })
+  const effective = nodes.map((node, index) => canvasAudioParams(node.params || {}, providers[index]))
+  const formatValueLists = effective.map(p => audioFormatOptions(p.model).map(item => item.value))
+  const commonFormatValues = intersect(formatValueLists)
+  const formatOptions = (commonFormatValues.length ? commonFormatValues : ['mp3', 'wav', 'ogg_opus'])
+    .map(value => AUDIO_OUTPUT_FORMATS.find(item => item.value === value))
+    .filter(Boolean)
+  const sampleRateLists = effective.map(p => audioSampleRateOptions(p.model, p.output_format))
+  const commonSampleRates = intersect(sampleRateLists)
+  const sampleRateOptions = commonSampleRates.length ? commonSampleRates : [48000]
+  const supportsSubtitleFormat = effective.every(p => audioCapabilities(p.model).subtitleFormats.length > 0)
+  const commonSubtitleValues = supportsSubtitleFormat
+    ? intersect(effective.map(p => audioCapabilities(p.model).subtitleFormats))
+    : []
+  const subtitleFormatOptions = commonSubtitleValues
+    .map(value => AUDIO_SUBTITLE_FORMATS.find(item => item.value === value))
+    .filter(Boolean)
   return {
     kind,
     providerOptions,
+    modelOptions,
     speakerOptions: AUDIO_SPEAKERS,
-    formatOptions: AUDIO_OUTPUT_FORMATS,
-    sampleRateOptions: AUDIO_SAMPLE_RATES,
+    formatOptions,
+    sampleRateOptions,
+    subtitleFormatOptions,
     values: {
       providerSelection: providerValue,
+      model: commonValue(effective.map(p => p.model)),
       speaker: commonValue(effective.map(p => p.speaker)),
       output_format: commonValue(effective.map(p => p.output_format)),
       sample_rate: commonValue(effective.map(p => p.sample_rate)),
       enable_subtitle: commonValue(effective.map(p => p.enable_subtitle === true ? 'true' : 'false')),
+      subtitle_format: commonValue(effective.map(p => p.subtitle_format)),
     },
   }
 }
@@ -161,6 +205,13 @@ export function applyBatchParamPatch(document, nodeIds, change, capabilities = {
         const adapter = provider?.provider || provider?.id || 'ark'
         const patch = imageSizePatch(adapter, params, { [field]: value }, provider?.capability_model || provider?.model)
         return { ...node, params: { ...params, ...patch } }
+      }
+      if (kind === 'audio' && field === 'output_format' && value === 'ogg_opus') {
+        const provider = nodeProvider(capabilities, node)
+        const effectiveModel = canvasAudioParams(params, provider).model
+        if (effectiveModel === SEED_AUDIO_15) {
+          return { ...node, params: { ...params, output_format: value, sample_rate: 48000 } }
+        }
       }
       return { ...node, params: { ...params, [field]: value } }
     }),

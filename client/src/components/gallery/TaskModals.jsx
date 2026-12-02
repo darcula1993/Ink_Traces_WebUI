@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import ReactDOM from 'react-dom'
 import { AnimatePresence, motion, useDragControls } from 'framer-motion'
-import { AudioLines, ArchiveRestore, Ban, Braces, Check, ChevronDown, ChevronLeft, ChevronRight, Columns3, Copy, Download, FolderHeart, FolderInput, FolderSearch, Heart, Image as ImageIcon, MapPin, RefreshCw, RotateCcw, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { ArrowLeft, AudioLines, ArchiveRestore, Ban, Braces, Check, ChevronDown, ChevronLeft, ChevronRight, Columns3, Copy, Download, FolderHeart, FolderInput, FolderSearch, Heart, Image as ImageIcon, MapPin, RefreshCw, RotateCcw, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import IconButton from '../ui/IconButton'
 import useModalFocus, { isTopModal } from '../ui/useModalFocus'
+import useViewportMode from '../../lib/useViewportMode'
 import { requestCanvasLocateNode } from '../../lib/canvasBridge.js'
-import { ACTIVE_STATUSES, STATUS, taskStatusInfo, providerLabel, downloadExtension, uniqueDownloadName, taskDownloadUrl, taskTypeLabel } from './taskModel.js'
+import { videoResolutionLabel } from '../../lib/videoGenerationRules.js'
+import { ACTIVE_STATUSES, STATUS, taskStatusInfo, providerLabel, downloadExtension, uniqueDownloadName, taskDownloadUrl, taskTypeLabel, subtitleFormatLabel } from './taskModel.js'
 import { AudioArtwork, TaskPreview, TaskTypeIcon } from './TaskPreview.jsx'
+import './taskMobile.css'
 
-export function DetailMedia({ item, outputIndex, setOutputIndex }) {
+export function DetailMedia({ item, outputIndex, setOutputIndex, openedAt = null }) {
   if (ACTIVE_STATUSES.has(item.status) || item.status === 'failed' || (!item.images?.length && !item.video && !item.audio && !item.poster)) {
     return <div className="relative size-full min-h-0"><TaskPreview item={item} compact={false} /></div>
   }
@@ -18,6 +21,34 @@ export function DetailMedia({ item, outputIndex, setOutputIndex }) {
       : <img src={item.poster} className="max-h-full max-w-full object-contain" alt="视频尾帧" />
   }
   if (item.type === 'audio') {
+    if (item.isPcmAudio) {
+      const pcmHref = item.audio ? taskDownloadUrl(item, item.audio) : ''
+      const pcmName = item.audio ? uniqueDownloadName(item, 0, item.audio, openedAt || new Date()) : ''
+      return (
+        <div className="audio-detail-player is-pcm flex-col items-center justify-center gap-4 text-center" data-testid="task-audio-pcm-card">
+          <AudioArtwork compact={false} />
+          <div className="relative z-10 flex max-w-sm flex-col items-center gap-3 rounded-[14px] border border-white/15 bg-[#101014]/92 px-5 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold tracking-wider text-[#f5f5f7]">
+              <AudioLines size={12} aria-hidden="true" /> PCM 原始音频
+            </span>
+            <p className="text-xs leading-5 text-[#d4d4dc]">
+              PCM 原始音频不支持浏览器直接播放，请下载到本地使用
+            </p>
+            {pcmHref && (
+              <a
+                href={pcmHref}
+                download={pcmName}
+                data-testid="task-download-pcm"
+                aria-label="下载 PCM"
+                className="btn btn-primary btn-sm"
+              >
+                <Download size={14} aria-hidden="true" /> 下载 PCM
+              </a>
+            )}
+          </div>
+        </div>
+      )
+    }
     return (
       <div className="audio-detail-player">
         <AudioArtwork compact={false} />
@@ -58,9 +89,9 @@ export function DetailMedia({ item, outputIndex, setOutputIndex }) {
         <p className="shrink-0 px-4 pb-2 text-center text-xs text-nexus-muted" data-testid="task-partial-deleted">另有 {item.deletedCount} 个结果已从素材库删除</p>
       )}
       {item.images.length > 1 && (
-        <div className="flex h-20 shrink-0 justify-center gap-2 border-t border-white/8 p-2">
+        <div className="flex h-20 shrink-0 justify-center gap-2 overflow-x-auto border-t border-white/8 p-2">
           {item.images.map((url, index) => (
-            <button key={url} type="button" onClick={() => setOutputIndex(index)} className={`aspect-square overflow-hidden rounded border ${index === outputIndex ? 'border-nexus-green' : 'border-white/10'}`}>
+            <button key={url} type="button" onClick={() => setOutputIndex(index)} className={`aspect-square shrink-0 overflow-hidden rounded border ${index === outputIndex ? 'border-nexus-green' : 'border-white/10'}`}>
               <img src={url} className="size-full object-cover" alt={`输出 ${index + 1}`} />
             </button>
           ))}
@@ -79,7 +110,7 @@ export const COMPARE_ROWS = [
       ? `${item.params.custom_width}×${item.params.custom_height}`
       : null
   )],
-  ['分辨率', item => item.params?.resolution],
+  ['分辨率', item => item.params?.resolution ? videoResolutionLabel(item.params.resolution) : null],
   ['时长', item => item.params?.duration === -1 ? 'Auto' : (
     item.params?.duration ? `${item.params.duration}s` : null
   )],
@@ -93,7 +124,25 @@ export function CompareMedia({ item, zoom }) {
     return <video src={item.video} poster={item.poster || undefined} controls preload="metadata" style={style} />
   }
   if (item.type === 'audio' && item.audio) {
-    return <div className="relative size-full"><AudioArtwork compact /><audio src={item.audio} controls preload="metadata" className="absolute inset-x-3 bottom-3 z-10 w-[calc(100%-24px)]" /></div>
+    if (item.isPcmAudio) {
+      const pcmHref = taskDownloadUrl(item, item.audio)
+      const pcmName = uniqueDownloadName(item, 0, item.audio, new Date())
+      return (
+        <div className="relative flex size-full flex-col items-center justify-center p-4 text-center" data-testid="compare-audio-pcm-card">
+          <AudioArtwork compact />
+          <div className="relative z-10 flex max-w-[240px] flex-col items-center gap-2 rounded-[12px] border border-white/15 bg-[#101014]/92 px-3.5 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+            <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#f5f5f7]">
+              <AudioLines size={11} aria-hidden="true" /> PCM
+            </span>
+            <p className="text-[11px] leading-4 text-[#d4d4dc]">PCM 原始音频不支持浏览器直接播放，请下载到本地使用</p>
+            <a href={pcmHref} download={pcmName} data-testid="compare-download-pcm" aria-label="下载 PCM" className="btn btn-primary btn-sm">
+              <Download size={13} aria-hidden="true" /> 下载 PCM
+            </a>
+          </div>
+        </div>
+      )
+    }
+    return <div className="audio-compare-player relative size-full"><AudioArtwork compact /><audio src={item.audio} controls preload="metadata" className="absolute inset-x-3 bottom-3 z-10 w-[calc(100%-24px)]" /></div>
   }
   const image = item.images?.[0] || item.poster || item.thumbnail
   if (image) return <img src={image} loading="eager" decoding="async" style={style} alt={`任务 ${item.taskId} 输出`} />
@@ -101,9 +150,15 @@ export function CompareMedia({ item, zoom }) {
 }
 
 export function TaskCompareModal({ items, onClose, onReuse }) {
+  const { isMobile } = useViewportMode()
   const [zoom, setZoom] = useState(1)
+  const [mobileLayout, setMobileLayout] = useState('tabs')
+  const [activeIndex, setActiveIndex] = useState(0)
   const dialogRef = useRef(null)
   useModalFocus(dialogRef)
+  useEffect(() => {
+    if (activeIndex >= items.length) setActiveIndex(0)
+  }, [activeIndex, items.length])
   useEffect(() => {
     const onKeyDown = event => {
       if (event.key === 'Escape' && isTopModal(dialogRef)) onClose()
@@ -116,6 +171,10 @@ export function TaskCompareModal({ items, onClose, onReuse }) {
     const values = new Set(items.map(item => String(getValue(item) || '—')))
     return values.size > 1
   }).map(([label]) => label))
+
+  const visibleItems = isMobile && mobileLayout === 'tabs'
+    ? [items[Math.min(activeIndex, Math.max(0, items.length - 1))]].filter(Boolean)
+    : items
 
   return ReactDOM.createPortal(
     <motion.div
@@ -140,8 +199,14 @@ export function TaskCompareModal({ items, onClose, onReuse }) {
             <div className="text-sm font-semibold text-nexus-text-light">任务对比</div>
             <div className="font-mono text-xs text-nexus-muted">{items.length} 项</div>
           </div>
+          {isMobile && (
+            <div className="task-compare-mobile-mode" role="group" aria-label="对比布局" data-testid="mobile-compare-mode">
+              <button type="button" aria-pressed={mobileLayout === 'tabs'} onClick={() => setMobileLayout('tabs')}>标签</button>
+              <button type="button" aria-pressed={mobileLayout === 'stack'} onClick={() => setMobileLayout('stack')}>纵向</button>
+            </div>
+          )}
           <div className="ml-auto flex items-center gap-2">
-            <ZoomOut size={14} className="text-nexus-muted" />
+            {!isMobile && <ZoomOut size={14} className="text-nexus-muted" />}
             <input
               type="range"
               min="1"
@@ -152,14 +217,31 @@ export function TaskCompareModal({ items, onClose, onReuse }) {
               aria-label="同步缩放"
               className="task-compare-zoom"
             />
-            <ZoomIn size={14} className="text-nexus-muted" />
+            {!isMobile && <ZoomIn size={14} className="text-nexus-muted" />}
             <span className="w-10 text-right font-mono text-xs text-nexus-text">{Math.round(zoom * 100)}%</span>
             <IconButton label="关闭任务对比" onClick={onClose}><X size={18} /></IconButton>
           </div>
         </header>
+        {isMobile && mobileLayout === 'tabs' && (
+          <div className="task-compare-mobile-tabs" role="tablist" aria-label="切换对比任务" data-testid="mobile-compare-tabs">
+            {items.map((item, idx) => (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={idx === activeIndex}
+                className={`task-compare-mobile-tab${idx === activeIndex ? ' is-active' : ''}`}
+                onClick={() => setActiveIndex(idx)}
+              >
+                <span>#{item.taskId}</span>
+                <span className="text-nexus-muted">{taskStatusInfo(item)?.label || item.status}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="custom-scrollbar min-h-0 flex-1 overflow-auto p-3">
-          <div className="task-compare-grid" style={{ '--compare-columns': items.length }}>
-            {items.map(item => (
+          <div className="task-compare-grid" style={{ '--compare-columns': visibleItems.length }}>
+            {visibleItems.map(item => (
               <article key={item.key} className="task-compare-column">
                 <div className="task-compare-media">
                   <CompareMedia item={item} zoom={zoom} />
@@ -244,6 +326,7 @@ export function TaskDetailModal({
   favoriteGroups,
   trash,
 }) {
+  const { isMobile } = useViewportMode()
   const [outputIndex, setOutputIndex] = useState(0)
   const [referenceIndex, setReferenceIndex] = useState(null)
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false)
@@ -311,13 +394,71 @@ export function TaskDetailModal({
     ['服务商', item.provider ? providerLabel(item.provider) : null],
     ['画幅', aspectRatio],
     ['尺寸', params.size],
-    ['分辨率', params.resolution],
+    ['分辨率', params.resolution ? videoResolutionLabel(params.resolution) : null],
     ['时长', params.duration === -1 ? '自动' : params.duration ? `${params.duration}s` : null],
     ['格式', params.output_format?.toUpperCase()],
     ['采样率', params.sample_rate ? `${Number(params.sample_rate) / 1000} kHz` : null],
     ['字幕', params.enable_subtitle === undefined ? null : params.enable_subtitle ? '开启' : '关闭'],
+    ['字幕格式', (params.enable_subtitle === true || (params.enable_subtitle === undefined && Boolean(item.subtitleUrl))) && item.subtitleFormat ? subtitleFormatLabel(item) : null],
     ['声线', params.speaker],
   ].filter(([, value]) => value !== undefined && value !== null && value !== '')
+
+  const subtitleLabel = item.subtitleUrl ? subtitleFormatLabel(item) : ''
+  const subtitleDownloadHref = item.subtitleUrl && !item.resultDeleted
+    ? `${item.subtitleUrl}${item.subtitleUrl.includes('?') ? '&' : '?'}download=1`
+    : ''
+  const subtitleAction = subtitleDownloadHref ? (
+    <a
+      href={subtitleDownloadHref}
+      download
+      data-testid="task-download-subtitle"
+      aria-label={`下载字幕 (${subtitleLabel})`}
+      title={`下载字幕 (${subtitleLabel})`}
+      className="btn btn-secondary btn-sm"
+    >
+      <Download size={14} aria-hidden="true" />
+      {isMobile ? `字幕 (${subtitleLabel})` : `下载字幕 (${subtitleLabel})`}
+    </a>
+  ) : null
+
+  const downloadAction = supportsPngInfo ? (
+    <div ref={downloadMenuRef} className="relative">
+      <button
+        type="button"
+        aria-label="下载任务结果"
+        aria-haspopup="menu"
+        aria-expanded={downloadMenuOpen}
+        title="选择下载格式"
+        onClick={() => setDownloadMenuOpen(open => !open)}
+        className={`btn btn-secondary btn-sm ${downloadMenuOpen ? 'is-active' : ''}`}
+      >
+        <Download size={14} />
+        下载
+        <ChevronDown size={11} />
+      </button>
+      <AnimatePresence>
+        {downloadMenuOpen && (
+          <motion.div
+            role="menu"
+            aria-label="图片下载选项"
+            className={`task-layout-menu ${isMobile ? 'task-detail-mobile-download-menu p-2' : 'absolute bottom-[calc(100%+8px)] left-0 z-50 w-48 p-2'}`}
+            initial={{ opacity: 0, y: isMobile ? -4 : 5, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: isMobile ? -4 : 4, scale: 0.98 }}
+          >
+            <a role="menuitem" href={downloadUrl} download={downloadName} onClick={() => setDownloadMenuOpen(false)} className="task-group-option">
+              <Download size={14} /> 带生成参数
+            </a>
+            <a role="menuitem" href={originalDownloadUrl} download={originalDownloadName} onClick={() => setDownloadMenuOpen(false)} className="task-group-option">
+              <ImageIcon size={14} /> 原始生成图
+            </a>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  ) : download ? (
+    <a href={downloadUrl} download={downloadName} aria-label="下载任务结果" title={downloadName} className="btn btn-secondary btn-sm"><Download size={14} /> 下载</a>
+  ) : null
 
   return ReactDOM.createPortal(
     <motion.div
@@ -333,7 +474,7 @@ export function TaskDetailModal({
         aria-modal="true"
         aria-label="任务详情"
         className="task-detail-modal liquid-glass-strong grid overflow-hidden"
-        drag
+        drag={!isMobile}
         dragConstraints={backdropRef}
         dragControls={dragControls}
         dragElastic={0}
@@ -347,27 +488,54 @@ export function TaskDetailModal({
           className="task-detail-toolbar col-span-2 flex h-12 items-center border-b border-white/10 px-3"
           data-testid="task-detail-drag-handle"
           onPointerDown={event => {
-            if (event.button !== 0 || event.target.closest('button, a')) return
+            if (isMobile || event.button !== 0 || event.target.closest('button, a')) return
             dragControls.start(event)
           }}
         >
-          <IconButton label="上一个任务" onClick={onPrevious}><ChevronLeft size={17} /></IconButton>
-          <span className="min-w-16 text-center font-mono text-xs text-nexus-text">{position + 1} / {total}</span>
-          <IconButton label="下一个任务" onClick={onNext}><ChevronRight size={17} /></IconButton>
-          <span className="ml-3 truncate font-mono text-xs text-nexus-muted">任务 #{item.taskId}</span>
-          {item.type && (
-            <span className="task-type-badge ml-2" data-testid="task-detail-type-badge">
-              <TaskTypeIcon type={item.type} size={11} />
-              {taskTypeLabel(item.type)}
-            </span>
+          {isMobile ? (
+            <>
+              <IconButton label="关闭任务详情" onClick={onClose} className="task-detail-mobile-back">
+                <ArrowLeft size={19} />
+              </IconButton>
+              <IconButton label="上一个任务" onClick={onPrevious}><ChevronLeft size={17} /></IconButton>
+              <span className="min-w-10 text-center font-mono text-xs text-nexus-text">{position + 1}/{total}</span>
+              <IconButton label="下一个任务" onClick={onNext}><ChevronRight size={17} /></IconButton>
+              <div className="task-detail-mobile-actions">
+                {downloadAction}
+                {subtitleAction}
+                {item.kind === 'history' && !trash && (
+                  <button type="button" aria-label="复用任务参数" title="复用任务参数" onClick={() => onReuse(item.source)} className="btn btn-primary btn-sm">
+                    <RotateCcw size={14} /> 复用
+                  </button>
+                )}
+                {item.kind === 'history' && trash && (
+                  <button type="button" aria-label="恢复任务" title="恢复任务" onClick={() => onRestore(item)} className="btn btn-primary btn-sm">
+                    <ArchiveRestore size={14} /> 恢复
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <IconButton label="上一个任务" onClick={onPrevious}><ChevronLeft size={17} /></IconButton>
+              <span className="min-w-16 text-center font-mono text-xs text-nexus-text">{position + 1} / {total}</span>
+              <IconButton label="下一个任务" onClick={onNext}><ChevronRight size={17} /></IconButton>
+              <span className="ml-3 truncate font-mono text-xs text-nexus-muted">任务 #{item.taskId}</span>
+              {item.type && (
+                <span className="task-type-badge ml-2" data-testid="task-detail-type-badge">
+                  <TaskTypeIcon type={item.type} size={11} />
+                  {taskTypeLabel(item.type)}
+                </span>
+              )}
+              <span className="ml-auto">
+                <IconButton label="关闭任务详情" onClick={onClose}><X size={18} /></IconButton>
+              </span>
+            </>
           )}
-          <span className="ml-auto">
-            <IconButton label="关闭任务详情" onClick={onClose}><X size={18} /></IconButton>
-          </span>
         </header>
 
-        <div className="task-detail-stage relative flex min-h-0 items-center justify-center overflow-hidden bg-[#030506]">
-          <DetailMedia item={item} outputIndex={outputIndex} setOutputIndex={setOutputIndex} />
+        <div className="task-detail-stage relative flex min-h-0 items-center justify-center overflow-hidden bg-[#030506]" data-task-type={item.type || 'image'}>
+          <DetailMedia item={item} outputIndex={outputIndex} setOutputIndex={setOutputIndex} openedAt={openedAt} />
         </div>
 
         <aside className="task-detail-inspector flex min-h-0 flex-col border-l border-white/10 bg-black/20">
@@ -516,54 +684,18 @@ export function TaskDetailModal({
             )}
           </div>
           <footer className="task-detail-footer flex min-h-14 shrink-0 flex-wrap items-center gap-1.5 border-t border-white/10 px-3 py-2">
-            {item.kind === 'history' && !trash && (
+            {!isMobile && item.kind === 'history' && !trash && (
               <button type="button" aria-label="复用任务参数" title="复用任务参数" onClick={() => onReuse(item.source)} className="btn btn-primary btn-sm">
                 <RotateCcw size={14} /> 复用参数
               </button>
             )}
-            {item.kind === 'history' && trash && (
+            {!isMobile && item.kind === 'history' && trash && (
               <button type="button" aria-label="恢复任务" title="恢复任务" onClick={() => onRestore(item)} className="btn btn-primary btn-sm">
                 <ArchiveRestore size={14} /> 恢复任务
               </button>
             )}
-            {supportsPngInfo ? (
-              <div ref={downloadMenuRef} className="relative">
-                <button
-                  type="button"
-                  aria-label="下载任务结果"
-                  aria-haspopup="menu"
-                  aria-expanded={downloadMenuOpen}
-                  title="选择下载格式"
-                  onClick={() => setDownloadMenuOpen(open => !open)}
-                  className={`btn btn-secondary btn-sm ${downloadMenuOpen ? 'is-active' : ''}`}
-                >
-                  <Download size={14} />
-                  下载
-                  <ChevronDown size={11} />
-                </button>
-                <AnimatePresence>
-                  {downloadMenuOpen && (
-                    <motion.div
-                      role="menu"
-                      aria-label="图片下载选项"
-                      className="task-layout-menu absolute bottom-[calc(100%+8px)] left-0 z-50 w-48 p-2"
-                      initial={{ opacity: 0, y: 5, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 4, scale: 0.98 }}
-                    >
-                      <a role="menuitem" href={downloadUrl} download={downloadName} onClick={() => setDownloadMenuOpen(false)} className="task-group-option">
-                        <Download size={14} /> 带生成参数
-                      </a>
-                      <a role="menuitem" href={originalDownloadUrl} download={originalDownloadName} onClick={() => setDownloadMenuOpen(false)} className="task-group-option">
-                        <ImageIcon size={14} /> 原始生成图
-                      </a>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            ) : download ? (
-              <a href={downloadUrl} download={downloadName} aria-label="下载任务结果" title={downloadName} className="btn btn-secondary btn-sm"><Download size={14} /> 下载</a>
-            ) : null}
+            {!isMobile && downloadAction}
+            {!isMobile && subtitleAction}
             {item.taskId && !trash && (
               <IconButton label={item.favorite ? '取消收藏任务' : '收藏任务'} onClick={() => onFavorite(item)} className={`btn-sm ${item.favorite ? 'text-[#ff5c7c]' : ''}`}>
                 <Heart size={15} fill={item.favorite ? 'currentColor' : 'none'} />

@@ -43,7 +43,8 @@
     "cupsy": {
      "available": true,
      "models": [
-      "seed-audio-1.0"
+      "seed-audio-1.0",
+      "seed-audio-1.5"
      ]
     }
    }
@@ -1493,7 +1494,273 @@
    "edges": [],
    "node": "n",
    "expect": {
-    "error": "音频参考支持 1 张图片或最多 3 段音频，不能混用；请调整素材组"
+    "error": "图片参考不能与音频或视频参考同时使用"
+   }
+  },
+  {
+   "name": "audio 1.5: audio + video timing ref with jsonl subtitle",
+   "nodes": [
+    {
+     "id": "n",
+     "type": "audio",
+     "title": "配音对轨",
+     "x": 0,
+     "y": 0,
+     "text": "p",
+     "providerSelection": {
+      "provider": "cupsy",
+      "profile_id": null
+     },
+     "params": {
+      "model": "seed-audio-1.5",
+      "output_format": "wav",
+      "sample_rate": 44100,
+      "enable_subtitle": true,
+      "subtitle_format": "jsonl"
+     },
+     "referenceAssets": [
+      {
+       "id": "11111111111111111111111111111111",
+       "name": "voice.wav",
+       "mime_type": "audio/wav",
+       "kind": "audio",
+       "size_bytes": 10,
+       "url": "/api/canvas/workflows/wf1/assets/11111111111111111111111111111111"
+      },
+      {
+       "id": "22222222222222222222222222222222",
+       "name": "clip.mp4",
+       "mime_type": "video/mp4",
+       "kind": "video",
+       "size_bytes": 10,
+       "url": "/api/canvas/workflows/wf1/assets/22222222222222222222222222222222"
+      }
+     ]
+    }
+   ],
+   "edges": [],
+   "node": "n",
+   "expect": {
+    "path": "/api/audio/generate",
+    "multipart": true,
+    "fields": {
+     "prompt": "p",
+     "canvas_workflow_id": "wf1",
+     "canvas_node_id": "n",
+     "result_name": "配音对轨",
+     "canvas_workflow_revision": 3,
+     "provider": "cupsy",
+     "model": "seed-audio-1.5",
+     "output_format": "wav",
+     "sample_rate": 44100,
+     "enable_subtitle": true,
+     "subtitle_format": "jsonl",
+     "reference_mode": "audio"
+    },
+    "files": [
+     [
+      "references",
+      "11111111111111111111111111111111",
+      "voice.wav"
+     ],
+     [
+      "references",
+      "22222222222222222222222222222222",
+      "clip.mp4"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "audio 1.5: video-only timing ref with pcm output",
+   "nodes": [
+    {
+     "id": "n",
+     "type": "audio",
+     "title": "视频配乐",
+     "x": 0,
+     "y": 0,
+     "text": "p",
+     "providerSelection": {
+      "provider": "cupsy",
+      "profile_id": null
+     },
+     "params": {
+      "model": "seed-audio-1.5",
+      "output_format": "pcm",
+      "sample_rate": 48000,
+      "enable_subtitle": true,
+      "subtitle_format": "srt"
+     },
+     "referenceAssets": [
+      {
+       "id": "22222222222222222222222222222222",
+       "name": "clip.mov",
+       "mime_type": "video/quicktime",
+       "kind": "video",
+       "size_bytes": 10,
+       "url": "/api/canvas/workflows/wf1/assets/22222222222222222222222222222222"
+      }
+     ]
+    }
+   ],
+   "edges": [],
+   "node": "n",
+   "expect": {
+    "path": "/api/audio/generate",
+    "multipart": true,
+    "fields": {
+     "prompt": "p",
+     "canvas_workflow_id": "wf1",
+     "canvas_node_id": "n",
+     "result_name": "视频配乐",
+     "canvas_workflow_revision": 3,
+     "provider": "cupsy",
+     "model": "seed-audio-1.5",
+     "output_format": "pcm",
+     "sample_rate": 48000,
+     "enable_subtitle": true,
+     "subtitle_format": "srt",
+     "reference_mode": "video"
+    },
+    "files": [
+     [
+      "references",
+      "22222222222222222222222222222222",
+      "clip.mov"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "audio 1.5: ogg_opus non-48000 rejected",
+   "nodes": [
+    {
+     "id": "n",
+     "type": "audio",
+     "title": "n",
+     "x": 0,
+     "y": 0,
+     "text": "p",
+     "providerSelection": {
+      "provider": "cupsy",
+      "profile_id": null
+     },
+     "params": {
+      "model": "seed-audio-1.5",
+      "output_format": "ogg_opus",
+      "sample_rate": 44100
+     }
+    }
+   ],
+   "edges": [],
+   "node": "n",
+   "expect": {
+    "error": "Seed Audio 1.5 的 OGG Opus 固定使用 48 kHz 采样率"
+   }
+  },
+  {
+   "name": "audio 1.0: video reference rejected",
+   "nodes": [
+    {
+     "id": "n",
+     "type": "audio",
+     "title": "n",
+     "x": 0,
+     "y": 0,
+     "text": "p",
+     "providerSelection": {
+      "provider": "cupsy",
+      "profile_id": null
+     },
+     "params": {
+      "model": "seed-audio-1.0"
+     },
+     "referenceAssets": [
+      {
+       "id": "22222222222222222222222222222222",
+       "name": "clip.mp4",
+       "mime_type": "video/mp4",
+       "kind": "video",
+       "size_bytes": 10,
+       "url": "/api/canvas/workflows/wf1/assets/22222222222222222222222222222222"
+      }
+     ]
+    }
+   ],
+   "edges": [],
+   "node": "n",
+   "expect": {
+    "error": "Seed Audio 1.0 不支持视频参考，请切换为 Seed Audio 1.5 或移除视频参考"
+   }
+  },
+  {
+   "name": "audio 1.0: pcm format rejected",
+   "nodes": [
+    {
+     "id": "n",
+     "type": "audio",
+     "title": "n",
+     "x": 0,
+     "y": 0,
+     "text": "p",
+     "providerSelection": {
+      "provider": "cupsy",
+      "profile_id": null
+     },
+     "params": {
+      "model": "seed-audio-1.0",
+      "output_format": "pcm"
+     }
+    }
+   ],
+   "edges": [],
+   "node": "n",
+   "expect": {
+    "error": "Seed Audio 1.0 不支持 PCM 格式，请重新选择"
+   }
+  },
+  {
+   "name": "audio 1.5: image mixed with video rejected",
+   "nodes": [
+    {
+     "id": "n",
+     "type": "audio",
+     "title": "n",
+     "x": 0,
+     "y": 0,
+     "text": "p",
+     "providerSelection": {
+      "provider": "cupsy",
+      "profile_id": null
+     },
+     "params": {
+      "model": "seed-audio-1.5"
+     },
+     "referenceAssets": [
+      {
+       "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "name": "a.png",
+       "mime_type": "image/png",
+       "kind": "image",
+       "size_bytes": 10,
+       "url": "/api/canvas/workflows/wf1/assets/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+       "id": "22222222222222222222222222222222",
+       "name": "clip.mp4",
+       "mime_type": "video/mp4",
+       "kind": "video",
+       "size_bytes": 10,
+       "url": "/api/canvas/workflows/wf1/assets/22222222222222222222222222222222"
+      }
+     ]
+    }
+   ],
+   "edges": [],
+   "node": "n",
+   "expect": {
+    "error": "图片参考不能与音频或视频参考同时使用"
    }
   },
   {

@@ -114,6 +114,8 @@ def _probe_media_meta(path, kind):
         return None, None, None
     if kind not in ('video', 'audio'):
         return None, None, None
+    if kind == 'audio' and src.suffix.lower() == '.pcm':
+        return None, None, None
     ffprobe = shutil.which('ffprobe')
     if not ffprobe:
         return None, None, None
@@ -551,10 +553,13 @@ def _insert(db, media_id, checksum, target, name, mime, size, origin, folder_id,
                 source_task_id, created_at or tasks.utcnow()))
 
 
-def import_file(path, *, name, origin, folder_id=None, source_task_id=None, link=True, created_at=None):
+def import_file(path, *, name, origin, folder_id=None, source_task_id=None, link=True, created_at=None, trusted_mime=None):
     """Register an existing file (hard link, or copy across file systems / when link=False).
 
     Dedup by sha256: an existing item is returned unchanged -> (media_id, False).
+    Raw PCM (``audio/pcm`` + ``.pcm``) has no container header for magic/ffprobe detection
+    and is permitted ONLY when ``origin == 'generated'`` with an explicit server-trusted
+    ``trusted_mime == 'audio/pcm'``; untrusted uploads always pass through ``_detect``.
     """
     if origin not in ORIGINS:
         raise ValueError(origin)
@@ -562,7 +567,11 @@ def import_file(path, *, name, origin, folder_id=None, source_task_id=None, link
     if not source.is_file():
         raise MediaError('素材文件不可读取', 409, 'file_missing')
     name = _name(name)
-    mime, extension = _detect(source)
+    normalized_trusted = (trusted_mime or '').split(';', 1)[0].strip().lower()
+    if origin == 'generated' and normalized_trusted == 'audio/pcm' and source.suffix.lower() == '.pcm':
+        mime, extension = 'audio/pcm', '.pcm'
+    else:
+        mime, extension = _detect(source)
     width, height, duration_seconds = _probe_media_meta(source, mime.split('/')[0])
     checksum, size = _digest(source)
     if not size:
@@ -591,7 +600,7 @@ def import_file(path, *, name, origin, folder_id=None, source_task_id=None, link
         return media_id, True
 
 
-def register_generated(task_id, path, kind, *, name=None):
+def register_generated(task_id, path, kind, *, name=None, mime_type=None):
     """S2 Worker entry: put a succeeded task output into 生成历史/<kind> and link task_assets."""
     kind = kind[len('output_'):] if isinstance(kind, str) and kind.startswith('output_') else kind
     if kind not in KINDS or type(task_id) is not int:
@@ -599,7 +608,8 @@ def register_generated(task_id, path, kind, *, name=None):
     source = Path(path).absolute()
     # Probing/hashing runs outside the write lock; a retry after a failed link step is idempotent.
     media_id, created = import_file(source, name=name or source.name, origin='generated',
-                                    folder_id=system_folder_id('generated_' + kind), source_task_id=task_id)
+                                    folder_id=system_folder_id('generated_' + kind), source_task_id=task_id,
+                                    trusted_mime=mime_type)
     orphan = None
     with store.write_transaction() as db:
         row = db.execute('SELECT * FROM media WHERE id=?', (media_id,)).fetchone()

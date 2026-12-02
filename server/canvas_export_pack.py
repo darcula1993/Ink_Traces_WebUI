@@ -62,12 +62,16 @@ MIME_EXTENSIONS = {
     'image/webp': '.webp',
     'image/gif': '.gif',
     'video/mp4': '.mp4',
+    'video/quicktime': '.mov',
     'video/webm': '.webm',
     'audio/mpeg': '.mp3',
     'audio/mp3': '.mp3',
     'audio/wav': '.wav',
     'audio/x-wav': '.wav',
     'audio/ogg': '.ogg',
+    'audio/pcm': '.pcm',
+    'audio/l16': '.pcm',
+    'audio/L16': '.pcm',
 }
 SAFE_EXT = re.compile(r'^\.[a-z0-9]{1,8}$')
 
@@ -252,7 +256,8 @@ def _safe_extension(file_path, mime_type):
     ext = Path(file_path).suffix.lower() if file_path is not None else ''
     if ext and SAFE_EXT.fullmatch(ext):
         return ext
-    mapped = MIME_EXTENSIONS.get((mime_type or '').lower())
+    normalized_mime = (mime_type or '').split(';', 1)[0].strip().lower()
+    mapped = MIME_EXTENSIONS.get(normalized_mime)
     if mapped:
         return mapped
     return '.bin'

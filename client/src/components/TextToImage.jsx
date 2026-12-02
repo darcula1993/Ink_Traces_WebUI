@@ -1,8 +1,56 @@
 import React from 'react'
-import { Save } from 'lucide-react'
+import { Library, Save } from 'lucide-react'
 import PromptMentionTextarea from './PromptMentionTextarea'
 
-function TextToImage({ prompt, setPrompt, mentionItems, isGenerating, onSavePrompt }) {
+function TextToImage({ prompt, setPrompt, mentionItems, isGenerating, onSavePrompt, mobile = false, onOpenPromptLibrary = null }) {
+  if (mobile) {
+    return (
+      <div className="mobile-tool-card mobile-tool-prompt-card" data-testid="mobile-prompt-card">
+        <div className="mobile-prompt-head">
+          <div className="mobile-prompt-head-left">
+            <span className="mobile-prompt-title">图片提示词</span>
+            <span className="mobile-prompt-count">{prompt.length}</span>
+          </div>
+          <div className="mobile-prompt-head-actions">
+            {onOpenPromptLibrary && (
+              <button
+                type="button"
+                aria-label="打开提示词库"
+                onClick={onOpenPromptLibrary}
+                className="mobile-prompt-quick-btn"
+              >
+                <Library size={13} aria-hidden="true" />
+                <span>词库</span>
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="保存到提示词库"
+              title="保存到提示词库"
+              onClick={onSavePrompt}
+              disabled={!prompt.trim() || isGenerating}
+              className="mobile-prompt-quick-btn"
+            >
+              <Save size={13} aria-hidden="true" />
+              <span>保存</span>
+            </button>
+          </div>
+        </div>
+        <PromptMentionTextarea
+          aria-label="图片提示词"
+          value={prompt}
+          onValueChange={setPrompt}
+          mentionItems={mentionItems}
+          disabled={isGenerating}
+          wrapperClassName="mobile-prompt-editor-wrap"
+          className="mobile-prompt-textarea"
+          spellCheck="true"
+          placeholder="描述主体、场景、构图、光线与风格...（输入 @ 可引用参考图）"
+        />
+      </div>
+    )
+  }
+
   return (
     <div className="flex-grow flex flex-col min-h-0 relative bg-transparent">
       <div className="prompt-pane-header flex h-11 shrink-0 items-center justify-between px-4">

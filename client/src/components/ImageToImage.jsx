@@ -205,7 +205,7 @@ const ImageToImage = ({ uploadedImages: rawImages, setUploadedImages, createPrev
         )}
         
         {uploadedImages.length > 0 ? (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] gap-2">
+          <div className="ref-image-grid grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] gap-2">
             {uploadedImages.map((img, index) => (
               <SortableReferenceItem
                 key={img.uid || img.preview || index}
@@ -255,7 +255,7 @@ const ImageToImage = ({ uploadedImages: rawImages, setUploadedImages, createPrev
                   aria-label={`删除参考图片 ${index + 1}`}
                   title="删除图片"
                   onClick={(e) => { e.stopPropagation(); removeImage(index); }} 
-                  className="absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-nexus-text-light transition-colors hover:bg-nexus-red hover:text-white"
+                  className="ref-delete-btn absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-nexus-text-light transition-colors hover:bg-nexus-red hover:text-white"
                 >
                   <X size={12} />
                 </button>

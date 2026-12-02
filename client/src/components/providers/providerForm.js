@@ -1,3 +1,5 @@
+import { CUPSY_AUDIO_MODELS, SEED_AUDIO_10, audioModelLabel } from '../../lib/generationSettings.js'
+
 export const KINDS = { image: '图像生成', video: '视频生成', audio: '音频生成' }
 export const ADAPTERS = { ark: 'Ark', cupsy: 'Cupsy' }
 export const ARK_IMAGE_CAPABILITY_OPTIONS = [
@@ -5,10 +7,13 @@ export const ARK_IMAGE_CAPABILITY_OPTIONS = [
   { value: 'dola-seedream-5-5-261028', label: 'Seedream 5.5（支持 1.5K / 原生透明背景）' },
   { value: 'seedream-5-0-pro', label: 'Seedream 5.0 Pro' },
 ]
+export const CUPSY_AUDIO_MODEL_OPTIONS = Object.freeze(
+  CUPSY_AUDIO_MODELS.map(value => ({ value, label: `${audioModelLabel(value)} (${value})` })),
+)
 export const adaptersFor = kind => kind === 'audio' ? ['cupsy'] : ['ark', 'cupsy']
 const defaults = (kind, adapter) => ({
   endpoint: adapter === 'ark' ? 'https://ark.ap-southeast.bytepluses.com' : 'https://cupsy.io',
-  model: kind === 'audio' ? 'seed-audio-1.0' : kind === 'video' ? adapter === 'cupsy' ? 'seedance-2.5' : '' : adapter === 'ark' ? 'dola-seedream-5-5-261028' : 'seedream-5.0-pro',
+  model: kind === 'audio' ? SEED_AUDIO_10 : kind === 'video' ? adapter === 'cupsy' ? 'seedance-2.5' : '' : adapter === 'ark' ? 'dola-seedream-5-5-261028' : 'seedream-5.0-pro',
   ...(kind === 'image' && adapter === 'ark' ? { capability_model: '' } : {}),
 })
 export const blankForm = (kind = 'image', adapter = 'ark') => ({ name: '', kind, adapter, enabled: true, is_default: false, settings: defaults(kind, adapter), api_key: '', clear_api_key: false, sync_adapter_api_key: false })

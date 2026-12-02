@@ -58,7 +58,7 @@ export default function BrandMark({
       <path
         d="M11.5 6.5H8.5C7.119 6.5 6 7.619 6 9V20.2"
         stroke="#f5f5f7"
-        strokeOpacity="0.72"
+        strokeOpacity="0.62"
         strokeWidth={opt.frameStroke}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -66,7 +66,7 @@ export default function BrandMark({
       <path
         d="M26 11.8V23C26 24.381 24.881 25.5 23.5 25.5H12.5"
         stroke="#f5f5f7"
-        strokeOpacity="0.72"
+        strokeOpacity="0.62"
         strokeWidth={opt.frameStroke}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -75,7 +75,7 @@ export default function BrandMark({
       <path
         d="M16.2 6.5H20.8"
         stroke="#f5f5f7"
-        strokeOpacity="0.42"
+        strokeOpacity="0.38"
         strokeWidth={opt.frameStroke}
         strokeLinecap="round"
       />
@@ -84,33 +84,33 @@ export default function BrandMark({
           <path
             d="M9.2 10.2H11.4M9.2 10.2V12.4"
             stroke="#f5f5f7"
-            strokeOpacity="0.34"
+            strokeOpacity="0.30"
             strokeWidth="1.1"
             strokeLinecap="round"
           />
           <path
             d="M22.8 21.8H20.6M22.8 21.8V19.6"
             stroke="#f5f5f7"
-            strokeOpacity="0.34"
+            strokeOpacity="0.30"
             strokeWidth="1.1"
             strokeLinecap="round"
           />
         </>
       )}
 
-      {/* Subtle ambient glow underlay along the ink trace */}
+      {/* Subtle cool-silver glow underlay along the ink trace */}
       <path
         d="M5.6 24.2C9.4 23.8 11.6 19.8 15.2 15.6C18.6 11.6 21.4 8.5 26.2 7.2"
-        stroke="#f59e0b"
+        stroke="#ffffff"
         strokeOpacity="0.2"
         strokeWidth={opt.glowStroke}
         strokeLinecap="round"
       />
 
-      {/* Primary fluid ink trace path */}
+      {/* Primary fluid platinum-white ink trace path */}
       <path
         d="M5.6 24.2C9.4 23.8 11.6 19.8 15.2 15.6C18.6 11.6 21.4 8.5 26.2 7.2"
-        stroke="#f59e0b"
+        stroke="#f4f4f6"
         strokeWidth={opt.traceStroke}
         strokeLinecap="round"
       />
@@ -121,12 +121,12 @@ export default function BrandMark({
           cx="5.6"
           cy="24.2"
           r={opt.dotRadius * 0.68}
-          fill="#111116"
-          stroke="#f59e0b"
+          fill="#101013"
+          stroke="#f4f4f6"
           strokeWidth="1.25"
         />
       )}
-      <circle cx="26.2" cy="7.2" r={opt.dotRadius} fill="#f59e0b" />
+      <circle cx="26.2" cy="7.2" r={opt.dotRadius} fill="#ffffff" />
     </svg>
   )
 }

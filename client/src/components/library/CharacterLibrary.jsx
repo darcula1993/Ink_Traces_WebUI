@@ -11,6 +11,7 @@ import {listCharacters,getCharacter,createCharacter,updateCharacter,previewDelet
 import {notifyLibraryChanged} from '../../lib/librarySync'
 import {deletePlanLines} from './mediaLibrary'
 import {CHARACTER_IMAGE_LIMIT,CHARACTER_DESCRIPTION_MAX,CHARACTER_VOICE_MAX_SECONDS,characterKindLabel,characterNameError,characterErrorMessage,descriptionLength,normalizeCharacterKind,voiceIsAudio} from '../../lib/characterRules'
+import useViewportMode from '../../lib/useViewportMode'
 import './characterLibrary.css'
 
 // LIBRARY-GLOBAL-20261116 S6c: a picked library item is referenced by its media id (selection
@@ -33,6 +34,8 @@ function CharacterDescriptionField({value,onChange,disabled=false,kind='characte
 // Global character library: name, text description, up to 8 reference images and one reference audio.
 // openPicker({title,kinds,limit,onApply}) opens the asset library as a nested picker (provided by UnifiedAssetLibrary).
 export default function CharacterLibrary({openPicker,onBusy,onChanged,onBeforeDelete,onDeleted}){
+ const {isMobile}=useViewportMode()
+ const [mobileView,setMobileView]=useState('list')
  const [characters,setCharacters]=useState([]),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState(''),[activeId,setActiveId]=useState(null),[detail,setDetail]=useState(null)
  const [busy,setBusyState]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0)
  const [creating,setCreating]=useState(false),[confirmDelete,setConfirmDelete]=useState(false),[nameDraft,setNameDraft]=useState(''),[descriptionDraft,setDescriptionDraft]=useState('')
@@ -94,7 +97,7 @@ export default function CharacterLibrary({openPicker,onBusy,onChanged,onBeforeDe
    const button=event.target instanceof Element?event.target.closest('button'):null
    if(!button||!libraryEl.contains(button))return
    const isCloseBtn=button.classList.contains('ul-close')||Boolean(button.closest('.ul-footer'))
-   const isNavLeave=Boolean(button.closest('.ul-nav'))&&button.getAttribute('aria-current')!=='true'
+   const isNavLeave=Boolean(button.closest('.ul-nav, .ul-mobile-source-bar'))&&button.getAttribute('aria-current')!=='true'
    if(!isCloseBtn&&!isNavLeave)return
    event.preventDefault()
    event.stopPropagation()
@@ -130,12 +133,23 @@ export default function CharacterLibrary({openPicker,onBusy,onChanged,onBeforeDe
  },[hasUnsavedChanges,busy,creating,confirmDelete,preview,character])
 
  async function selectCharacter(id){
-  if(id===activeId||busy)return
+  if(busy)return
+  if(id===activeId){if(isMobile)setMobileView('detail');return}
   if(hasUnsavedChanges){
    const ok=await confirmDiscard('当前角色卡的名称或文字描述尚未保存，切换角色卡将丢失这些修改。')
    if(!ok||!alive.current)return
   }
-  setError('');setNotice('');setActiveId(id)
+  setError('');setNotice('');setActiveId(id);if(isMobile)setMobileView('detail')
+ }
+
+ async function backToList(){
+  if(busy)return
+  if(hasUnsavedChanges){
+   const ok=await confirmDiscard('当前角色卡的名称或文字描述尚未保存，返回列表将丢失这些修改。')
+   if(!ok||!alive.current)return
+   if(character){setNameDraft(character.name||'');setDescriptionDraft(characterDescription(character))}
+  }
+  setError('');setMobileView('list')
  }
 
  async function openCreate(){
@@ -189,7 +203,7 @@ export default function CharacterLibrary({openPicker,onBusy,onChanged,onBeforeDe
 
  const isFiltered=Boolean(trimmedQuery||kindFilter!=='all')
 
- return <div ref={rootRef} className="cl-root">
+ return <div ref={rootRef} className="cl-root" data-mobile-view={isMobile?mobileView:undefined}>
   <aside className="cl-list" aria-label="角色卡列表">
    <div className="cl-list-head"><span>{loading?'正在载入…':isFiltered?`${visibleCharacters.length}/${characters.length} 个角色卡`:`${characters.length} 个角色卡`}</span><button className="btn btn-primary btn-sm" disabled={busy} onClick={openCreate}><Plus size={15}/>新建角色卡</button></div>
    <div className="cl-list-filters">
@@ -212,6 +226,7 @@ export default function CharacterLibrary({openPicker,onBusy,onChanged,onBeforeDe
    </button></li>})}</ul>
   </aside>
   <section className="cl-detail" aria-label={character?`角色卡详情 ${character.name}`:'角色卡详情'}>
+   {isMobile&&<div className="cl-mobile-back-bar"><button type="button" className="btn btn-secondary btn-sm cl-mobile-back-btn" disabled={busy} onClick={backToList}><ChevronLeft size={15} aria-hidden="true"/>返回角色卡列表</button></div>}
    {error&&<p className="ul-error" role="alert">{error}</p>}{notice&&<p className="ul-notice" role="status">{notice}</p>}
    {!character?(loading?null:<div className="ul-empty-center cl-detail-empty ila-empty-block"><CharacterEmptyArt variant="guide"/><p className="ul-muted">选择或新建一个角色卡</p><span className="ila-empty-sub">支持最多 {CHARACTER_IMAGE_LIMIT} 张多视角参考图与 1 段参考音频，在画布提示词中用 @角色卡名 引用</span>{!characters.length&&<button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={openCreate}>创建第一个角色卡</button>}</div>):<>
     <header className="cl-detail-header">
@@ -271,8 +286,8 @@ export default function CharacterLibrary({openPicker,onBusy,onChanged,onBeforeDe
   </section>
   <input ref={imageInput} type="file" accept="image/*" multiple hidden onChange={e=>{const files=[...e.target.files];e.target.value='';if(files.length)uploadImages(files)}}/>
   <input ref={audioInput} type="file" accept=".wav,.mp3,audio/wav,audio/mpeg" hidden onChange={e=>{const file=e.target.files[0];e.target.value='';if(file)uploadAudio(file)}}/>
-  {creating&&<CreateCharacterDialog characters={characters} openPicker={openPicker} libraryRootRef={rootRef} onClose={partial=>{setCreating(false);if(partial){setCharacters(list=>list.some(c=>c.id===partial.id)?list.map(c=>c.id===partial.id?{...c,...partial}:c):[...list,partial]);setActiveId(partial.id);setNotice(`角色卡“${partial.name}”已创建，可在详情页继续补充参考图`);setRevision(v=>v+1);syncLibrary()}}} onCreated={(c,{imageCount=0}={})=>{setCreating(false);setCharacters(list=>list.some(item=>item.id===c.id)?list.map(item=>item.id===c.id?{...item,...c}:item):[...list,c]);setActiveId(c.id);setNotice(imageCount?`已新建角色卡“${c.name}”（已绑定 ${imageCount} 张参考图）`:`已新建角色卡“${c.name}”`);setRevision(v=>v+1);syncLibrary()}}/>}
-  {confirmDelete&&character&&<DeleteCharacterDialog character={character} onBeforeDelete={onBeforeDelete} onClose={()=>setConfirmDelete(false)} onDeleted={(result,{deleteMedia=false,preview:plan=null,mediaCount=0}={})=>{setConfirmDelete(false);setActiveId(null);const deletedIds=result?.deleted_media_ids||[];const deletedCount=deletedIds.length||mediaCount;setNotice(deleteMedia?`已删除角色卡“${character.name}”并彻底删除其文件夹下的 ${deletedCount} 个素材`:`已删除角色卡“${character.name}”，原素材已移回素材库根目录`);setRevision(v=>v+1);if(onDeleted)onDeleted(result,{deleteMedia,preview:plan});else{notifyLibraryChanged({source:'character_delete',deletedIds});onChanged?.()}}}/>}
+  {creating&&<CreateCharacterDialog characters={characters} openPicker={openPicker} libraryRootRef={rootRef} onClose={partial=>{setCreating(false);if(partial){setCharacters(list=>list.some(c=>c.id===partial.id)?list.map(c=>c.id===partial.id?{...c,...partial}:c):[...list,partial]);setActiveId(partial.id);if(isMobile)setMobileView('detail');setNotice(`角色卡“${partial.name}”已创建，可在详情页继续补充参考图`);setRevision(v=>v+1);syncLibrary()}}} onCreated={(c,{imageCount=0}={})=>{setCreating(false);setCharacters(list=>list.some(item=>item.id===c.id)?list.map(item=>item.id===c.id?{...item,...c}:item):[...list,c]);setActiveId(c.id);if(isMobile)setMobileView('detail');setNotice(imageCount?`已新建角色卡“${c.name}”（已绑定 ${imageCount} 张参考图）`:`已新建角色卡“${c.name}”`);setRevision(v=>v+1);syncLibrary()}}/>}
+  {confirmDelete&&character&&<DeleteCharacterDialog character={character} onBeforeDelete={onBeforeDelete} onClose={()=>setConfirmDelete(false)} onDeleted={(result,{deleteMedia=false,preview:plan=null,mediaCount=0}={})=>{setConfirmDelete(false);setActiveId(null);if(isMobile)setMobileView('list');const deletedIds=result?.deleted_media_ids||[];const deletedCount=deletedIds.length||mediaCount;setNotice(deleteMedia?`已删除角色卡“${character.name}”并彻底删除其文件夹下的 ${deletedCount} 个素材`:`已删除角色卡“${character.name}”，原素材已移回素材库根目录`);setRevision(v=>v+1);if(onDeleted)onDeleted(result,{deleteMedia,preview:plan});else{notifyLibraryChanged({source:'character_delete',deletedIds});onChanged?.()}}}/>}
   {preview&&createPortal(<div className="ul-preview-host"><MediaPreview key={preview.id||preview.url} asset={preview} onClose={()=>setPreview(null)}/></div>,document.body)}
  </div>
 }

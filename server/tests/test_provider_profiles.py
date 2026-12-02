@@ -181,7 +181,7 @@ def test_canvas_accepts_only_public_profile_references(client):
 
 @pytest.mark.parametrize('kind,model,stored', [
     ('image', '', ''), ('image', 'seedream-5.0-pro', 'seedream-5.0-pro'),
-    ('audio', '', ''), ('audio', 'seed-audio-1.0', 'seed-audio-1.0'),
+    ('audio', '', ''), ('audio', 'seed-audio-1.0', 'seed-audio-1.0'), ('audio', 'seed-audio-1.5', 'seed-audio-1.5'),
     ('video', '', ''), ('video', 'seedance-2.5', 'seedance-2.5'),
     ('video', 'seedance-2.5-moderated', 'seedance-2.5-moderated'),
     ('video', 'dreamina-seedance-2.5', 'seedance-2.5'),

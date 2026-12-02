@@ -83,7 +83,7 @@ function PromptCollection({ onSelectPrompt }) {
             onChange={event => setQuery(event.target.value)}
             aria-label="搜索提示词"
             placeholder="搜索提示词"
-            className="h-9 w-full rounded-md border border-nexus-border bg-nexus-bg pl-9 pr-3 text-sm text-nexus-text-light outline-none placeholder:text-nexus-muted focus:border-nexus-blue"
+            className="prompt-collection-search h-9 w-full rounded-md border border-nexus-border bg-nexus-bg pl-9 pr-3 text-sm text-nexus-text-light outline-none placeholder:text-nexus-muted focus:border-nexus-blue"
           />
         </div>
         {error && (
@@ -122,12 +122,12 @@ function PromptCollection({ onSelectPrompt }) {
                       onChange={event => setEditingText(event.target.value)}
                       aria-label="编辑提示词"
                       rows={5}
-                      className="w-full resize-none rounded-md border border-nexus-border bg-nexus-bg p-2.5 text-sm leading-5 text-nexus-text-light outline-none focus:border-nexus-blue"
+                      className="prompt-collection-textarea w-full resize-none rounded-md border border-nexus-border bg-nexus-bg p-2.5 text-sm leading-5 text-nexus-text-light outline-none focus:border-nexus-blue"
                       autoFocus
                     />
                     <div className="mt-2 flex justify-end gap-1">
-                      <button type="button" aria-label="取消编辑" title="取消" onClick={cancelEditing} className="btn btn-icon"><X size={14} /></button>
-                      <button type="button" aria-label="保存提示词" title="保存" onClick={saveEdit} disabled={loading || !editingText.trim()} className="btn btn-icon is-active"><Check size={14} /></button>
+                      <button type="button" aria-label="取消编辑" title="取消" onClick={cancelEditing} className="btn btn-icon prompt-collection-action"><X size={14} /></button>
+                      <button type="button" aria-label="保存提示词" title="保存" onClick={saveEdit} disabled={loading || !editingText.trim()} className="btn btn-icon is-active prompt-collection-action"><Check size={14} /></button>
                     </div>
                   </div>
                 ) : (
@@ -142,17 +142,17 @@ function PromptCollection({ onSelectPrompt }) {
                           onSelectPrompt?.(prompt.text)
                         }
                       }}
-                      className="cursor-pointer px-3 py-3 focus-visible:outline-2 focus-visible:outline-nexus-blue"
+                      className="prompt-collection-card-body cursor-pointer px-3 py-3 focus-visible:outline-2 focus-visible:outline-nexus-blue"
                     >
-                      <p className="line-clamp-4 text-sm leading-5 text-nexus-text-light">{prompt.text}</p>
+                      <p className="prompt-collection-text line-clamp-4 text-sm leading-5 text-nexus-text-light">{prompt.text}</p>
                     </div>
                     <div className="flex items-center border-t border-nexus-border/70 px-2 py-1.5">
                       <time className="px-1 text-xs text-nexus-muted">
                         {new Date(prompt.createdAt).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })}
                       </time>
                       <div className="ml-auto flex items-center gap-1">
-                        <button type="button" aria-label="编辑提示词" title="编辑" onClick={() => startEditing(prompt.id, prompt.text)} disabled={loading} className="btn btn-icon"><Edit2 size={14} /></button>
-                        <button type="button" aria-label="删除提示词" title="删除" onClick={() => deletePrompt(prompt.id)} disabled={loading} className="btn btn-icon btn-danger"><Trash2 size={14} /></button>
+                        <button type="button" aria-label="编辑提示词" title="编辑" onClick={() => startEditing(prompt.id, prompt.text)} disabled={loading} className="btn btn-icon prompt-collection-action"><Edit2 size={14} /></button>
+                        <button type="button" aria-label="删除提示词" title="删除" onClick={() => deletePrompt(prompt.id)} disabled={loading} className="btn btn-icon btn-danger prompt-collection-action"><Trash2 size={14} /></button>
                       </div>
                     </div>
                   </>
@@ -163,7 +163,7 @@ function PromptCollection({ onSelectPrompt }) {
         )}
       </div>
 
-      <div className="shrink-0 border-t border-nexus-border px-3 py-2 text-xs text-nexus-muted">
+      <div className="prompt-collection-footer shrink-0 border-t border-nexus-border px-3 py-2 text-xs text-nexus-muted">
         {query ? `${visiblePrompts.length} 条匹配` : `共 ${prompts.length} 条提示词`}
       </div>
     </div>

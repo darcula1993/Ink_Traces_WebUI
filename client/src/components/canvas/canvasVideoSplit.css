@@ -1,6 +1,6 @@
-/* VIDEO-SPLIT-UI-20261122: Obsidian & Amber Liquid Glass overlay for splitting video assets
+/* VIDEO-SPLIT-UI-20261122 / STUDIO-MONO-CANVAS-20261202: Pure Studio Monochrome Liquid Glass overlay for splitting video assets
  * by timeline cut points or equal duration. Glass blur stays on the overlay dialog only;
- * accent amber is reserved for focus, active mode/segment, playhead and primary CTA. */
+ * titanium white is reserved for focus, active mode/segment, playhead and primary CTA. */
 
 .cv-vs-overlay {
   position: fixed;
@@ -52,7 +52,7 @@
 }
 
 .cv-vs-title-icon {
-  color: var(--accent, #f59e0b);
+  color: #f4f4f6;
   flex-shrink: 0;
 }
 
@@ -222,7 +222,7 @@
 }
 
 .cv-vs-seg-block.is-current {
-  background: rgba(var(--accent-rgb, 245, 158, 11), .18);
+  background: rgba(255, 255, 255, .16);
 }
 
 .cv-vs-seg-block.is-too-short {
@@ -238,7 +238,7 @@
 }
 
 .cv-vs-seg-block.is-current .cv-vs-seg-num {
-  color: #fcd34d;
+  color: #ffffff;
 }
 
 .cv-vs-playhead {
@@ -247,8 +247,8 @@
   bottom: -4px;
   width: 2px;
   transform: translateX(-1px);
-  background: var(--accent, #f59e0b);
-  box-shadow: 0 0 8px rgba(var(--accent-rgb, 245, 158, 11), .45);
+  background: #ffffff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, .38);
   pointer-events: none;
   z-index: 4;
 }
@@ -262,7 +262,7 @@
   width: 8px;
   height: 8px;
   border-radius: 2px;
-  background: var(--accent-hover, #fbbf24);
+  background: #ffffff;
 }
 
 /* Draggable cut marker (points mode) */
@@ -301,18 +301,18 @@
 .cv-vs-cut-marker:hover .cv-vs-cut-marker-stem,
 .cv-vs-cut-marker:focus-visible .cv-vs-cut-marker-stem,
 .cv-vs-cut-marker.is-dragging .cv-vs-cut-marker-stem {
-  background: var(--accent, #f59e0b);
+  background: #ffffff;
 }
 
 .cv-vs-cut-marker:hover .cv-vs-cut-marker-cap,
 .cv-vs-cut-marker:focus-visible .cv-vs-cut-marker-cap,
 .cv-vs-cut-marker.is-dragging .cv-vs-cut-marker-cap {
-  background: var(--accent-hover, #fbbf24);
+  background: #ffffff;
   transform: scale(1.18);
 }
 
 .cv-vs-cut-marker:focus-visible .cv-vs-cut-marker-cap {
-  box-shadow: var(--ring-focus, 0 0 0 2px rgba(var(--accent-rgb, 245, 158, 11), .5));
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .42);
 }
 
 .cv-vs-cut-marker-del {
@@ -353,7 +353,7 @@
   top: 0;
   bottom: 0;
   width: 0;
-  border-left: 1.5px dashed rgba(var(--accent-rgb, 245, 158, 11), .78);
+  border-left: 1.5px dashed rgba(255, 255, 255, .62);
   pointer-events: none;
   z-index: 3;
 }
@@ -385,8 +385,8 @@
 }
 
 .cv-vs-input:focus {
-  border-color: var(--border-focus, #f59e0b);
-  box-shadow: var(--ring-focus, 0 0 0 2px rgba(var(--accent-rgb, 245, 158, 11), .5));
+  border-color: #f4f4f6;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .28);
 }
 
 .cv-vs-manual-input {
@@ -434,14 +434,14 @@
 }
 
 .cv-vs-tab[aria-selected="true"] {
-  background: var(--accent-soft, rgba(var(--accent-rgb, 245, 158, 11), .14));
-  border-color: rgba(var(--accent-rgb, 245, 158, 11), .40);
-  color: #fcd34d;
+  background: rgba(255, 255, 255, .12);
+  border-color: rgba(255, 255, 255, .30);
+  color: #ffffff;
 }
 
 .cv-vs-tab:focus-visible {
   outline: none;
-  box-shadow: var(--ring-focus, 0 0 0 2px rgba(var(--accent-rgb, 245, 158, 11), .5));
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .32);
 }
 
 .cv-vs-config {
@@ -485,7 +485,7 @@
 }
 
 .cv-vs-chip-jump:hover {
-  color: var(--accent-hover, #fbbf24);
+  color: #ffffff;
 }
 
 .cv-vs-chip-del {
@@ -602,8 +602,8 @@
 }
 
 .cv-vs-segment-item.is-active {
-  border-color: rgba(var(--accent-rgb, 245, 158, 11), .48);
-  background: var(--accent-soft, rgba(var(--accent-rgb, 245, 158, 11), .14));
+  border-color: rgba(255, 255, 255, .34);
+  background: rgba(255, 255, 255, .12);
 }
 
 .cv-vs-segment-item.is-too-short {
@@ -624,7 +624,7 @@
 
 .cv-vs-segment-dur {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--accent-hover, #fbbf24);
+  color: #f4f4f6;
   white-space: nowrap;
 }
 

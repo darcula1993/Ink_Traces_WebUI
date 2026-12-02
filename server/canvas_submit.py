@@ -27,15 +27,50 @@ Public API (for A2 / B stage callers):
 import math
 import re
 
-CUPSY_AUDIO_MODEL = 'seed-audio-1.0'
+SEED_AUDIO_10, SEED_AUDIO_15 = 'seed-audio-1.0', 'seed-audio-1.5'
+CUPSY_AUDIO_MODEL = SEED_AUDIO_10
+AUDIO_MODEL_LABELS = {SEED_AUDIO_10: 'Seed Audio 1.0', SEED_AUDIO_15: 'Seed Audio 1.5'}
+AUDIO_MODEL_CAPABILITIES = {
+    SEED_AUDIO_10: {
+        'label': 'Seed Audio 1.0',
+        'formats': ['mp3', 'wav', 'ogg_opus'],
+        'defaultFormat': 'mp3',
+        'oggOpusSampleRate': None,
+        'maxDuration': 120,
+        'maxRefImages': 1,
+        'maxRefVideos': 0,
+        'maxRefAudios': 3,
+        'maxPromptLength': 3000,
+        'subtitleFormats': [],
+    },
+    SEED_AUDIO_15: {
+        'label': 'Seed Audio 1.5',
+        'formats': ['wav', 'mp3', 'pcm', 'ogg_opus'],
+        'defaultFormat': 'wav',
+        'oggOpusSampleRate': 48000,
+        'maxDuration': 360,
+        'maxRefImages': 1,
+        'maxRefVideos': 1,
+        'maxRefAudios': 6,
+        'maxPromptLength': 10000,
+        'subtitleFormats': ['srt', 'jsonl'],
+    },
+}
 SEEDANCE_20, SEEDANCE_25, SEEDANCE_25_MODERATED = 'seedance-2.0', 'seedance-2.5', 'seedance-2.5-moderated'
 VIDEO_MODEL_LABELS = {SEEDANCE_20: 'Seedance 2.0', SEEDANCE_25: 'Seedance 2.5',
                       SEEDANCE_25_MODERATED: 'Seedance 2.5 Enhanced Moderation'}
 VIDEO_MODEL_CAPABILITIES = {
-    SEEDANCE_20: {'resolutions': ['480p', '720p', '1080p'], 'minDuration': 4, 'maxDuration': 15,
+    SEEDANCE_20: {'resolutions': ['480p', '720p', '1080p'], 'outputFormats': ['mp4'],
+                  'minDuration': 4, 'maxDuration': 15,
                   'maxRefImages': 9, 'maxRefVideos': 3, 'maxRefAudios': 3},
-    SEEDANCE_25: {'resolutions': ['480p', '720p', '1080p'], 'minDuration': 4, 'maxDuration': 30,
+    SEEDANCE_25: {'resolutions': ['480p', '720p', '1080p'], 'outputFormats': ['mp4', 'mov'],
+                  'minDuration': 4, 'maxDuration': 30,
                   'maxRefImages': 30, 'maxRefVideos': 10, 'maxRefAudios': 10},
+}
+CUPSY_SEEDANCE_25_CAPABILITIES = {
+    **VIDEO_MODEL_CAPABILITIES[SEEDANCE_25],
+    'resolutions': ['480p', '720p', '1080p', '4k'],
+    'outputFormats': ['mp4', 'mov'],
 }
 VIDEO_RATIOS = ['adaptive', '16:9', '4:3', '1:1', '3:4', '9:16', '21:9']
 VIDEO_AUTO_DURATION = -1
@@ -44,9 +79,13 @@ SEEDREAM_1K_RATIOS = ['1:1', '4:3', '3:4', '16:9', '9:16', '3:2', '2:3', '21:9']
 IMAGE_RATIOS = {'ark': ['auto', *SEEDREAM_1K_RATIOS, 'custom'], 'cupsy': ['1:1', '4:3', '3:4', '16:9', '9:16', 'custom']}
 SEEDREAM_55_MODELS = ('dola-seedream-5-5-261028', 'dola-seedream-5-5', 'seedream-5-5', 'seedream-5.5')
 AUDIO_SPEAKERS = ['', 'vivi', 'mindy', 'kian', 'jess', 'opal']
-AUDIO_OUTPUT_FORMATS = ['mp3', 'wav', 'ogg_opus']
+AUDIO_OUTPUT_FORMATS = ['mp3', 'wav', 'ogg_opus', 'pcm']
+AUDIO_SUBTITLE_FORMATS = ['srt', 'jsonl']
 AUDIO_SAMPLE_RATES = [8000, 16000, 24000, 32000, 44100, 48000]
-CANVAS_AUDIO_DEFAULTS = {'speaker': '', 'output_format': 'mp3', 'sample_rate': 48000, 'enable_subtitle': True}
+CANVAS_AUDIO_DEFAULTS = {
+    'speaker': '', 'output_format': 'mp3', 'sample_rate': 48000,
+    'enable_subtitle': True, 'subtitle_format': 'srt',
+}
 KIND_LABELS = {'image': '图片', 'video': '视频', 'audio': '音频'}
 # JS \d is ASCII only; greedy digits as in referenceMedia.js.
 REFERENCE_TOKEN = re.compile(r'@(图片|视频|音频)([1-9][0-9]*)')
@@ -160,6 +199,10 @@ def _video_label(model):
     return VIDEO_MODEL_LABELS.get(model, '' if model is None else str(model))
 
 
+def _audio_label(model):
+    return AUDIO_MODEL_LABELS.get(model, '' if model is None else str(model))
+
+
 def capabilities_from_sources(image_info, video_info, audio_info, profiles):
     """Port of getCanvasCapabilities: the four GET payloads -> {kind: [provider option]}."""
     def available(info):
@@ -170,13 +213,16 @@ def capabilities_from_sources(image_info, video_info, audio_info, profiles):
         ]
     image_providers = _get(image_info, 'providers') or {}
     video_providers = _get(video_info, 'providers') or {}
+    audio_providers = _get(audio_info, 'providers') or {}
     legacy = {
         'image': [{'id': key, 'provider': key, 'name': f"{_get(p, 'name') or key}（原配置）", 'model': _get(p, 'model'),
                    'capability_model': _get(p, 'capability_model')} for key, p in available(image_info)],
         'video': [{'id': key, 'provider': key, 'name': f"{'BytePlus Ark' if key == 'ark' else 'Cupsy'}（原配置）",
                    'models': [{'id': m, 'name': _video_label(m)} for m in (_get(p, 'models') or [])]}
                   for key, p in available(video_info)],
-        'audio': [{'id': key, 'provider': key, 'name': 'Cupsy（原配置）', 'model': _or((_get(p, 'models') or [None])[0], CUPSY_AUDIO_MODEL)}
+        'audio': [{'id': key, 'provider': key, 'name': 'Cupsy（原配置）',
+                   'model': _or(_get(p, 'model'), _or((_get(p, 'models') or [None])[0], CUPSY_AUDIO_MODEL)),
+                   'models': [{'id': m, 'name': _audio_label(m)} for m in (_get(p, 'models') or [SEED_AUDIO_10, SEED_AUDIO_15])]}
                   for key, p in available(audio_info)],
     }
     saved = [p for p in (profiles or []) if _truthy(_get(p, 'enabled')) and _truthy(_get(p, 'has_api_key'))]
@@ -211,8 +257,12 @@ def capabilities_from_sources(image_info, video_info, audio_info, profiles):
                 models = _get(_get(video_providers, adapter), 'models') or (
                     [SEEDANCE_25, SEEDANCE_25_MODERATED] if adapter == 'cupsy' else [SEEDANCE_20, SEEDANCE_25])
                 option['models'] = [{'id': m, 'name': _video_label(m)} for m in models]
+            elif kind == 'audio':
+                option['model'] = _or(model_setting, CUPSY_AUDIO_MODEL)
+                models = _get(_get(audio_providers, adapter), 'models') or [SEED_AUDIO_10, SEED_AUDIO_15]
+                option['models'] = [{'id': m, 'name': _audio_label(m)} for m in models]
             else:
-                option['model'] = _or(model_setting, CUPSY_AUDIO_MODEL if kind == 'audio' else image_default)
+                option['model'] = _or(model_setting, image_default)
             options.append(option)
         imported_adapters = {o['provider'] for o in options if o.get('source_key') == f"config:{kind}:{o['provider']}"}
         result[kind] = options + [item for item in legacy[kind] if item['provider'] not in imported_adapters]
@@ -261,7 +311,7 @@ def can_connect(source, target):
     kind = media_kind(source)
     if kind == 'text':
         return True
-    return kind in {'image': ['image'], 'video': ['image', 'video', 'audio'], 'audio': ['image', 'audio']}.get(target.get('type'), [])
+    return kind in {'image': ['image'], 'video': ['image', 'video', 'audio'], 'audio': ['image', 'video', 'audio']}.get(target.get('type'), [])
 
 
 def resolve_keyframe_roles(node, assets):
@@ -455,12 +505,14 @@ def image_request_fields(provider, params, model):
 
 # ---------- videoGenerationRules.js ----------
 
-def video_capabilities(model):
+def video_capabilities(model, provider=None):
+    if provider == 'cupsy' and model in (SEEDANCE_25, SEEDANCE_25_MODERATED):
+        return CUPSY_SEEDANCE_25_CAPABILITIES
     return VIDEO_MODEL_CAPABILITIES.get(SEEDANCE_25 if model == SEEDANCE_25_MODERATED else model)
 
 
-def video_parameter_error(model, duration, resolution, ratio):
-    spec = video_capabilities(model)
+def video_parameter_error(model, duration, resolution, ratio, provider=None, output_format='mp4'):
+    spec = video_capabilities(model, provider=provider)
     if not spec:
         return '当前视频模型能力未知，请选择受支持的模型'
     seconds = js_number(duration)
@@ -470,13 +522,22 @@ def video_parameter_error(model, duration, resolution, ratio):
         return '所选视频分辨率不受支持'
     if ratio not in VIDEO_RATIOS:
         return '所选视频画幅不受支持'
+    if output_format not in spec['outputFormats']:
+        return '所选视频输出格式不受支持'
     return ''
 
 
 # ---------- generationSettings.js (audio) ----------
 
-def canvas_audio_params(params):
-    return {key: _coalesce(params.get(key), default) for key, default in CANVAS_AUDIO_DEFAULTS.items()}
+def audio_capabilities(model=None):
+    return AUDIO_MODEL_CAPABILITIES.get(_or(model, CUPSY_AUDIO_MODEL))
+
+
+def canvas_audio_params(params, model=None):
+    resolved_model = _or(_or(model, params.get('model')), CUPSY_AUDIO_MODEL)
+    result = {key: _coalesce(params.get(key), default) for key, default in CANVAS_AUDIO_DEFAULTS.items()}
+    result['model'] = resolved_model
+    return result
 
 
 def _strict_in(value, choices):
@@ -490,20 +551,40 @@ def _strict_in(value, choices):
     return any(same(value, choice) for choice in choices)
 
 
-def canvas_audio_issue(params, image_count, audio_count):
-    audio = canvas_audio_params(params)
+def canvas_audio_issue(params, image_count, audio_count, video_count=0, model=None):
+    audio = canvas_audio_params(params, model=model)
+    spec = audio_capabilities(audio['model'])
+    if not spec:
+        return '不支持的音频模型，请重新选择'
     if not _strict_in(audio['speaker'], AUDIO_SPEAKERS):
         return '不支持的预设声线，请重新选择'
-    if not _strict_in(audio['output_format'], AUDIO_OUTPUT_FORMATS):
-        return '不支持的音频格式，请重新选择'
+    if not _strict_in(audio['output_format'], spec['formats']):
+        return f"{spec['label']} 不支持 {str(audio['output_format'] or '').upper()} 格式，请重新选择"
     if not _strict_in(audio['sample_rate'], AUDIO_SAMPLE_RATES):
         return '不支持的采样率，请重新选择'
+    if spec['oggOpusSampleRate'] and audio['output_format'] == 'ogg_opus' and audio['sample_rate'] != spec['oggOpusSampleRate']:
+        rate_khz = spec['oggOpusSampleRate'] // 1000
+        return f"{spec['label']} 的 OGG Opus 固定使用 {rate_khz} kHz 采样率"
     if not isinstance(audio['enable_subtitle'], bool):
         return '字幕开关无效，请重新设置'
-    if _truthy(audio['speaker']) and image_count:
+    if audio['enable_subtitle'] and spec['subtitleFormats']:
+        if not _strict_in(audio['subtitle_format'], spec['subtitleFormats']):
+            return '不支持的字幕格式，请重新选择'
+    if image_count > spec['maxRefImages']:
+        return f"图片参考最多 {spec['maxRefImages']} 张"
+    if video_count > 0 and spec['maxRefVideos'] <= 0:
+        return f"{spec['label']} 不支持视频参考，请切换为 Seed Audio 1.5 或移除视频参考"
+    if video_count > spec['maxRefVideos']:
+        return f"{spec['label']} 最多支持 {spec['maxRefVideos']} 段视频参考"
+    if image_count > 0 and (audio_count > 0 or video_count > 0):
+        return '图片参考不能与音频或视频参考同时使用'
+    if _truthy(audio['speaker']) and image_count > 0:
         return '预设声线不能与图片参考同时使用：请改为“模型自动”或移除图片参考'
-    if _truthy(audio['speaker']) and audio_count > 2:
-        return '使用预设声线时最多再接入 2 段音频参考'
+    max_audio_with_speaker = max(0, spec['maxRefAudios'] - (1 if _truthy(audio['speaker']) else 0))
+    if audio_count > max_audio_with_speaker:
+        if _truthy(audio['speaker']):
+            return f'使用预设声线时最多再接入 {max_audio_with_speaker} 段音频参考'
+        return f"{spec['label']} 最多支持 {spec['maxRefAudios']} 段音频参考"
     return None
 
 
@@ -587,11 +668,18 @@ def build_request(workflow, node_id, capabilities, *, read_metadata=None, resolv
         model = _or(params.get('model'), _or(models[0].get('id') if models else None, ''))
         if not any(m.get('id') == model for m in models):
             _invalid('当前服务不支持所选视频模型')
-        spec = video_capabilities(model)
+        spec = video_capabilities(model, provider=adapter)
         locked = model in (SEEDANCE_25, SEEDANCE_25_MODERATED) and params.get('video_mode') == 'keyframe' and bool(images)
         ratio = 'adaptive' if locked else _or(params.get('ratio'), '16:9')
         resolution = _or(params.get('resolution'), '720p')
-        error = video_parameter_error(model, _coalesce(params.get('duration'), 5), resolution, ratio)
+        raw_output_format = params.get('output_format')
+        output_format = 'mp4' if raw_output_format in (None, '') else (
+            raw_output_format.strip().lower() if isinstance(raw_output_format, str) else raw_output_format
+        )
+        error = video_parameter_error(
+            model, _coalesce(params.get('duration'), 5), resolution, ratio,
+            provider=adapter, output_format=output_format,
+        )
         if error:
             _invalid(error)
         duration = js_number(_coalesce(params.get('duration'), 5))
@@ -601,7 +689,7 @@ def build_request(workflow, node_id, capabilities, *, read_metadata=None, resolv
             _invalid('Seedance 2.0 使用音频参考时还需要图片或视频')
         fields.update(model=model, ratio=ratio, resolution=resolution, duration=duration,
                       video_mode=_or(params.get('video_mode'), 'reference'),
-                      generate_audio=_coalesce(params.get('generate_audio'), True), output_format='mp4')
+                      generate_audio=_coalesce(params.get('generate_audio'), True), output_format=output_format)
         if fields['video_mode'] not in ('reference', 'keyframe'):
             _invalid('不支持的视频模式')
         if adapter == 'cupsy' and fields['video_mode'] == 'reference':
@@ -609,17 +697,28 @@ def build_request(workflow, node_id, capabilities, *, read_metadata=None, resolv
             if fields['omni_reference_task_type'] not in ('auto', 'reference', 'edit', 'extend'):
                 _invalid('不支持的任务类型')
     elif node_type == 'audio':
-        if videos or (images and audios) or len(images) > 1 or len(audios) > 3:
-            _invalid('音频参考支持 1 张图片或最多 3 段音频，不能混用；请调整素材组')
-        if _utf16_length(prompt) > 3000:
-            _invalid('音频提示词不能超过 3000 个字符')
-        audio = canvas_audio_params(params)
-        issue = canvas_audio_issue(params, len(images), len(audios))
+        models = provider.get('models') or []
+        default_model = _or(provider.get('model'), _or(models[0].get('id') if models else None, CUPSY_AUDIO_MODEL))
+        model = _or(params.get('model'), default_model)
+        if models and not any(m.get('id') == model for m in models):
+            _invalid('当前服务不支持所选音频模型')
+        audio = canvas_audio_params(params, model=model)
+        issue = canvas_audio_issue(params, len(images), len(audios), video_count=len(videos), model=model)
         if issue:
             _invalid(issue)
-        fields.update(model=provider.get('model'), output_format=audio['output_format'], sample_rate=audio['sample_rate'],
-                      enable_subtitle=audio['enable_subtitle'],
-                      reference_mode='image' if images else 'audio' if audios or _truthy(audio['speaker']) else 'none')
+        spec = audio_capabilities(model)
+        if _utf16_length(prompt) > spec['maxPromptLength']:
+            _invalid(f"音频提示词不能超过 {spec['maxPromptLength']} 个字符")
+        reference_mode = (
+            'image' if images
+            else 'audio' if audios or _truthy(audio['speaker'])
+            else 'video' if videos
+            else 'none'
+        )
+        fields.update(model=model, output_format=audio['output_format'], sample_rate=audio['sample_rate'],
+                      enable_subtitle=audio['enable_subtitle'], reference_mode=reference_mode)
+        if model == SEED_AUDIO_15 and audio['enable_subtitle']:
+            fields['subtitle_format'] = audio['subtitle_format']
         if _truthy(audio['speaker']):
             fields['speaker'] = audio['speaker']
     else:

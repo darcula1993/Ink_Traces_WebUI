@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.6.0 - 2026-12-03
+
+Full-stack Cupsy `seed-audio-1.5` integration with video-track synchronization and SRT/JSONL subtitle downloads, Pure Studio Monochrome darkroom visual upgrade, Cupsy Seedance 2.5 `4K` + `MOV` support, and responsive Mobile & Tablet V2 workspaces with PWA support.
+
+- **Cupsy `seed-audio-1.5`, Video Timing Sync (`video_url`), PCM & Subtitle Downloads**:
+  - Added full-stack `seed-audio-1.5` support across standalone Audio, Mobile Audio, Canvas Audio nodes, and Task Center—unlocking 10,000-character prompts, 360-second duration limit, up to 6 audio/speaker references plus 1 MP4/MOV video timing reference (`video_url`, including video-only timing sync without audio refs), `wav` / `mp3` / `pcm` / `ogg_opus` (`48 kHz` locked on `seed-audio-1.5`), and `subtitle_format` (`srt` / `jsonl`) while keeping `seed-audio-1.0` validation contracts strictly intact.
+  - Added same-origin-authenticated streaming subtitle downloads (`<= 10 MiB`, non-fatal on remote 404/204, signed URLs never persisted) with `GET /api/tasks/<id>/subtitle` and `GET /api/canvas/media/<id>/subtitle` (`?meta=1` / `?download=1`, synced with library deletion `410` and trash `409`), Task Center `SRT` / `JSONL` badges & download buttons, and Canvas toolbar/panel subtitle actions.
+  - Added trusted generated `.pcm` library registration and non-playable PCM download cards in Task Detail, Compare Modal, and Canvas previews while rejecting untrusted direct `.pcm` / `.ogg` / `.webm` uploads and spoofed MIME reference files.
+  - Opened video-to-audio reference ports and connections on the Canvas with full JS/Python submit-contract parity and non-destructive over-limit indicators when switching back to `seed-audio-1.0`.
+- **Pure Studio Monochrome Darkroom Visual System**:
+  - Upgraded the full workspace from Obsidian & Amber to Pure Studio Monochrome: pure neutral `#08080a` studio ground with zero color cast, frosted titanium-white active/selected capsules (`rgba(255, 255, 255, 0.12–0.16)`), porcelain-silver primary CTAs (`#ffffff → #e4e4e7` with `#09090b` text), platinum-silver generating code rain, monochrome Ink-Trace launch reveal, and refreshed `BrandMark`, `favicon.svg`, and PWA icons (`#08080a`).
+  - Preserved Canvas media port color coding (Image `#34D399`, Video `#7DD3F5`, Audio `#A47CF3`), semantic task status colors, and `#060608` neutral media review stages; fixed audio waveform centering across desktop/mobile task cards, detail player, and compare modal.
+- **Cupsy Seedance 2.5 `4K` Resolution & `MOV` Output Format**:
+  - Enabled `4k` resolution and `mov` (`video/quicktime`) output format exclusively for Cupsy `seedance-2.5` and `seedance-2.5-moderated` (keeping BytePlus Ark and `seedance-2.0` strictly guarded against `4k`), with official 4K token pricing (`US$4.70 / 1M` without video input, `US$2.90 / 1M` with video input) verified across frontend and backend estimators.
+  - Wired `.mov` storage, global library registration, `ffmpeg` thumbnailing, preview/download, trash lifecycle, and Canvas writeback end-to-end.
+- **Mobile (`<768px`) & Tablet (`768–1023px`) V2 Adaptation & PWA**:
+  - Added single-codebase mobile and tablet layouts with PWA manifest (`manifest.webmanifest`, `icon-192.png`, `icon-512.png`), safe-area tokens, 48px compact mobile header, 5-tab bottom navigation, and slide-up `BottomSheet` drawers.
+  - Redesigned mobile Image, Video, and Audio tools with Composer / Results tabs, zero native `<select>` touch parameter sheets, horizontal reference strips, and compact single-row result filters; upgraded mobile Layer Studio to an interactive decomposition & per-layer toggle/export workbench.
+  - Added Canvas touch gestures (single-finger pan, pinch-to-zoom, long-press context menu), bottom node editing sheet, mobile Node List view, and collapsible floating drawers on tablets (`768–1023px`), with zero regressions across desktop resolutions.
+
 ## 2.5.4 - 2026-12-02
 
 Added the Cupsy video task-type selector (`omni_reference_task_type`) and adaptive aspect-ratio guardrail to the standalone Video subpage for full parity with Canvas video nodes.

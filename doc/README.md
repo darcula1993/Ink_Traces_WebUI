@@ -2,7 +2,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square" alt="License: MIT" />
-  <img src="https://img.shields.io/badge/version-2.5.4-1f6feb?style=flat-square" alt="Version 2.5.4" />
+  <img src="https://img.shields.io/badge/version-2.6.0-1f6feb?style=flat-square" alt="Version 2.6.0" />
   <img src="https://img.shields.io/badge/stack-React%2018%20%2B%20Flask%20%2B%20SQLite-24292f?style=flat-square" alt="Tech Stack: React 18 + Flask + SQLite" />
   <img src="https://img.shields.io/badge/python-3.10%2B-3776ab?style=flat-square" alt="Python 3.10+" />
   <img src="https://img.shields.io/badge/node-18%2B-339933?style=flat-square" alt="Node.js 18+" />
@@ -36,7 +36,7 @@
 ## 核心功能总览
 
 ### 项目 → 多画布 → 节点工作流
-- **曜黑琥珀烟熏液态玻璃工作台与 URL 路由持久化**：全站采用纯黑曜石底（`#050507`）+ `14px` 全圆角烟熏液态玻璃卡片与琥珀金主强调色，媒体预览区保持 100% 纯中性暗底，配「墨痕启幕」开机过渡、48px 窄图标栏与可钉住弹出面板（画布、素材库、角色卡、提示词库、本画布任务）、浏览器 URL 路由持久化（`?project=…&canvas=…`）、左下角小地图与撤销/重做控制。
+- **极简钛白暗房液态玻璃工作台、移动/平板 PWA 适配与 URL 路由持久化**：全站采用纯碳黑暗房底（`#08080a`）+ `14px` 全圆角中性烟熏液态玻璃卡片、磨砂钛白选中态与瓷白钛银高定主按钮，媒体审片舞台保持 100% 纯中性 `#060608` 无偏色；配「墨痕启幕」开机过渡、48px 窄图标栏与可钉住弹出面板（画布、素材库、角色卡、提示词库、本画布任务）、浏览器 URL 路由持久化（`?project=…&canvas=…`）、左下角小地图与撤销/重做控制，并原生适配手机（`<768px` 触控画布/零 `<select>` 触控参数抽屉/可交互移动图层工作台/PWA）与平板（`768–1023px`）双形态。
 - **统一右侧属性面板与可靠性护栏**：画布与独立图片/视频/音频四页共享统一右侧参数栏（44px 图标顶栏、36px 带前缀图标单栏控件、可折叠高级参数抽屉、吸底紧凑 3 位小数 USD 预估），内置 Seedance 视频参考/延长 `ratio=adaptive` 前置护栏、报错展开复制与白名单中文修复提示，框选多节点切换为**运行所选**。
 - **卡片内提示词、`@角色卡` 折叠徽章与动态参考口**：任意缩放下均可直接在卡片内编辑提示词（前导 `@角色卡` 块默认折叠为 1 行徽章，提交明文逐字节不变），支持 `@图片N` / `@视频N` / `@音频N` 提及与按类型着色的动态参考口（口序号即参考与视频首尾帧顺序）。
 - **短剧镜头迭代与结构复用**：单节点支持 2–4 份候选**并排对比**（图片联动缩放、视频默认静音同步播放）、节点与版本**「定稿」**标记及侧栏「仅看定稿」筛选；视频节点一键**「延长此视频 / 编辑此视频」**建下游节点（自动预置 `adaptive`，不自动扣费）；支持将节点组保存为可复用**结构模板**（`/api/canvas/templates`，无内置预设、失效接口只提示不自动换号）以及服务端托管**「运行组内全部」**。
@@ -67,8 +67,8 @@
 | 能力 | BytePlus Ark | Cupsy | 说明 |
 |---|---|---|---|
 | **图片生成** | `Seedream 5.5` | `Seedream 5.0 Pro` | 支持参考图、预设与自定义尺寸、3 位小数 USD 预估 |
-| **视频生成** | `Seedance 2.0`、`Seedance 2.5`（需填写 `ep-…` 接入点 ID） | `Seedance 2.5`、`Seedance 2.5 Moderated` | 支持图/视/音参考、按参考口顺序决定首尾帧、480p/720p/1080p、3 位小数 USD 预估 |
-| **音频生成** | — | `Seed Audio 1.0` | 支持 MP3 / WAV / OGG Opus，最长 120 秒，支持音色与音频/图像参考（费用记为未知） |
+| **视频生成** | `Seedance 2.0`、`Seedance 2.5`（需填写 `ep-…` 接入点 ID） | `Seedance 2.5`、`Seedance 2.5 Moderated` | 支持图/视/音参考、按参考口顺序决定首尾帧、480p/720p/1080p（Cupsy 2.5 额外开放 `4K` 与 `MOV` 输出）、3 位小数 USD 预估 |
+| **音频生成** | — | `Seed Audio 1.0`、`Seed Audio 1.5` | 支持 MP3 / WAV / OGG Opus / PCM（1.5），1.5 最高 360 秒与 10,000 字、支持 6 音频/声线 + 1 条 MP4/MOV 视频对轨（`video_url`）及 SRT/JSONL 字幕下载（费用记为未知） |
 | **图层分解** | `Seedream 5.5`（复用 BytePlus 图片模型） | — | 2–100 个可编辑图层、可选 OCR、原分辨率合成导出与 ZIP 导出 |
 
 > **Provider 配置提示**

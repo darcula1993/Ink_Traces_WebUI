@@ -98,13 +98,18 @@ export function buildVideoFollowUpNode(
       : ''
   const model = inheritedModel || provider?.model || supportedModels[0]?.id || ''
 
-  const modelSpec = videoCapabilities(model)
+  const modelSpec = videoCapabilities(model, adapter)
   const inheritedResolution =
     isVideoGenSource && typeof sourceParams.resolution === 'string' && modelSpec?.resolutions?.includes(sourceParams.resolution)
       ? sourceParams.resolution
       : ''
-  const resolution = inheritedResolution || defaultVideoResolution(model, supportedModels)
+  const resolution = inheritedResolution || defaultVideoResolution(model, supportedModels, adapter)
   const duration = isVideoGenSource ? resolveValidDuration(model, sourceParams.duration) : 5
+  const allowedFormats = modelSpec?.outputFormats || ['mp4']
+  const inheritedOutputFormat =
+    isVideoGenSource && typeof sourceParams.output_format === 'string' && allowedFormats.includes(sourceParams.output_format)
+      ? sourceParams.output_format
+      : ''
 
   const ratio =
     mode === 'extend'
@@ -117,6 +122,7 @@ export function buildVideoFollowUpNode(
     resolution,
     duration,
     video_mode: 'reference',
+    ...(inheritedOutputFormat ? { output_format: inheritedOutputFormat } : {}),
     ...(typeof sourceParams.generate_audio === 'boolean' ? { generate_audio: sourceParams.generate_audio } : {}),
     ...(adapter === 'cupsy' ? { omni_reference_task_type: mode } : {}),
   }

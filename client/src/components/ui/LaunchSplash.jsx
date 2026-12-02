@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import './launchSplash.css'
 
 /**
- * LaunchSplash — "墨痕启幕" Obsidian & Amber studio launch curtain.
+ * LaunchSplash — "墨痕启幕" Pure Studio Monochrome launch curtain.
  *
  * Phases:
  * - 'boot': full ceremonial ink-trace choreography
@@ -117,8 +117,8 @@ export default function LaunchSplash({
                 className="launch-splash-trace-glow"
                 d="M5.6 24.2C9.4 23.8 11.6 19.8 15.2 15.6C18.6 11.6 21.4 8.5 26.2 7.2"
                 pathLength="100"
-                stroke="#fbbf24"
-                strokeOpacity="0.26"
+                stroke="#ffffff"
+                strokeOpacity="0.22"
                 strokeWidth="4.6"
                 strokeLinecap="round"
               />
@@ -126,7 +126,7 @@ export default function LaunchSplash({
                 className="launch-splash-trace-main"
                 d="M5.6 24.2C9.4 23.8 11.6 19.8 15.2 15.6C18.6 11.6 21.4 8.5 26.2 7.2"
                 pathLength="100"
-                stroke="#f59e0b"
+                stroke="#f4f4f6"
                 strokeWidth="2.05"
                 strokeLinecap="round"
               />
@@ -136,7 +136,7 @@ export default function LaunchSplash({
                 cx="26.2"
                 cy="7.2"
                 r="2.1"
-                stroke="#fbbf24"
+                stroke="#ffffff"
                 strokeWidth="1"
               />
               <circle
@@ -144,8 +144,8 @@ export default function LaunchSplash({
                 cx="5.6"
                 cy="24.2"
                 r="1.25"
-                fill="#0a0a0e"
-                stroke="#f59e0b"
+                fill="#0a0a0d"
+                stroke="#f4f4f6"
                 strokeWidth="1.3"
               />
               <circle
@@ -153,7 +153,7 @@ export default function LaunchSplash({
                 cx="26.2"
                 cy="7.2"
                 r="1.85"
-                fill="#f59e0b"
+                fill="#ffffff"
               />
             </svg>
           </div>

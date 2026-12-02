@@ -1792,10 +1792,49 @@ SEEDANCE_20 = 'seedance-2.0'
 SEEDANCE_25 = 'seedance-2.5'
 SEEDANCE_25_MODERATED = 'seedance-2.5-moderated'
 CUPSY_SEEDANCE_MODELS = {SEEDANCE_25, SEEDANCE_25_MODERATED}
-CUPSY_AUDIO_MODEL = 'seed-audio-1.0'
-CUPSY_AUDIO_FORMATS = {'mp3': 'audio/mpeg', 'wav': 'audio/wav', 'ogg_opus': 'audio/ogg'}
+CUPSY_SEEDANCE_RESOLUTIONS = {'480p', '720p', '1080p', '4k'}
+CUPSY_SEEDANCE_OUTPUT_FORMATS = {'mp4', 'mov'}
+SEED_AUDIO_10 = 'seed-audio-1.0'
+SEED_AUDIO_15 = 'seed-audio-1.5'
+CUPSY_AUDIO_MODEL = SEED_AUDIO_10
+CUPSY_AUDIO_MODELS = (SEED_AUDIO_10, SEED_AUDIO_15)
+CUPSY_AUDIO_FORMATS = {
+    'mp3': 'audio/mpeg',
+    'wav': 'audio/wav',
+    'ogg_opus': 'audio/ogg',
+    'pcm': 'audio/pcm',
+}
+CUPSY_AUDIO_SUBTITLE_FORMATS = {
+    'srt': 'application/x-subrip; charset=utf-8',
+    'jsonl': 'application/x-ndjson; charset=utf-8',
+}
+CUPSY_AUDIO_SUBTITLE_MAX_BYTES = 10 * 1024 * 1024
 CUPSY_AUDIO_SAMPLE_RATES = {8000, 16000, 24000, 32000, 44100, 48000}
 CUPSY_AUDIO_SPEAKERS = {'vivi', 'mindy', 'kian', 'jess', 'opal'}
+AUDIO_MODEL_SPECS = {
+    SEED_AUDIO_10: {
+        'formats': ('mp3', 'wav', 'ogg_opus'),
+        'default_format': 'mp3',
+        'ogg_opus_sample_rate': None,
+        'max_duration_seconds': 120,
+        'max_audio_references': 3,
+        'max_image_references': 1,
+        'max_video_references': 0,
+        'max_prompt_code_points': 3000,
+        'subtitle_formats': (),
+    },
+    SEED_AUDIO_15: {
+        'formats': ('wav', 'mp3', 'pcm', 'ogg_opus'),
+        'default_format': 'wav',
+        'ogg_opus_sample_rate': 48000,
+        'max_duration_seconds': 360,
+        'max_audio_references': 6,
+        'max_image_references': 1,
+        'max_video_references': 1,
+        'max_prompt_code_points': 10000,
+        'subtitle_formats': ('srt', 'jsonl'),
+    },
+}
 CUPSY_ASSET_SOURCE_MIN_TTL = 7200
 # Seedance 2.5 on BytePlus Ark is reached through an account-specific endpoint ID (ep-...).
 # The repository only ships a placeholder; a real ID must come from config.json or the profile.
@@ -2414,12 +2453,32 @@ def get_video_provider_info():
                 # False while only the repository placeholder is present: Seedance 2.5 submissions return 400.
                 'seedance_2_5_configured': not is_placeholder_endpoint_id(
                     ARK_VIDEO_CONFIG.get('seedance_2_5_model') or deployment_seedance_25_endpoint()),
+                'model_capabilities': {
+                    SEEDANCE_20: {
+                        'resolutions': ['480p', '720p', '1080p'],
+                        'output_formats': ['mp4'],
+                    },
+                    SEEDANCE_25: {
+                        'resolutions': ['480p', '720p', '1080p'],
+                        'output_formats': ['mp4', 'mov'],
+                    },
+                },
             },
             'cupsy': {
                 'available': bool(cupsy['api_key']),
                 'managed_by_profiles': isinstance(CUPSY_VIDEO_CONFIG, profile_runtime.ProfileConfig) and CUPSY_VIDEO_CONFIG.has_db_source(),
                 'source_ready': _cupsy_source_ready(cupsy),
                 'models': [SEEDANCE_25, SEEDANCE_25_MODERATED],
+                'model_capabilities': {
+                    SEEDANCE_25: {
+                        'resolutions': ['480p', '720p', '1080p', '4k'],
+                        'output_formats': ['mp4', 'mov'],
+                    },
+                    SEEDANCE_25_MODERATED: {
+                        'resolutions': ['480p', '720p', '1080p', '4k'],
+                        'output_formats': ['mp4', 'mov'],
+                    },
+                },
             },
         },
     })
@@ -2428,6 +2487,26 @@ def get_video_provider_info():
 @app.route('/api/audio/provider', methods=['GET'])
 def get_audio_provider_info():
     settings = _cupsy_audio_settings()
+    default_model = str(settings.get('model') or CUPSY_AUDIO_MODEL).strip().lower()
+    if default_model not in AUDIO_MODEL_SPECS:
+        default_model = CUPSY_AUDIO_MODEL
+    active_spec = AUDIO_MODEL_SPECS[default_model]
+    models_caps = {
+        model_id: {
+            'formats': list(spec['formats']),
+            'default_format': spec['default_format'],
+            'ogg_opus_sample_rate': spec['ogg_opus_sample_rate'],
+            'sample_rates': sorted(CUPSY_AUDIO_SAMPLE_RATES),
+            'speaker_aliases': sorted(CUPSY_AUDIO_SPEAKERS),
+            'max_duration_seconds': spec['max_duration_seconds'],
+            'max_audio_references': spec['max_audio_references'],
+            'max_image_references': spec['max_image_references'],
+            'max_video_references': spec['max_video_references'],
+            'max_prompt_code_points': spec['max_prompt_code_points'],
+            'subtitle_formats': list(spec['subtitle_formats']),
+        }
+        for model_id, spec in AUDIO_MODEL_SPECS.items()
+    }
     return jsonify({
         'success': True,
         'current': 'cupsy',
@@ -2436,17 +2515,21 @@ def get_audio_provider_info():
                 'available': bool(settings['api_key']),
                 'managed_by_profiles': isinstance(CUPSY_AUDIO_CONFIG, profile_runtime.ProfileConfig) and CUPSY_AUDIO_CONFIG.has_db_source(),
                 'source_ready': _cupsy_source_ready(settings),
-                'models': [CUPSY_AUDIO_MODEL],
+                'model': default_model,
+                'models': list(CUPSY_AUDIO_MODELS),
             },
         },
         'capabilities': {
             'formats': list(CUPSY_AUDIO_FORMATS),
             'sample_rates': sorted(CUPSY_AUDIO_SAMPLE_RATES),
             'speaker_aliases': sorted(CUPSY_AUDIO_SPEAKERS),
-            'max_duration_seconds': 120,
-            'max_audio_references': 3,
-            'max_image_references': 1,
-            'max_prompt_code_points': 3000,
+            'subtitle_formats': list(CUPSY_AUDIO_SUBTITLE_FORMATS),
+            'max_duration_seconds': active_spec['max_duration_seconds'],
+            'max_audio_references': active_spec['max_audio_references'],
+            'max_image_references': active_spec['max_image_references'],
+            'max_video_references': active_spec['max_video_references'],
+            'max_prompt_code_points': active_spec['max_prompt_code_points'],
+            'models': models_caps,
         },
     })
 
@@ -2475,28 +2558,48 @@ def generate_audio():
 
     has_files = bool(request.files)
     data = request.form if has_files else (request.get_json(silent=True) or {})
+    model = str(data.get('model') or settings.get('model') or CUPSY_AUDIO_MODEL).strip().lower()
+    if model not in AUDIO_MODEL_SPECS:
+        return jsonify({'success': False, 'error': 'Cupsy 音频端点仅支持 Seed Audio 1.0 或 Seed Audio 1.5'}), 400
+    spec = AUDIO_MODEL_SPECS[model]
+    model_label = 'Seed Audio 1.5' if model == SEED_AUDIO_15 else 'Seed Audio 1.0'
+
     prompt = normalize_newlines(str(data.get('prompt') or data.get('text_prompt') or '')).strip()
     if not prompt:
         return jsonify({'success': False, 'error': '请填写音频提示词'}), 400
-    if len(prompt) > 3000:
-        return jsonify({'success': False, 'error': '音频提示词不能超过 3000 个字符'}), 400
+    if len(prompt) > spec['max_prompt_code_points']:
+        return jsonify({'success': False, 'error': f'音频提示词不能超过 {spec["max_prompt_code_points"]} 个字符'}), 400
 
-    model = str(data.get('model') or settings.get('model') or CUPSY_AUDIO_MODEL).strip().lower()
-    if model != CUPSY_AUDIO_MODEL:
-        return jsonify({'success': False, 'error': 'Cupsy 音频端点仅支持 Seed Audio 1.0'}), 400
-    output_format = str(data.get('output_format') or 'mp3').strip().lower()
-    if output_format not in CUPSY_AUDIO_FORMATS:
-        return jsonify({'success': False, 'error': '音频格式仅支持 MP3、WAV 或 OGG Opus'}), 400
+    output_format = str(data.get('output_format') or spec['default_format']).strip().lower()
+    if output_format not in spec['formats']:
+        if model == SEED_AUDIO_10:
+            return jsonify({'success': False, 'error': 'Seed Audio 1.0 音频格式仅支持 MP3、WAV 或 OGG Opus'}), 400
+        return jsonify({'success': False, 'error': '音频格式仅支持 WAV、MP3、PCM 或 OGG Opus'}), 400
     try:
         sample_rate = int(data.get('sample_rate') or 44100)
     except (TypeError, ValueError):
         return jsonify({'success': False, 'error': 'sample_rate 必须是整数'}), 400
     if sample_rate not in CUPSY_AUDIO_SAMPLE_RATES:
         return jsonify({'success': False, 'error': '不支持的音频采样率'}), 400
+    if spec['ogg_opus_sample_rate'] and output_format == 'ogg_opus' and sample_rate != spec['ogg_opus_sample_rate']:
+        return jsonify({'success': False, 'error': f'Seed Audio 1.5 使用 OGG Opus 格式时采样率必须为 {spec["ogg_opus_sample_rate"]} Hz'}), 400
+
+    enable_subtitle = as_bool(data.get('enable_subtitle', True), default=True)
+    raw_subtitle_format = str(data.get('subtitle_format') or '').strip().lower()
+    if spec['subtitle_formats']:
+        subtitle_format = raw_subtitle_format or 'srt'
+        if subtitle_format not in spec['subtitle_formats']:
+            return jsonify({'success': False, 'error': '字幕格式仅支持 SRT 或 JSONL'}), 400
+    else:
+        if raw_subtitle_format:
+            return jsonify({'success': False, 'error': 'Seed Audio 1.0 不支持自定义字幕格式'}), 400
+        subtitle_format = None
 
     reference_mode = str(data.get('reference_mode') or 'none').strip().lower()
-    if reference_mode not in {'none', 'audio', 'image'}:
-        return jsonify({'success': False, 'error': '参考模式仅支持 none、audio 或 image'}), 400
+    if reference_mode not in {'none', 'audio', 'image', 'video'}:
+        return jsonify({'success': False, 'error': '参考模式仅支持 none、audio、image 或 video'}), 400
+    if reference_mode == 'video' and spec['max_video_references'] <= 0:
+        return jsonify({'success': False, 'error': 'Seed Audio 1.0 不支持视频参考'}), 400
     speaker = str(data.get('speaker') or '').strip().lower()
     if speaker and speaker not in CUPSY_AUDIO_SPEAKERS:
         return jsonify({'success': False, 'error': '不支持的预设声线'}), 400
@@ -2505,28 +2608,50 @@ def generate_audio():
     if speaker and reference_mode == 'none':
         reference_mode = 'audio'
 
+    if reference_mode == 'none':
+        allowed_kinds = set()
+    elif reference_mode == 'image':
+        allowed_kinds = {'image'}
+    elif reference_mode == 'video':
+        allowed_kinds = {'video'}
+    else:
+        allowed_kinds = {'audio', 'video'} if spec['max_video_references'] > 0 else {'audio'}
+
     try:
         raw_assets = _parse_audio_list(data.get('cupsy_assets', []), 'cupsy_assets')
         raw_media_refs = _parse_audio_list(data.get('reference_media_urls', []), 'reference_media_urls')
     except ValueError as error:
         return jsonify({'success': False, 'error': str(error)}), 400
 
-    pending_links = []
-    expected_kind = 'image' if reference_mode == 'image' else 'audio'
+    resolved_cupsy_assets = []
     explicit_profile = bool(data.get('profile_id'))
-    for position, raw_asset in enumerate(raw_assets):
-        raw_id = raw_asset.get('id') if isinstance(raw_asset, dict) else raw_asset
+    for raw_asset in raw_assets:
+        if isinstance(raw_asset, dict):
+            raw_id = raw_asset.get('id')
+            raw_role = str(raw_asset.get('role') or '').strip().lower()
+        else:
+            raw_id = raw_asset
+            raw_role = ''
         try:
             asset = task_db.get_provider_asset(raw_id)
         except (TypeError, ValueError):
             asset = None
         if (
-            reference_mode == 'none' or not asset or asset.get('deleted_at')
+            not asset or asset.get('deleted_at')
             or not profile_runtime.asset_provider_matches(asset.get('provider'), explicit_profile=explicit_profile)
-            or asset.get('kind') != expected_kind
         ):
             return jsonify({'success': False, 'error': 'Cupsy 音频参考素材无效或类型不匹配'}), 400
-        pending_links.append((asset, f'reference_{expected_kind}', position))
+        asset_kind = asset.get('kind')
+        if asset_kind not in {'image', 'audio', 'video'}:
+            return jsonify({'success': False, 'error': 'Cupsy 音频参考素材无效或类型不匹配'}), 400
+        expected_role = f'reference_{asset_kind}'
+        if raw_role and raw_role != expected_role:
+            return jsonify({'success': False, 'error': 'Cupsy 音频参考素材角色与类型不匹配'}), 400
+        if asset_kind == 'video' and spec['max_video_references'] <= 0:
+            return jsonify({'success': False, 'error': 'Seed Audio 1.0 不支持视频参考'}), 400
+        if reference_mode == 'none' or asset_kind not in allowed_kinds:
+            return jsonify({'success': False, 'error': 'Cupsy 音频参考素材无效或类型不匹配'}), 400
+        resolved_cupsy_assets.append((asset, expected_role, asset_kind))
 
     resolved_media_refs = []
     has_library_media_ref = False
@@ -2541,21 +2666,42 @@ def generate_audio():
             if (
                 not asset or asset.get('deleted_at')
                 or not profile_runtime.asset_provider_matches(asset.get('provider'), explicit_profile=explicit_profile)
-                or asset.get('kind') != expected_kind
             ):
                 return jsonify({'success': False, 'error': 'Cupsy 音频参考素材无效或类型不匹配'}), 400
-            resolved_media_refs.append(('cupsy', asset))
+            asset_kind = asset.get('kind')
+            if asset_kind == 'video' and spec['max_video_references'] <= 0:
+                return jsonify({'success': False, 'error': 'Seed Audio 1.0 不支持视频参考'}), 400
+            if asset_kind not in allowed_kinds:
+                return jsonify({'success': False, 'error': 'Cupsy 音频参考素材无效或类型不匹配'}), 400
+            resolved_media_refs.append(('cupsy', asset, asset_kind))
         else:
-            row, path, err, status = _resolve_library_media_url(raw_ref, {expected_kind}, label='音频参考素材')
+            row, path, err, status = _resolve_library_media_url(raw_ref, {'image', 'audio', 'video'}, label='音频参考素材')
             if not path:
                 return jsonify({'success': False, 'error': err}), status or 400
-            if expected_kind == 'audio' and os.path.splitext(path)[1].lower() not in {'.wav', '.mp3'}:
+            ref_kind = row['kind']
+            if ref_kind == 'video' and spec['max_video_references'] <= 0:
+                return jsonify({'success': False, 'error': 'Seed Audio 1.0 不支持视频参考'}), 400
+            if ref_kind not in allowed_kinds:
+                if allowed_kinds == {'image'}:
+                    return jsonify({'success': False, 'error': '参考素材仅支持图片类型'}), 400
+                if allowed_kinds == {'video'}:
+                    return jsonify({'success': False, 'error': '参考素材仅支持视频类型'}), 400
+                if allowed_kinds == {'audio'}:
+                    return jsonify({'success': False, 'error': '参考素材仅支持音频类型'}), 400
+                return jsonify({'success': False, 'error': '音频参考素材类型不匹配'}), 400
+            ext = os.path.splitext(path)[1].lower()
+            if ref_kind == 'audio' and ext not in {'.wav', '.mp3'}:
                 return jsonify({'success': False, 'error': '参考音频仅支持 WAV 或 MP3'}), 400
-            resolved_media_refs.append(('library', (row, path)))
+            if ref_kind == 'video' and ext not in {'.mp4', '.mov'}:
+                return jsonify({'success': False, 'error': '参考视频仅支持 MP4 或 MOV'}), 400
+            resolved_media_refs.append(('library', (row, path), ref_kind))
             has_library_media_ref = True
 
     uploads = request.files.getlist('references') if has_files else []
-    enable_subtitle = as_bool(data.get('enable_subtitle', True), default=True)
+    upload_items = [
+        (upload, (upload.mimetype or 'application/octet-stream').split(';', 1)[0].strip().lower().split('/', 1)[0])
+        for upload in uploads
+    ]
     watermark = as_bool(data.get('watermark', False))
     if data.get('canvas_node_id'):
         # Canvas audio nodes: the request must match the saved node (AUDIO-NAME-DEBT-20261115).
@@ -2568,70 +2714,136 @@ def generate_audio():
         if not node or node.get('type') != 'audio':
             return jsonify({'success': False, 'error': '音频节点不存在，请重新载入画布'}), 404
         saved = node.get('params') or {}
+        provider_model = str(settings.get('model') or CUPSY_AUDIO_MODEL).strip().lower()
+        if provider_model not in AUDIO_MODEL_SPECS:
+            provider_model = CUPSY_AUDIO_MODEL
+        saved_model = str(saved.get('model') or provider_model).strip().lower()
         saved_speaker = saved.get('speaker') or ''
+        saved_enable_subtitle = saved.get('enable_subtitle', True)
         expected = {
+            'model': saved_model,
             'speaker': saved_speaker,
             'output_format': saved.get('output_format', 'mp3'),
             'sample_rate': saved.get('sample_rate', 48000),
-            'enable_subtitle': saved.get('enable_subtitle', True),
+            'enable_subtitle': saved_enable_subtitle,
             'watermark': False,
         }
         actual = {
+            'model': model,
             'speaker': speaker,
             'output_format': output_format,
             'sample_rate': sample_rate,
             'enable_subtitle': enable_subtitle,
             'watermark': watermark,
         }
+        if saved_model == SEED_AUDIO_15 and saved_enable_subtitle:
+            expected['subtitle_format'] = saved.get('subtitle_format') or 'srt'
+            actual['subtitle_format'] = subtitle_format
         # Reference mode is derived from the submitted references plus the saved voice, as
-        # canvasApi.js derives it; the effective mode (after the voice upgrade) must match.
-        # Runs before uploads are persisted, so a 409 leaves no pending provider asset for the
-        # asset worker to send to Cupsy; only the uploaded file count is needed here.
-        derived_mode = expected_kind if (pending_links or resolved_media_refs or uploads) else ('audio' if saved_speaker else 'none')
+        # canvasApi.js derives it; runs before uploads are persisted so a 409 leaves zero
+        # orphan provider_assets.
+        canvas_ref_kinds = (
+            [kind for _, _, kind in resolved_cupsy_assets]
+            + [kind for _, _, kind in resolved_media_refs]
+            + [kind for _, kind in upload_items]
+        )
+        if any(k == 'image' for k in canvas_ref_kinds):
+            derived_mode = 'image'
+        elif any(k == 'audio' for k in canvas_ref_kinds) or saved_speaker:
+            derived_mode = 'audio'
+        elif any(k == 'video' for k in canvas_ref_kinds):
+            derived_mode = 'video'
+        else:
+            derived_mode = 'none'
         if actual != expected or reference_mode != derived_mode:
             return jsonify({'success': False, 'error': '音频参数与已保存节点不一致，请重新载入画布后再生成'}), 409
 
-    planned_count = len(pending_links) + len(resolved_media_refs) + len(uploads) + (1 if speaker else 0)
-    if reference_mode == 'audio' and planned_count > 3:
-        return jsonify({'success': False, 'error': 'Seed Audio 1.0 最多支持 3 个音频或声线参考'}), 400
-    if reference_mode == 'image' and planned_count != 1:
-        return jsonify({'success': False, 'error': '图片参考模式必须且只能使用 1 张图片'}), 400
-    if reference_mode == 'none' and planned_count:
-        return jsonify({'success': False, 'error': '纯文本模式不能包含参考素材'}), 400
-
-    for upload in uploads:
-        inferred_kind = (upload.mimetype or 'application/octet-stream').split('/', 1)[0]
-        if inferred_kind != expected_kind:
+    allowed_audio_mimes = {'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/mpeg', 'audio/mp3'}
+    allowed_video_mimes = {'video/mp4', 'video/quicktime'}
+    for upload, inferred_kind in upload_items:
+        if inferred_kind not in {'image', 'audio', 'video'}:
             return jsonify({'success': False, 'error': '素材类型与文件 MIME 类型不一致'}), 400
+        if reference_mode == 'none':
+            return jsonify({'success': False, 'error': '纯文本模式不能包含参考素材'}), 400
+        if inferred_kind == 'video' and spec['max_video_references'] <= 0:
+            return jsonify({'success': False, 'error': 'Seed Audio 1.0 不支持视频参考'}), 400
+        if inferred_kind not in allowed_kinds:
+            return jsonify({'success': False, 'error': '素材类型与文件 MIME 类型不一致'}), 400
+        raw_mime = (upload.mimetype or 'application/octet-stream').split(';', 1)[0].strip().lower()
+        ext = os.path.splitext(upload.filename or '')[1].lower()
+        stream_name = getattr(upload.stream, 'name', None)
+        disk_ext = os.path.splitext(stream_name)[1].lower() if isinstance(stream_name, str) else ''
+        if inferred_kind == 'audio':
+            if (
+                raw_mime not in allowed_audio_mimes
+                or (ext and ext not in {'.wav', '.mp3'})
+                or (disk_ext and disk_ext not in {'.wav', '.mp3'})
+            ):
+                return jsonify({'success': False, 'error': '参考音频仅支持 WAV 或 MP3'}), 400
+        if inferred_kind == 'video':
+            if (
+                raw_mime not in allowed_video_mimes
+                or (ext and ext not in {'.mp4', '.mov'})
+                or (disk_ext and disk_ext not in {'.mp4', '.mov'})
+            ):
+                return jsonify({'success': False, 'error': '参考视频仅支持 MP4 或 MOV'}), 400
 
+    all_kinds = (
+        [kind for _, _, kind in resolved_cupsy_assets]
+        + [kind for _, _, kind in resolved_media_refs]
+        + [kind for _, kind in upload_items]
+    )
+    image_count = sum(1 for k in all_kinds if k == 'image')
+    audio_count = sum(1 for k in all_kinds if k == 'audio')
+    video_count = sum(1 for k in all_kinds if k == 'video')
+    audio_and_speaker_count = audio_count + (1 if speaker else 0)
+
+    if reference_mode == 'none':
+        if all_kinds or speaker:
+            return jsonify({'success': False, 'error': '纯文本模式不能包含参考素材'}), 400
+    elif reference_mode == 'image':
+        if audio_count or video_count or speaker:
+            return jsonify({'success': False, 'error': '图片参考不能与声线、音频或视频参考同时使用'}), 400
+        if image_count != spec['max_image_references']:
+            return jsonify({'success': False, 'error': '图片参考模式必须且只能使用 1 张图片'}), 400
+    elif reference_mode == 'video':
+        if image_count or audio_count:
+            return jsonify({'success': False, 'error': '视频参考模式不支持混入图片或音频参考'}), 400
+        if video_count != spec['max_video_references']:
+            return jsonify({'success': False, 'error': '视频参考模式必须且只能使用 1 条视频参考'}), 400
+        if audio_and_speaker_count > spec['max_audio_references']:
+            return jsonify({'success': False, 'error': f'{model_label} 最多支持 {spec["max_audio_references"]} 个音频或声线参考'}), 400
+    elif reference_mode == 'audio':
+        if image_count:
+            return jsonify({'success': False, 'error': '图片参考不能与音频或视频参考混用'}), 400
+        if video_count > spec['max_video_references']:
+            if spec['max_video_references'] <= 0:
+                return jsonify({'success': False, 'error': 'Seed Audio 1.0 不支持视频参考'}), 400
+            return jsonify({'success': False, 'error': f'{model_label} 最多支持 {spec["max_video_references"]} 条视频参考'}), 400
+        if audio_and_speaker_count > spec['max_audio_references']:
+            return jsonify({'success': False, 'error': f'{model_label} 最多支持 {spec["max_audio_references"]} 个音频或声线参考'}), 400
+
+    pending_links = []
     try:
-        if has_library_media_ref or uploads:
+        if has_library_media_ref or upload_items:
             _cupsy_source_url({'id': 0, 'sha256': 'configuration-check'})
-        for ref_kind, payload in resolved_media_refs:
-            if ref_kind == 'cupsy':
+        for asset, role, _kind in resolved_cupsy_assets:
+            pending_links.append((asset, role, len(pending_links)))
+        for source_type, payload, ref_kind in resolved_media_refs:
+            if source_type == 'cupsy':
                 asset = payload
             else:
                 row, path = payload
-                asset = create_cupsy_asset_from_path(path, expected_kind, row['name'])
-            pending_links.append((asset, f'reference_{expected_kind}', len(pending_links)))
-        for upload in uploads:
-            if reference_mode == 'none':
-                raise ValueError('添加参考文件前请选择音频或图片参考模式')
-            asset = create_cupsy_asset_from_upload(upload, expected_kind)
-            pending_links.append((asset, f'reference_{expected_kind}', len(pending_links)))
+                asset = create_cupsy_asset_from_path(path, ref_kind, row['name'])
+            pending_links.append((asset, f'reference_{ref_kind}', len(pending_links)))
+        for upload, upload_kind in upload_items:
+            asset = create_cupsy_asset_from_upload(upload, upload_kind)
+            pending_links.append((asset, f'reference_{upload_kind}', len(pending_links)))
     except ValueError as error:
         return jsonify({'success': False, 'error': str(error)}), 400
 
-    reference_count = len(pending_links) + (1 if speaker else 0)
-    if reference_mode == 'audio' and reference_count > 3:
-        return jsonify({'success': False, 'error': 'Seed Audio 1.0 最多支持 3 个音频或声线参考'}), 400
-    if reference_mode == 'image' and reference_count != 1:
-        return jsonify({'success': False, 'error': '图片参考模式必须且只能使用 1 张图片'}), 400
-    if reference_mode == 'none' and reference_count:
-        return jsonify({'success': False, 'error': '纯文本模式不能包含参考素材'}), 400
-
     params = {
-        'model': CUPSY_AUDIO_MODEL,
+        'model': model,
         'output_format': output_format,
         'sample_rate': sample_rate,
         'enable_subtitle': enable_subtitle,
@@ -2639,6 +2851,8 @@ def generate_audio():
         'reference_mode': reference_mode,
         'speaker': speaker or None,
     }
+    if model == SEED_AUDIO_15:
+        params['subtitle_format'] = subtitle_format
     task_id = task_db.create_task('audio', prompt, params, provider='cupsy', status='pending')
     output_dir = storage.task_output_dir('audio', task_id)
     task_db.update_task(task_id, output_dir=output_dir)
@@ -2964,7 +3178,7 @@ def _persist_ark_video_references(task_id, output_dir, files_data):
 
 def _queue_cupsy_video(
     has_files, data, prompt, ratio, duration, resolution, fast, generate_audio,
-    video_mode, requested_model,
+    video_mode, requested_model, output_format='mp4',
 ):
     settings = _cupsy_settings()
     if not settings['api_key']:
@@ -2982,8 +3196,11 @@ def _queue_cupsy_video(
         return jsonify({'success': False, 'error': 'Cupsy Seedance 2.5 时长必须为 Auto 或 4 到 30 秒'}), 400
     if ratio not in {'adaptive', '16:9', '4:3', '1:1', '3:4', '9:16', '21:9'}:
         return jsonify({'success': False, 'error': f'不支持的视频比例: {ratio}'}), 400
-    if resolution not in {'480p', '720p', '1080p'}:
-        return jsonify({'success': False, 'error': 'Cupsy Seedance 2.5 仅支持 480p、720p 或 1080p'}), 400
+    if resolution not in CUPSY_SEEDANCE_RESOLUTIONS:
+        return jsonify({'success': False, 'error': 'Cupsy Seedance 2.5 仅支持 480p、720p、1080p 或 4k'}), 400
+    output_format = ('mp4' if output_format is None else str(output_format)).strip().lower()
+    if output_format not in CUPSY_SEEDANCE_OUTPUT_FORMATS:
+        return jsonify({'success': False, 'error': f'Cupsy Seedance 2.5 仅支持 mp4 或 mov 输出格式: {output_format}'}), 400
     if video_mode not in {'keyframe', 'reference'}:
         return jsonify({'success': False, 'error': f'不支持的视频模式: {video_mode}'}), 400
     if fast:
@@ -3140,7 +3357,7 @@ def _queue_cupsy_video(
         'ratio': ratio,
         'duration': duration,
         'resolution': resolution,
-        'output_format': 'mp4',
+        'output_format': output_format,
         'fast': False,
         'generate_audio': bool(generate_audio),
         'return_last_frame': False,
@@ -3240,7 +3457,7 @@ def video_generate():
             video_mode = request.form.get('video_mode', 'keyframe')
             requested_provider = request.form.get('provider')
             requested_model = request.form.get('model', SEEDANCE_20)
-            output_format = request.form.get('output_format', 'mp4').lower()
+            output_format = request.form.get('output_format', 'mp4').strip().lower()
         else:
             data = request.get_json(silent=True) or {}
             prompt = normalize_newlines(data.get('prompt', ''))
@@ -3254,7 +3471,8 @@ def video_generate():
             video_mode = data.get('video_mode', 'keyframe')
             requested_provider = data.get('provider')
             requested_model = data.get('model', SEEDANCE_20)
-            output_format = str(data.get('output_format', 'mp4')).lower()
+            raw_output_format = data.get('output_format', 'mp4')
+            output_format = ('mp4' if raw_output_format is None else str(raw_output_format)).strip().lower()
 
         if has_files and video_mode == 'keyframe':
             first_count, last_count = len(request.files.getlist('image')), len(request.files.getlist('last_image'))
@@ -3271,7 +3489,7 @@ def video_generate():
         if provider == 'cupsy':
             return _queue_cupsy_video(
                 has_files, data, prompt, ratio, duration, resolution, fast,
-                generate_audio, video_mode, requested_model,
+                generate_audio, video_mode, requested_model, output_format=output_format,
             )
         prov = ARK_VIDEO_CONFIG
         try:
@@ -4161,8 +4379,33 @@ def _cupsy_video_content(task, assets):
     return content
 
 
-def _cupsy_output_source(payload, endpoint, output_kind, fallback_path):
-    """Resolve a completed Cupsy output, preferring its direct artifact route."""
+_SUBTITLE_ARTIFACT_MIMES = frozenset({
+    'application/x-subrip', 'text/srt', 'application/x-ndjson', 'application/jsonl', 'text/vtt',
+})
+
+
+def _same_origin(url_a, url_b):
+    try:
+        a, b = urlsplit(url_a), urlsplit(url_b)
+        scheme_a, scheme_b = (a.scheme or '').lower(), (b.scheme or '').lower()
+        host_a, host_b = (a.hostname or '').lower(), (b.hostname or '').lower()
+        if not scheme_a or scheme_a != scheme_b or not host_a or host_a != host_b:
+            return False
+        defaults = {'http': 80, 'https': 443}
+        return (a.port or defaults.get(scheme_a)) == (b.port or defaults.get(scheme_b))
+    except ValueError:
+        return False
+
+
+def _is_subtitle_artifact(item):
+    if not isinstance(item, dict):
+        return False
+    kind = str(item.get('kind') or '').strip().lower()
+    mime = str(item.get('mime_type') or '').split(';', 1)[0].strip().lower()
+    return kind in {'subtitle', 'subtitles'} or mime in _SUBTITLE_ARTIFACT_MIMES
+
+
+def _cupsy_output_artifact(payload, output_kind):
     artifacts = [item for item in (payload.get('artifacts') or []) if isinstance(item, dict)]
     artifact = next((
         item for item in artifacts
@@ -4171,8 +4414,102 @@ def _cupsy_output_source(payload, endpoint, output_kind, fallback_path):
             or str(item.get('mime_type') or '').lower().startswith(f'{output_kind}/')
         )
     ), None)
-    if artifact is None and len(artifacts) == 1 and artifacts[0].get('id'):
+    if artifact is None and len(artifacts) == 1 and artifacts[0].get('id') and not _is_subtitle_artifact(artifacts[0]):
         artifact = artifacts[0]
+    return artifact
+
+
+def _cupsy_subtitle_artifact(payload):
+    artifacts = [item for item in (payload.get('artifacts') or []) if isinstance(item, dict)]
+    return next((item for item in artifacts if item.get('id') and _is_subtitle_artifact(item)), None)
+
+
+def _cupsy_subtitle_source(payload, endpoint, external_id):
+    raw_url = str(payload.get('subtitle_url') or '').strip()
+    if raw_url:
+        resolved = urljoin(f'{endpoint}/', raw_url)
+        if urlsplit(resolved).scheme.lower() in {'http', 'https'}:
+            return resolved, _same_origin(endpoint, resolved)
+    artifact = _cupsy_subtitle_artifact(payload)
+    if artifact:
+        artifact_id = quote(str(artifact['id']), safe='')
+        return f'{endpoint}/v1/artifacts/{artifact_id}/content', True
+    ext_id = quote(str(external_id), safe='')
+    return f'{endpoint}/v1/audio/generations/{ext_id}/subtitle', True
+
+
+def _download_cupsy_subtitle(payload, endpoint, external_id, sub_path, settings, task_id):
+    """Stream-download Seed Audio 1.5 subtitle into ``sub_path`` (<= 10 MiB).
+
+    Returns ``('ok', None)``, ``('absent', None)`` (404/204/empty/non-retryable 4xx),
+    or ``('retry', sanitized_error)`` (429/5xx/network). Never leaks raw URLs or
+    sends Cupsy Authorization headers to cross-origin hosts.
+    """
+    url, authenticated = _cupsy_subtitle_source(payload, endpoint, external_id)
+    headers = _cupsy_headers(settings=settings) if authenticated else {}
+    os.makedirs(os.path.dirname(sub_path), exist_ok=True)
+    temp_path = f'{sub_path}.{uuid.uuid4().hex}.tmp'
+    try:
+        with HTTP.get(
+            url, headers=headers,
+            timeout=(10, profile_runtime.setting('download_timeout_seconds', DOWNLOAD_TIMEOUT)),
+            stream=True,
+        ) as download:
+            status_code = download.status_code
+            if status_code in {204, 404}:
+                app.logger.info('cupsy_subtitle_absent task_id=%s status=%s', task_id, status_code)
+                return 'absent', None
+            if status_code == 429 or status_code >= 500:
+                return 'retry', f'Cupsy subtitle download failed {status_code}'
+            if status_code != 200:
+                app.logger.warning('cupsy_subtitle_unavailable task_id=%s status=%s', task_id, status_code)
+                return 'absent', None
+            total = 0
+            has_non_space = False
+            with open(temp_path, 'wb') as handle:
+                for chunk in download.iter_content(chunk_size=64 * 1024):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > CUPSY_AUDIO_SUBTITLE_MAX_BYTES:
+                        app.logger.warning('cupsy_subtitle_exceeded_limit task_id=%s limit=%s', task_id, CUPSY_AUDIO_SUBTITLE_MAX_BYTES)
+                        return 'absent', None
+                    if not has_non_space and chunk.strip():
+                        has_non_space = True
+                    handle.write(chunk)
+                handle.flush()
+                os.fsync(handle.fileno())
+            if total == 0 or not has_non_space:
+                app.logger.info('cupsy_subtitle_empty task_id=%s', task_id)
+                return 'absent', None
+            os.replace(temp_path, sub_path)
+            return 'ok', None
+    except requests.RequestException as error:
+        return 'retry', f'Cupsy subtitle download network error: {type(error).__name__}'
+    finally:
+        if os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
+
+
+def _cupsy_video_output_format(params, payload):
+    artifact = _cupsy_output_artifact(payload, 'video')
+    artifact_mime = str((artifact or {}).get('mime_type') or '').split(';', 1)[0].strip().lower()
+    if artifact_mime == 'video/quicktime':
+        return 'mov', 'video/quicktime'
+    if artifact_mime == 'video/mp4':
+        return 'mp4', 'video/mp4'
+    requested_format = str((params or {}).get('output_format') or 'mp4').strip().lower()
+    if requested_format == 'mov':
+        return 'mov', 'video/quicktime'
+    return 'mp4', 'video/mp4'
+
+
+def _cupsy_output_source(payload, endpoint, output_kind, fallback_path):
+    """Resolve a completed Cupsy output, preferring its direct artifact route."""
+    artifact = _cupsy_output_artifact(payload, output_kind)
     if artifact:
         size_bytes = artifact.get('size_bytes') or artifact.get('size')
         try:
@@ -4246,12 +4583,16 @@ def _poll_cupsy_video_task(task):
         cupsy_model = str(params.get('model') or settings.get('model') or SEEDANCE_25).strip().lower()
         if cupsy_model not in CUPSY_SEEDANCE_MODELS:
             cupsy_model = SEEDANCE_25
+        output_format = str(params.get('output_format') or 'mp4').strip().lower()
+        if output_format not in CUPSY_SEEDANCE_OUTPUT_FORMATS:
+            output_format = 'mp4'
         body = {
             'model': cupsy_model,
             'content': _cupsy_video_content(task, assets),
             'ratio': params.get('ratio', 'adaptive'),
             'duration': int(params.get('duration', 5)),
             'resolution': params.get('resolution', '720p'),
+            'output_format': output_format,
             'generate_audio': bool(params.get('generate_audio', True)),
             'watermark': False,
         }
@@ -4316,14 +4657,15 @@ def _poll_cupsy_video_task(task):
     # VIDEO-SIGNAL-20261115: Provider succeeded; expose "下载写回" while downloading.
     task_db.set_task_stage(task_id, task_db.TASK_STAGE_DOWNLOADING)
     output_dir = task.get('output_dir') or storage.task_output_dir('video', task_id)
-    filename = 'video.mp4'
+    video_ext, video_mime = _cupsy_video_output_format(params, payload)
+    filename = f'video.{video_ext}'
     path = os.path.join(output_dir, filename)
     download_error = _download_cupsy_output(
         payload, endpoint, 'video', f'/v1/videos/{external_id}/content', path,
     )
     if download_error:
         return {'state': 'retry', 'error': download_error, 'stage': task_db.TASK_STAGE_DOWNLOADING}
-    storage.register_file(task_id, 'output_video', path, 'video/mp4')
+    storage.register_file(task_id, 'output_video', path, video_mime)
     result = {
         'videos': [],
         'images': [],
@@ -4350,6 +4692,9 @@ def _poll_cupsy_audio_task(task):
 
     endpoint = settings.get('endpoint', 'https://cupsy.io').rstrip('/')
     params = task.get('params') or {}
+    model = str(params.get('model') or CUPSY_AUDIO_MODEL).strip().lower()
+    if model not in AUDIO_MODEL_SPECS:
+        model = CUPSY_AUDIO_MODEL
     external_id = task.get('external_task_id')
     if not external_id:
         assets = task_db.list_task_provider_assets(task_id)
@@ -4371,15 +4716,25 @@ def _poll_cupsy_audio_task(task):
                 references.append({'image_url': asset['asset_uri']})
             elif asset['role'] == 'reference_audio':
                 references.append({'audio_url': asset['asset_uri']})
+            elif asset['role'] == 'reference_video':
+                references.append({'video_url': asset['asset_uri']})
+
+        enable_subtitle = bool(params.get('enable_subtitle', True))
+        audio_config = {
+            'format': params.get('output_format', AUDIO_MODEL_SPECS[model]['default_format']),
+            'sample_rate': int(params.get('sample_rate', 44100)),
+            'enable_subtitle': enable_subtitle,
+        }
+        if model == SEED_AUDIO_15 and enable_subtitle:
+            subtitle_fmt = str(params.get('subtitle_format') or 'srt').strip().lower()
+            if subtitle_fmt not in CUPSY_AUDIO_SUBTITLE_FORMATS:
+                subtitle_fmt = 'srt'
+            audio_config['subtitle_format'] = subtitle_fmt
 
         body = {
-            'model': CUPSY_AUDIO_MODEL,
+            'model': model,
             'text_prompt': task.get('prompt') or '',
-            'audio_config': {
-                'format': params.get('output_format', 'mp3'),
-                'sample_rate': int(params.get('sample_rate', 44100)),
-                'enable_subtitle': bool(params.get('enable_subtitle', True)),
-            },
+            'audio_config': audio_config,
             'watermark': bool(params.get('watermark', False)),
         }
         if references:
@@ -4441,7 +4796,7 @@ def _poll_cupsy_audio_task(task):
         progress = payload.get('progress')
         return {'state': 'pending', 'progress': int(progress) if isinstance(progress, (int, float)) else 0}
 
-    output_format = str(params.get('output_format') or 'mp3').lower()
+    output_format = str(params.get('output_format') or AUDIO_MODEL_SPECS[model]['default_format']).lower()
     if output_format not in CUPSY_AUDIO_FORMATS:
         output_format = 'mp3'
     filename = f'audio.{"ogg" if output_format == "ogg_opus" else output_format}'
@@ -4456,13 +4811,34 @@ def _poll_cupsy_audio_task(task):
     if download_error:
         return {'state': 'retry', 'error': download_error, 'stage': task_db.TASK_STAGE_DOWNLOADING}
     storage.register_file(task_id, 'output_audio', path, CUPSY_AUDIO_FORMATS[output_format])
+    clean_artifacts = [
+        {k: v for k, v in item.items() if k not in {'url', 'content_url', 'subtitle_url', 'download_url'}}
+        if isinstance(item, dict) else item
+        for item in (payload.get('artifacts') or [])
+    ]
     result = {
         'local_audio': f'/api/tasks/{task_id}/file/{filename}',
         'provider_audio_id': external_id,
         'duration_seconds': payload.get('duration_seconds') or payload.get('duration'),
         'subtitles': payload.get('subtitles'),
-        'artifacts': payload.get('artifacts') or [],
+        'artifacts': clean_artifacts,
     }
+    if model == SEED_AUDIO_15 and bool(params.get('enable_subtitle', True)):
+        subtitle_fmt = str(params.get('subtitle_format') or 'srt').strip().lower()
+        if subtitle_fmt not in CUPSY_AUDIO_SUBTITLE_FORMATS:
+            subtitle_fmt = 'srt'
+        sub_filename = f'subtitle.{subtitle_fmt}'
+        sub_path = os.path.join(output_dir, sub_filename)
+        sub_status, sub_error = _download_cupsy_subtitle(
+            payload, endpoint, external_id, sub_path, settings, task_id,
+        )
+        if sub_status == 'retry':
+            return {'state': 'retry', 'error': sub_error, 'stage': task_db.TASK_STAGE_DOWNLOADING}
+        if sub_status == 'ok':
+            storage.register_file(task_id, 'output_subtitle', sub_path, CUPSY_AUDIO_SUBTITLE_FORMATS[subtitle_fmt])
+            result['local_subtitle'] = f'/api/tasks/{task_id}/subtitle'
+            result['subtitle_format'] = subtitle_fmt
+            result['subtitle_filename'] = sub_filename
     if not task_db.complete_task(task_id, result, output_dir):
         storage.remove_task_output_files(task_id)
         task_db.finalize_task_cancel(task_id)

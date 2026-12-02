@@ -23,7 +23,7 @@ export function makeVideoTab(id) {
 // their stored sampleRate; reloading an old task without sample_rate still falls back to 44100.
 export const DEFAULT_AUDIO_FORM = {
   prompt: '', model: CUPSY_AUDIO_MODEL, outputFormat: 'mp3', sampleRate: 48000,
-  enableSubtitle: true, watermark: false, referenceMode: 'none', speaker: '', references: [],
+  enableSubtitle: true, subtitleFormat: 'srt', watermark: false, referenceMode: 'none', speaker: '', references: [],
 }
 
 export function selectPersistedImageTabs(tabs) {

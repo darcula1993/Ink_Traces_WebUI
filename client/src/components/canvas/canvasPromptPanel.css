@@ -46,8 +46,8 @@
   font: 12px/1.5 inherit;
 }
 .cv-panel-prompts-editor textarea:focus-visible {
-  outline: 1px solid var(--accent, #f59e0b);
-  border-color: var(--accent, #f59e0b);
+  outline: 1px solid var(--cv-focus, #f4f4f6);
+  border-color: var(--cv-focus, #f4f4f6);
 }
 .cv-panel-prompts-editor-actions {
   display: flex;

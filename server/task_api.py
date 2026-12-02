@@ -15,7 +15,7 @@ from task_media import (
     _task_download_name, _task_png_text_entries, _task_output_asset,
     _task_asset_response, _attach_task_input_references,
     OUTPUT_KINDS, RESULT_DELETED, ResultDeleted, attach_library_status, deleted_thumbnail,
-    _library_state, _library_file,
+    _library_state, _library_file, find_task_subtitle,
 )
 
 task_api = Blueprint('tasks', __name__)
@@ -811,3 +811,28 @@ def api_download_task_file(task_id, filename):
         as_attachment=True,
         raw=as_bool(request.args.get('raw', False)),
     )
+
+
+@task_api.route('/api/tasks/<int:task_id>/subtitle', methods=['GET'])
+def api_task_subtitle(task_id):
+    try:
+        found = find_task_subtitle(task_id, check_deleted=True)
+    except ResultDeleted:
+        return _result_deleted_response()
+    if not found:
+        return jsonify({'success': False, 'error': '字幕文件不存在'}), 404
+    task, filepath, fmt, mime = found
+    as_attachment = as_bool(request.args.get('download', False))
+    download_name = _task_download_name(task, f'subtitle.{fmt}')
+    response = send_file(
+        filepath,
+        mimetype=mime.split(';', 1)[0].strip(),
+        as_attachment=as_attachment,
+        download_name=download_name,
+        conditional=not as_attachment,
+        max_age=0 if as_attachment else 31536000,
+    )
+    response.headers['Content-Type'] = mime
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Cache-Control'] = 'no-store' if as_attachment else 'private, no-cache'
+    return response

@@ -34,7 +34,7 @@
 .canvas-studio .cv-task-stages li{display:flex;align-items:center;gap:4px}
 .canvas-studio .cv-task-stages li+li::before{content:'';width:12px;height:1px;background:var(--cv-border)}
 .canvas-studio .cv-task-stages li.is-done{color:var(--cv-text)}
-.canvas-studio .cv-task-stages li.is-current{color:var(--cv-green,var(--accent));font-weight:600}
+.canvas-studio .cv-task-stages li.is-current{color:var(--cv-green,#f4f4f6);font-weight:600}
 .canvas-studio .cv-world.is-lod-low .cv-task-stages{visibility:hidden}
 
 /* Video result still loading after write-back (instead of a silent black frame). */
@@ -44,17 +44,21 @@
 /* Media preview: fit / original size controls. */
 .cv-preview-zoom{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .cv-preview-zoom button{min-height:28px;padding:2px 10px;border:1px solid var(--cv-border,rgba(255,255,255,.1));border-radius:6px;background:transparent;color:inherit;font-size:12px;cursor:pointer}
-.cv-preview-zoom button[aria-pressed=true]{border-color:var(--cv-focus,#f59e0b);color:var(--cv-text,#f5f5f7);background:var(--accent-soft,rgba(245,158,11,.14))}
-.cv-preview-zoom button:focus-visible{outline:2px solid var(--cv-focus,#f59e0b);outline-offset:1px}
+.cv-preview-zoom button[aria-pressed=true]{border-color:rgba(255,255,255,.30);color:#ffffff;background:rgba(255,255,255,.12)}
+.cv-preview-zoom button:focus-visible{outline:2px solid var(--cv-focus,#f4f4f6);outline-offset:1px}
 .cv-preview-zoom label{display:flex;align-items:center;gap:8px;margin-left:auto}
-.cv-preview-zoom input[type=range]{accent-color:var(--cv-focus,#f59e0b)}
+.cv-preview-zoom input[type=range]{accent-color:var(--cv-focus,#f4f4f6)}
 .cv-preview-zoom output{min-width:40px;font-variant-numeric:tabular-nums;font-size:12px}
 /* FIX-B2B-20261114 ada: busy state text sits on a dark backing so code rain never crosses it; timer lives only in the status row. */
 .canvas-studio .cv-media-state.is-busy>:is(strong,.cv-task-stages){background:rgba(5,5,7,.82);border:1px solid rgba(255,255,255,.08);border-radius:6px;padding:2px 8px}
 .canvas-studio .cv-media-state.is-busy>.cv-task-stages{background:rgba(5,5,7,.86)}
 
 /* P1-TASK-LIBRARY-FLOW-20261120: brief node locate highlight ring + expanded prompt dialog tool row. */
-@keyframes cv-locate-pulse{0%{box-shadow:0 0 0 0 rgba(245,158,11,.75)}50%{box-shadow:0 0 0 8px rgba(245,158,11,.22)}100%{box-shadow:0 0 0 2px var(--accent,#f59e0b)}}
-.canvas-studio .cv-node.is-locate-highlight{border-color:var(--accent,#f59e0b);animation:cv-locate-pulse .85s ease-out 2;box-shadow:0 0 0 2px var(--accent,#f59e0b)}
-@media(prefers-reduced-motion:reduce){.canvas-studio .cv-node.is-locate-highlight{animation:none;box-shadow:0 0 0 3px var(--accent,#f59e0b)}}
+@keyframes cv-locate-pulse{0%{box-shadow:0 0 0 0 rgba(255,255,255,.72)}50%{box-shadow:0 0 0 8px rgba(255,255,255,.20)}100%{box-shadow:0 0 0 2px var(--cv-focus,#f4f4f6)}}
+.canvas-studio .cv-node.is-locate-highlight{border-color:var(--cv-focus,#f4f4f6);animation:cv-locate-pulse .85s ease-out 2;box-shadow:0 0 0 2px var(--cv-focus,#f4f4f6)}
+@media(prefers-reduced-motion:reduce){.canvas-studio .cv-node.is-locate-highlight{animation:none;box-shadow:0 0 0 3px var(--cv-focus,#f4f4f6)}}
 .cv-expanded-host .cv-dialog-prompt-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* CUPSY-AUDIO-15: Pure Studio Monochrome PCM notice inside MediaPreview modal. */
+.cv-preview-pcm{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;max-width:360px;margin:24px auto;padding:24px 22px;text-align:center;border-radius:14px;border:1px solid rgba(255,255,255,.16);background:rgba(16,16,20,.92);box-shadow:inset 0 1px 0 rgba(255,255,255,.12);color:#f5f5f7}
+.cv-preview-pcm strong{font-size:14px;font-weight:600;line-height:1.45;color:#f5f5f7}
+.cv-preview-pcm p{margin:0;font-size:12px;line-height:1.55;color:#a3a3ad}

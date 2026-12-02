@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react'
-import {ChevronLeft,ChevronRight,Download} from 'lucide-react'
+import {AudioLines,ChevronLeft,ChevronRight,Download} from 'lucide-react'
 import MediaPlayer from './MediaPlayer'
+import {isPcmAudioAsset} from '../../lib/canvasReferences'
 import './canvasFeedback.css'
 import './previewNav.css'
 import {localDownloadPath} from './previewPages.js'
@@ -44,7 +45,7 @@ export default function MediaPreview({asset,onClose}) {
   </div></header>
   {(current.previewNotice||(!asset.items?.length&&asset.previewNotice))&&<p role="status">{current.previewNotice||asset.previewNotice}</p>}
   {current.kind==='image'&&<div className="cv-preview-zoom"><button type="button" aria-pressed={fit} title="按窗口大小完整显示图片" onClick={()=>setFit(true)}>适应窗口</button><button type="button" aria-pressed={!fit&&zoom===100} title="按原始像素显示" onClick={()=>{setFit(false);setZoom(100)}}>原始大小</button><label>缩放<input aria-label="预览缩放" type="range" min="25" max="300" value={zoom} onChange={e=>{setFit(false);setZoom(Number(e.target.value))}}/><output aria-live="off">{fit?'适应':`${zoom}%`}</output></label></div>}
-  <div className="cv-preview-content" key={current.id||current.url}>{current.kind==='image'?<img src={current.url} alt={name} className={fit?'cv-preview-img-fit':undefined} data-fit={fit?'true':undefined} style={fit?undefined:{width:natural?`${natural*zoom/100}px`:`${zoom}%`,maxWidth:'none'}} onLoad={e=>setNatural(e.currentTarget.naturalWidth||null)} onError={()=>setError('图片加载失败')}/>:current.kind==='video'?<MediaPlayer kind="video" src={current.url} title={name} autoPlay onFail={()=>setError('视频播放失败，浏览器可能不支持此格式；可下载后查看')}/>:<MediaPlayer kind="audio" src={current.url} title={name} autoPlay onFail={()=>setError('音频播放失败，浏览器可能不支持此格式；可下载后查看')}/>}</div>
+  <div className="cv-preview-content" key={current.id||current.url}>{current.kind==='image'?<img src={current.url} alt={name} className={fit?'cv-preview-img-fit':undefined} data-fit={fit?'true':undefined} style={fit?undefined:{width:natural?`${natural*zoom/100}px`:`${zoom}%`,maxWidth:'none'}} onLoad={e=>setNatural(e.currentTarget.naturalWidth||null)} onError={()=>setError('图片加载失败')}/>:current.kind==='video'?<MediaPlayer kind="video" src={current.url} title={name} autoPlay onFail={()=>setError('视频播放失败，浏览器可能不支持此格式；可下载后查看')}/>:isPcmAudioAsset(current)?<div className="cv-preview-pcm" data-testid="preview-audio-pcm" role="status"><span className="cv-pcm-badge"><AudioLines size={14} aria-hidden="true"/>PCM</span><strong>PCM 原始音频 · 请点工具条下载到本地播放</strong><p>浏览器无法直接解码播放 PCM 原始音频，可点击上方或工具条下载按钮保存到本地播放器聆听。</p>{download&&<a className="btn btn-primary btn-sm" href={download} download={name} data-testid="preview-download-pcm"><Download size={14} aria-hidden="true"/>下载 PCM</a>}</div>:<MediaPlayer kind="audio" src={current.url} title={name} autoPlay onFail={()=>setError('音频播放失败，浏览器可能不支持此格式；可下载后查看')}/>}</div>
   {error&&<p role="alert">{error}</p>}
  </section></div>
 }

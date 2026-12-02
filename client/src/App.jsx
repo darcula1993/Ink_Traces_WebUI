@@ -4,7 +4,7 @@ import TextToImage from './components/TextToImage'
 const ImageToImage = lazyPanel(() => import('./components/ImageToImage'))
 import ImageOutputControls from './components/image-parameters/ImageOutputControls'
 import useImageDimensionDraft from './components/image-parameters/useImageDimensionDraft'
-import {imageCapabilities,imageTabParams,imageTabPatch,imageParameterIssues,imageRequestFields,imageSizeSummary as getImageSizeSummary,isSeedream55,sanitizeImageTabForProvider} from './lib/imageGenerationRules'
+import {imageCapabilities,imageTabParams,imageTabPatch,imageParameterIssues,imageRequestFields,imageSizePatch,imageSizeSummary as getImageSizeSummary,isSeedream55,sanitizeImageTabForProvider} from './lib/imageGenerationRules'
 const PromptCollection = lazyPanel(() => import('./components/PromptCollection'))
 import TaskGallery from './components/TaskGallery'
 import GlobalTaskCenter from './components/GlobalTaskCenter'
@@ -17,18 +17,53 @@ import SortableReferenceItem, { moveArrayItem } from './components/SortableRefer
 import IconButton from './components/ui/IconButton'
 import BrandMark from './components/ui/BrandMark'
 import SegmentedControl from './components/ui/SegmentedControl'
+import BottomSheet from './components/ui/BottomSheet'
+import MobileBottomNav from './components/mobile/MobileBottomNav'
+import MobileHeaderMenu from './components/mobile/MobileHeaderMenu'
+import MobileToolShell from './components/mobile/MobileToolShell'
+import {
+  MobileAudioParams,
+  MobileAudioRefsStrip,
+  MobileImageParams,
+  MobileImageRefsStrip,
+  MobileParamsSheetFooter,
+  MobileVideoParams,
+  MobileVideoRefsStrip,
+} from './components/mobile/MobileParamControls'
+import './components/mobile/mobileShell.css'
+import {
+  buildAudioMobileSummary,
+  buildImageMobileSummary,
+  buildVideoMobileSummary,
+  formatAudioSampleRateShort,
+  formatAudioSpeakerLabel,
+  formatRatioShortLabel,
+  formatVideoModelShortName,
+  getMobilePageTitle,
+  isStandaloneToolMode,
+  nextImageResolution,
+  resolveMobileToolTabAfterReuse,
+  resolveMobileToolTabAfterSubmit,
+} from './components/mobile/mobileShellHelpers.js'
+import useViewportMode from './lib/useViewportMode'
 import { RatioGlyph, imageRatioPrefix, PanelHeader, PanelSection, PanelField, PanelToggle, CollapsibleAdvanced, CostEstimateFooter } from './components/properties/PropertiesPrimitives'
 import { motion, AnimatePresence } from 'framer-motion'
 import ReactDOM from 'react-dom'
-import { Play, Settings, Cpu, Grid3X3, X, Maximize2, Save, ImageDown, Film, LogOut, Check, Image as ImageIcon, Images, Library, ListTodo, Plus, AudioLines, CircleAlert, AlertTriangle, FileSearch, Layers3, Plug, Clock3, Mic, Music } from 'lucide-react'
-import {videoCapabilities as getVideoCapabilities,videoDurations,videoRatio,videoRatioLabel,videoOutputSummary,videoAdaptiveRatioGuardrail,normalizeVideoTaskType,VIDEO_RATIOS,VIDEO_AUTO_DURATION} from './lib/videoGenerationRules.js'
+import { Play, Settings, Cpu, Grid3X3, X, Maximize2, Save, ImageDown, Film, LogOut, Check, Image as ImageIcon, Images, Library, ListTodo, Plus, AudioLines, CircleAlert, AlertTriangle, FileSearch, Layers3, Plug, Clock3, Mic, Music, MoreHorizontal, SlidersHorizontal, Volume2, VolumeX, Subtitles } from 'lucide-react'
+import {videoCapabilities as getVideoCapabilities,videoDurations,videoRatio,videoRatioLabel,videoResolutionLabel,videoOutputFormatLabel,videoOutputSummary,videoAdaptiveRatioGuardrail,videoParameterError,normalizeVideoTaskType,VIDEO_RATIOS,VIDEO_AUTO_DURATION} from './lib/videoGenerationRules.js'
 import { estimateBytePlusVideoCost, estimateImageParamsCost, formatUsdEstimate, formatWanTokens, IMAGE_PRICING } from './lib/byteplusPricing'
 import { persistWorkspaceBlob, useWorkspaceObjectUrls, useWorkspaceState, workspaceImageFields } from './lib/useWorkspaceState'
 import { initialTabMode, writeTabMode } from './lib/canvasLastLocation'
-import { SEEDANCE_20, SEEDANCE_25, SEEDANCE_25_MODERATED, CUPSY_VIDEO_MODELS, CUPSY_AUDIO_MODEL, AUDIO_OUTPUT_FORMATS, AUDIO_SAMPLE_RATES, AUDIO_SPEAKERS, VIDEO_MODEL_CAPABILITIES } from './lib/generationSettings.js'
+import {
+  SEEDANCE_20, SEEDANCE_25, SEEDANCE_25_MODERATED, CUPSY_VIDEO_MODELS,
+  SEED_AUDIO_10, SEED_AUDIO_15, CUPSY_AUDIO_MODEL, CUPSY_AUDIO_MODELS,
+  AUDIO_OUTPUT_FORMATS, AUDIO_SAMPLE_RATES, AUDIO_SPEAKERS, AUDIO_SUBTITLE_FORMATS,
+  VIDEO_MODEL_CAPABILITIES, audioModelLabel, effectiveAudioModel, audioCapabilities,
+  audioFormatOptions, audioSampleRateOptions, canvasAudioIssue,
+} from './lib/generationSettings.js'
 import {
   currentPromptMentionItems, restoredTaskReferences, isImageFile, isVideoFile, isAudioFile,
-  readFileDataUrl, videoDropZoneHandlers, isDirectImageReferenceUrl, libraryItemToImageReference,
+  readFileDataUrl, videoDropZoneHandlers, isDirectImageReferenceUrl, isLibraryMediaUrl, libraryItemToImageReference,
   libraryItemToVideoImageReference, libraryItemToVideoReference, libraryItemToVideoAudioReference,
   libraryItemToAudioToolReference, buildVideoGenerateSubmission, buildAudioReferencePayload,
 } from './lib/referenceMedia.js'
@@ -65,6 +100,11 @@ function App({ onLogout }) {
     onLogout()
   }
 
+  const { isMobile, isTablet, isDesktop } = useViewportMode()
+  const [showMobileMenu, setShowMobileMenu] = useState(false)
+  const [showParamsSheet, setShowParamsSheet] = useState(false)
+  const [paramsFocusSection, setParamsFocusSection] = useState('')
+  const [mobileToolTab, setMobileToolTab] = useState('create')
   const [showPromptCollection, setShowPromptCollection] = useState(false)
   const [canvasRailPanel, setCanvasRailPanel] = useState(null)
   const [showGlobalLibrary, setShowGlobalLibrary] = useState(false)
@@ -82,6 +122,30 @@ function App({ onLogout }) {
   const [globalTaskCenterType, setGlobalTaskCenterType] = useState('all')
   const appShellRef = useRef(null)
 
+  useEffect(() => {
+    if (!isMobile) setShowMobileMenu(false)
+  }, [isMobile])
+
+  useEffect(() => {
+    if (isDesktop) setShowParamsSheet(false)
+  }, [isDesktop])
+
+  useEffect(() => {
+    setShowParamsSheet(false)
+    setParamsFocusSection('')
+    setShowMobileMenu(false)
+  }, [appMode])
+
+  const openMobileParams = useCallback((section = '') => {
+    setParamsFocusSection(section || '')
+    setShowParamsSheet(true)
+  }, [])
+
+  const closeMobileParams = useCallback(() => {
+    setShowParamsSheet(false)
+    setParamsFocusSection('')
+  }, [])
+
   const notify = useCallback((message, tone = 'success') => {
     window.clearTimeout(notificationTimer.current)
     setNotification({ message, tone })
@@ -92,7 +156,7 @@ function App({ onLogout }) {
 
   useEffect(() => {
     const shell = appShellRef.current
-    if (!shell || appMode === 'canvas' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
+    if (!shell || appMode === 'canvas' || isMobile || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
     let frameId = null
 
     const updateHighlight = (event) => {
@@ -109,7 +173,7 @@ function App({ onLogout }) {
       shell.removeEventListener('pointermove', updateHighlight)
       cancelAnimationFrame(frameId)
     }
-  }, [appMode])
+  }, [appMode, isMobile])
 
   const [apiProvider, setApiProvider] = useState('ark')
   const [providerInfoReady, setProviderInfoReady] = useState(false)
@@ -172,6 +236,7 @@ function App({ onLogout }) {
       }
       if (!TASK_CENTER_MODES.includes(type)) return
       event.preventDefault()
+      setMobileToolTab('results')
       changeAppModeRef.current(type)
     }
     const locateCanvas = event => { if (!event.detail?.target?.workflowId) return; event.preventDefault(); changeAppModeRef.current('canvas') }
@@ -242,11 +307,45 @@ function App({ onLogout }) {
     ready: capabilitiesReady,
   })
   const activeAudioOption = audioSelectionState.option
+  const rawAudioModels = activeAudioOption?.models?.length
+    ? activeAudioOption.models
+    : CUPSY_AUDIO_MODELS.map(id => ({ id, name: audioModelLabel(id) }))
+  const audioModelOptions = rawAudioModels.map(item => (
+    typeof item === 'string'
+      ? { id: item, name: audioModelLabel(item) }
+      : { id: item.id, name: item.name || audioModelLabel(item.id) }
+  ))
+  const selectedAudioModel = effectiveAudioModel(audioForm.model, activeAudioOption)
+  const audioCaps = audioCapabilities(selectedAudioModel)
+  const isSeedAudio15 = selectedAudioModel === SEED_AUDIO_15
+  const normalizedAudioRefMode = audioForm.referenceMode === 'video' ? 'audio' : audioForm.referenceMode
+  const audioReferencesList = Array.isArray(audioForm.references) ? audioForm.references : []
+  const audioImageRefs = audioReferencesList.filter(item => item.kind === 'image')
+  const audioVideoRefs = audioReferencesList.filter(item => item.kind === 'video')
+  const audioTrackRefs = audioReferencesList.filter(item => item.kind === 'audio')
+  const audioSpeakerBlocked = normalizedAudioRefMode === 'image'
+  const audioValidationIssue = canvasAudioIssue(
+    {
+      model: selectedAudioModel,
+      speaker: audioSpeakerBlocked ? '' : audioForm.speaker,
+      output_format: audioForm.outputFormat,
+      sample_rate: Number(audioForm.sampleRate),
+      enable_subtitle: Boolean(audioForm.enableSubtitle),
+      subtitle_format: audioForm.subtitleFormat || 'srt',
+    },
+    { image: audioImageRefs.length, video: audioVideoRefs.length, audio: audioTrackRefs.length },
+    activeAudioOption,
+  )
+  const audioPromptTooLong = audioForm.prompt.length > audioCaps.maxPromptChars
+  const audioParamError = audioValidationIssue || (audioPromptTooLong ? `音频提示词不能超过 ${audioCaps.maxPromptChars} 个字符` : '')
   const effectiveVideoModel = activeVideoProvider === 'cupsy'
     ? (CUPSY_VIDEO_MODELS.includes(activeTab.model) ? activeTab.model : SEEDANCE_25)
     : activeTab.model === SEEDANCE_25 ? SEEDANCE_25 : SEEDANCE_20
   const isSeedance25 = CUPSY_VIDEO_MODELS.includes(effectiveVideoModel)
-  const videoCapabilities = getVideoCapabilities(effectiveVideoModel)
+  const videoCapabilities = getVideoCapabilities(effectiveVideoModel, activeVideoProvider)
+  const videoAllowedFormats = videoCapabilities?.outputFormats || ['mp4']
+  const effectiveVideoResolution = videoCapabilities?.resolutions?.includes(activeTab.resolution) ? activeTab.resolution : '720p'
+  const effectiveVideoOutputFormat = videoAllowedFormats.includes(activeTab.outputFormat) ? activeTab.outputFormat : 'mp4'
   const videoDurationOptions = videoDurations(effectiveVideoModel).filter(value=>value!==VIDEO_AUTO_DURATION)
   const hasReadyReferenceVideo = activeTab.refVideos.some(video => video.url && !video.uploading)
   const ratioState=videoRatio(effectiveVideoModel,activeTab.mode,Boolean(activeTab.firstFrame||activeTab.lastFrame),activeTab.ratio)
@@ -267,9 +366,7 @@ function App({ onLogout }) {
       ? (model === SEEDANCE_25_MODERATED ? SEEDANCE_25_MODERATED : SEEDANCE_25)
       : model === SEEDANCE_25 ? SEEDANCE_25 : SEEDANCE_20
     updateTab(activeTab.id, tab => {
-      const capabilities = VIDEO_MODEL_CAPABILITIES[
-        nextModel === SEEDANCE_25_MODERATED ? SEEDANCE_25 : nextModel
-      ]
+      const capabilities = getVideoCapabilities(nextModel, activeVideoProvider)
       const nextIsSeedance25 = CUPSY_VIDEO_MODELS.includes(nextModel)
       const duration = activeVideoProvider === 'cupsy'
         ? tab.duration === -1
@@ -280,6 +377,7 @@ function App({ onLogout }) {
           ? capabilities.maxDuration
           : tab.duration
       const resolution = capabilities.resolutions.includes(tab.resolution) ? tab.resolution : '720p'
+      const allowedFormats = capabilities.outputFormats || ['mp4']
       const ratio = nextIsSeedance25
         && tab.mode === 'keyframe'
         && (tab.firstFrame || tab.lastFrame)
@@ -291,7 +389,7 @@ function App({ onLogout }) {
         resolution,
         ratio,
         fast: nextIsSeedance25 ? false : tab.fast,
-        outputFormat: activeVideoProvider === 'ark' && nextIsSeedance25 && tab.outputFormat === 'mov' ? 'mov' : 'mp4',
+        outputFormat: allowedFormats.includes(tab.outputFormat) ? tab.outputFormat : 'mp4',
       }
     })
   }, [activeTab.id, activeVideoProvider, updateTab])
@@ -302,21 +400,40 @@ function App({ onLogout }) {
     const provider = option.provider
     const selection = selectionFromOption(option)
     const nextFastAvailable = isVideoFastAvailable(option, toolRawProviders.video, toolRawProviders.saved?.profiles)
-    updateTab(activeTab.id, tab => provider === 'cupsy' ? {
-      provider: 'cupsy',
-      providerSelection: selection,
-      model: CUPSY_VIDEO_MODELS.includes(tab.model) ? tab.model : SEEDANCE_25,
-      duration: tab.duration,
-      resolution: VIDEO_MODEL_CAPABILITIES[SEEDANCE_25].resolutions.includes(tab.resolution)
-        ? tab.resolution
-        : '720p',
-      fast: false, outputFormat: 'mp4', returnLastFrame: false,
-      omniReferenceTaskType: normalizeVideoTaskType(tab.omniReferenceTaskType),
-    } : {
-      provider: 'ark',
-      providerSelection: selection,
-      model: tab.model === SEEDANCE_20 ? SEEDANCE_20 : SEEDANCE_25,
-      ...(nextFastAvailable ? {} : { fast: false }),
+    updateTab(activeTab.id, tab => {
+      const nextModel = provider === 'cupsy'
+        ? (CUPSY_VIDEO_MODELS.includes(tab.model) ? tab.model : SEEDANCE_25)
+        : (tab.model === SEEDANCE_20 ? SEEDANCE_20 : SEEDANCE_25)
+      const nextCaps = getVideoCapabilities(nextModel, provider)
+      const nextResolution = nextCaps?.resolutions?.includes(tab.resolution) ? tab.resolution : '720p'
+      const nextOutputFormat = (nextCaps?.outputFormats || ['mp4']).includes(tab.outputFormat) ? tab.outputFormat : 'mp4'
+      const nextDuration = tab.duration === -1
+        ? -1
+        : nextCaps
+          ? Math.max(nextCaps.minDuration, Math.min(nextCaps.maxDuration, tab.duration))
+          : tab.duration
+      if (provider === 'cupsy') {
+        return {
+          provider: 'cupsy',
+          providerSelection: selection,
+          model: nextModel,
+          duration: nextDuration,
+          resolution: nextResolution,
+          fast: false,
+          outputFormat: nextOutputFormat,
+          returnLastFrame: false,
+          omniReferenceTaskType: normalizeVideoTaskType(tab.omniReferenceTaskType),
+        }
+      }
+      return {
+        provider: 'ark',
+        providerSelection: selection,
+        model: nextModel,
+        duration: nextDuration,
+        resolution: nextResolution,
+        outputFormat: nextOutputFormat,
+        ...(nextFastAvailable ? {} : { fast: false }),
+      }
     })
   }, [activeTab.id, toolCapabilities, toolRawProviders.saved, toolRawProviders.video, updateTab])
 
@@ -325,6 +442,70 @@ function App({ onLogout }) {
     if (!option) return
     updateAudioForm({ providerSelection: selectionFromOption(option) })
   }, [toolCapabilities, updateAudioForm])
+
+  const handleAudioModelChange = useCallback((nextModel) => {
+    const nextCaps = audioCapabilities(nextModel)
+    const nextFormat = nextCaps.formats.includes(audioForm.outputFormat)
+      ? audioForm.outputFormat
+      : nextCaps.defaultFormat
+    const switchedFormat = nextFormat !== audioForm.outputFormat
+    const lockedSampleRate = Boolean(
+      nextFormat === 'ogg_opus' && nextCaps.oggOpusSampleRate && Number(audioForm.sampleRate) !== nextCaps.oggOpusSampleRate,
+    )
+    const nextSampleRate = lockedSampleRate ? nextCaps.oggOpusSampleRate : Number(audioForm.sampleRate)
+    const hasVideoConflict = audioVideoRefs.length > nextCaps.maxVideoReferences
+    const hasAudioLimitConflict = audioTrackRefs.length + (audioSpeakerBlocked ? 0 : (audioForm.speaker ? 1 : 0)) > nextCaps.maxAudioReferences
+
+    updateAudioForm({
+      model: nextModel,
+      outputFormat: nextFormat,
+      sampleRate: nextSampleRate,
+    })
+
+    if (hasVideoConflict) {
+      const prefix = switchedFormat ? `${nextCaps.label} 不支持 ${String(audioForm.outputFormat || '').toUpperCase()}，已自动切换为 ${nextFormat.toUpperCase()}；` : ''
+      notify(`${prefix}${nextCaps.label} 不支持视频参考，请移除视频参考或切回 Seed Audio 1.5`, 'error')
+    } else if (hasAudioLimitConflict) {
+      const prefix = switchedFormat ? `${nextCaps.label} 不支持 ${String(audioForm.outputFormat || '').toUpperCase()}，已自动切换为 ${nextFormat.toUpperCase()}；` : ''
+      notify(`${prefix}${nextCaps.label} 最多支持 ${nextCaps.maxAudioReferences} 个音频或声线参考，请先减少参考音频`, 'error')
+    } else if (switchedFormat) {
+      notify(`${nextCaps.label} 不支持 ${String(audioForm.outputFormat || '').toUpperCase()}，已自动切换为 ${nextFormat.toUpperCase()}`, 'info')
+    } else if (lockedSampleRate) {
+      notify('Seed Audio 1.5 的 OGG Opus 固定使用 48 kHz', 'info')
+    }
+  }, [audioForm.outputFormat, audioForm.sampleRate, audioForm.speaker, audioSpeakerBlocked, audioTrackRefs.length, audioVideoRefs.length, notify, updateAudioForm])
+
+  const handleAudioOutputFormatChange = useCallback((nextFormat) => {
+    const shouldLockRate = selectedAudioModel === SEED_AUDIO_15 && nextFormat === 'ogg_opus'
+    updateAudioForm({
+      outputFormat: nextFormat,
+      ...(shouldLockRate ? { sampleRate: 48000 } : {}),
+    })
+    if (shouldLockRate) {
+      notify('Seed Audio 1.5 的 OGG Opus 固定使用 48 kHz', 'info')
+    }
+  }, [notify, selectedAudioModel, updateAudioForm])
+
+  const handleAudioSpeakerChange = useCallback((speaker) => {
+    const maxAudioLimit = Math.max(0, audioCaps.maxAudioReferences - (speaker ? 1 : 0))
+    updateAudioForm(form => {
+      const currentRefs = Array.isArray(form.references) ? form.references : []
+      let keptAudios = 0
+      const nextRefs = currentRefs.filter(item => {
+        if (item.kind !== 'audio') return true
+        if (keptAudios < maxAudioLimit) {
+          keptAudios += 1
+          return true
+        }
+        return false
+      })
+      return {
+        speaker,
+        ...(speaker && form.referenceMode === 'none' ? { referenceMode: 'audio' } : {}),
+        references: nextRefs,
+      }
+    })
+  }, [audioCaps.maxAudioReferences, updateAudioForm])
 
   const moveVideoReference = useCallback((tabId, field, fromIndex, toIndex) => {
     setVideoTabs(prev => prev.map(tab => tab.id === tabId ? {
@@ -338,9 +519,30 @@ function App({ onLogout }) {
   function validateLibraryReferences(items){
     const counts=Object.fromEntries(['image','video','audio'].map(kind=>[kind,items.filter(item=>item.asset.kind===kind).length]))
     if(appMode==='image')return counts.video||counts.audio?'图片生成只支持图片参考':counts.image+(activeImgTab.uploadedImages?.length||0)>(isSeedream?10:14)?'参考图片数量超过当前模型上限':null
-    if(appMode==='audio'){if(counts.video||counts.image&&counts.audio)return '音频仅支持图片或音频参考，不能混用';const kind=counts.image?'image':'audio';if(audioForm.referenceMode!=='none'&&audioForm.referenceMode!==kind)return '请先清空另一种参考素材';return items.length+audioForm.references.length>(kind==='image'?1:3-(audioForm.speaker?1:0))?'参考数量超过当前音频模式上限':null}
+    if (appMode === 'audio') {
+      if (counts.video && !isSeedAudio15) return 'Seed Audio 1.0 不支持视频参考，请切换为 Seed Audio 1.5'
+      if (counts.image && (counts.audio || counts.video)) return '图片参考不能与音频或视频参考混用'
+      const currentMode = normalizedAudioRefMode
+      if (counts.image) {
+        if ((currentMode !== 'none' && currentMode !== 'image') || audioTrackRefs.length > 0 || audioVideoRefs.length > 0) {
+          return '图片参考不能与音视频参考混用，请先清空已有参考'
+        }
+        return counts.image + audioImageRefs.length > audioCaps.maxImageReferences ? '图片参考最多 1 张' : null
+      }
+      if (currentMode === 'image' || audioImageRefs.length > 0) {
+        return '请先清空图片参考后再添加音频或视频参考'
+      }
+      if (counts.video + audioVideoRefs.length > audioCaps.maxVideoReferences) {
+        return '最多只能添加 1 条视频参考'
+      }
+      const maxAudios = Math.max(0, audioCaps.maxAudioReferences - (audioForm.speaker ? 1 : 0))
+      if (counts.audio + audioTrackRefs.length > maxAudios) {
+        return `参考音频数量超过当前模型上限（最多 ${audioCaps.maxAudioReferences} 个音频或声线）`
+      }
+      return null
+    }
     if(activeTab.mode==='keyframe')return counts.video||counts.audio?'首尾帧仅支持图片':counts.image+Number(!!activeTab.firstFrame)+Number(!!activeTab.lastFrame)>2?'首尾帧最多两张图片，请先移除已有参考':null
-    const caps=getVideoCapabilities(activeTab.model);if(!caps)return '当前模型能力未知，请先选择视频模型';return counts.image+activeTab.refImages.length>caps.maxRefImages||counts.video+activeTab.refVideos.length>caps.maxRefVideos||counts.audio+activeTab.refAudios.length>caps.maxRefAudios?'参考数量超过当前模型上限':null
+    const caps=getVideoCapabilities(effectiveVideoModel,activeVideoProvider);if(!caps)return '当前模型能力未知，请先选择视频模型';return counts.image+activeTab.refImages.length>caps.maxRefImages||counts.video+activeTab.refVideos.length>caps.maxRefVideos||counts.audio+activeTab.refAudios.length>caps.maxRefAudios?'参考数量超过当前模型上限':null
   }
   async function useLocalLibraryItems(items){
     const owner=libraryOwner.current,issue=validateLibraryReferences(items);if(issue)throw new Error(issue)
@@ -360,17 +562,21 @@ function App({ onLogout }) {
       setShowCupsyAssets(false)
       return
     }
-    if(owner.mode==='audio'){
-      const direct=items.map(item=>libraryItemToAudioToolReference(item))
-      if(direct.length&&direct.every(Boolean)){
-        const kind=direct[0].kind
-        updateAudioForm(form=>({referenceMode:kind,references:[...form.references,...direct]}))
+    if (owner.mode === 'audio') {
+      const direct = items.map(item => libraryItemToAudioToolReference(item))
+      if (direct.length && direct.every(Boolean)) {
+        const nextMode = direct.some(entry => entry.kind === 'image') ? 'image' : 'audio'
+        updateAudioForm(form => ({
+          referenceMode: nextMode,
+          ...(nextMode === 'image' ? { speaker: '' } : {}),
+          references: [...(form.references || []), ...direct],
+        }))
         setShowCupsyAssets(false)
         return
       }
-      const files=await Promise.all(items.map(fetchAsFile))
-      if(Object.keys(owner).some(key=>owner[key]!==libraryContext.current[key]))throw new Error('原工具或表单已切换，请重新选择素材')
-      if(!await addAudioReferences(files))throw new Error('参考素材上传失败，选择已保留，请重试')
+      const files = await Promise.all(items.map(fetchAsFile))
+      if (Object.keys(owner).some(key => owner[key] !== libraryContext.current[key])) throw new Error('原工具或表单已切换，请重新选择素材')
+      if (!await addAudioReferences(files)) throw new Error('参考素材上传失败，选择已保留，请重试')
       setShowCupsyAssets(false)
       return
     }
@@ -423,28 +629,45 @@ function App({ onLogout }) {
 
   const useCupsyAsset = useCallback((asset, role) => {
     if (appMode === 'audio') {
-      if (!['audio', 'image'].includes(asset.kind)) {
-        notify('音频生成仅支持音频或图片参考', 'error')
+      const allowedKinds = isSeedAudio15 ? ['audio', 'video', 'image'] : ['audio', 'image']
+      if (!allowedKinds.includes(asset.kind)) {
+        notify(asset.kind === 'video'
+          ? 'Seed Audio 1.0 不支持视频参考，请先切换为 Seed Audio 1.5'
+          : '音频生成仅支持音频或图片参考', 'error')
         return
       }
-      const nextMode = asset.kind
-      if (audioForm.referenceMode !== 'none' && audioForm.referenceMode !== nextMode) {
-        notify('音频参考与图片参考不能混用', 'error')
+      const nextMode = asset.kind === 'image' ? 'image' : 'audio'
+      if (normalizedAudioRefMode !== 'none' && normalizedAudioRefMode !== nextMode) {
+        notify('图片参考与音视频参考不能混用', 'error')
         return
       }
-      const limit = nextMode === 'image' ? 1 : Math.max(0, 3 - (audioForm.speaker ? 1 : 0))
-      if (audioForm.references.some(item => item.cupsyAssetId === asset.id)) return
-      if (audioForm.references.length >= limit) {
-        notify(nextMode === 'image' ? '图片参考只能添加 1 张' : '最多使用 3 个音频或声线参考', 'error')
-        return
+      if (audioReferencesList.some(item => item.cupsyAssetId === asset.id)) return
+      if (asset.kind === 'image') {
+        if (audioImageRefs.length >= audioCaps.maxImageReferences) {
+          notify('图片参考只能添加 1 张', 'error')
+          return
+        }
+      } else if (asset.kind === 'video') {
+        if (audioVideoRefs.length >= audioCaps.maxVideoReferences) {
+          notify('最多只能添加 1 条视频参考', 'error')
+          return
+        }
+      } else {
+        const limit = Math.max(0, audioCaps.maxAudioReferences - (audioForm.speaker ? 1 : 0))
+        if (audioTrackRefs.length >= limit) {
+          notify(`最多使用 ${audioCaps.maxAudioReferences} 个音频或声线参考`, 'error')
+          return
+        }
       }
       updateAudioForm(form => ({
         referenceMode: nextMode,
-        references: [...form.references, {
+        ...(nextMode === 'image' ? { speaker: '' } : {}),
+        references: [...(form.references || []), {
           cupsyAssetId: asset.id,
           kind: asset.kind,
           name: asset.name || `Asset ${asset.id}`,
           preview: asset.content_url,
+          thumbnail: asset.thumbnail_url || null,
           status: asset.status,
         }],
       }))
@@ -474,7 +697,7 @@ function App({ onLogout }) {
       return {}
     })
     notify('素材已引用')
-  }, [activeTab.id, appMode, audioForm.referenceMode, audioForm.references, audioForm.speaker, notify, updateAudioForm, updateTab])
+  }, [activeTab.id, appMode, audioCaps.maxAudioReferences, audioCaps.maxImageReferences, audioCaps.maxVideoReferences, audioForm.speaker, audioImageRefs.length, audioReferencesList, audioTrackRefs.length, audioVideoRefs.length, isSeedAudio15, normalizedAudioRefMode, notify, updateAudioForm, updateTab])
 
   async function useRemoteLibraryItems(items){
     const owner=libraryOwner.current,issue=validateLibraryReferences(items)
@@ -644,34 +867,63 @@ function App({ onLogout }) {
     }))
   }, [notify, setVideoTabs])
 
-  const addAudioReferences = useCallback(async (files) => {
+  const addAudioReferences = useCallback(async (files, preferredKind = null) => {
     const selected = Array.from(files || [])
-    const imageFiles = selected.filter(isImageFile)
-    const audioFiles = selected.filter(isAudioFile)
-    if (!imageFiles.length && !audioFiles.length) {
-      notify('仅支持图片、WAV 或 MP3 参考素材', 'error')
-      return
+    const imageFiles = preferredKind === 'video' ? [] : selected.filter(isImageFile)
+    const videoFiles = preferredKind === 'image' ? [] : selected.filter(isVideoFile)
+    const audioFiles = preferredKind === 'video' || preferredKind === 'image' ? [] : selected.filter(isAudioFile)
+    if (preferredKind === 'video' && !videoFiles.length) {
+      notify('视频对轨仅支持 MP4 或 MOV 格式', 'error')
+      return false
     }
-    if (imageFiles.length && audioFiles.length) {
-      notify('音频参考与图片参考不能混用', 'error')
-      return
+    if (!imageFiles.length && !audioFiles.length && !videoFiles.length) {
+      notify(isSeedAudio15 ? '仅支持图片、WAV/MP3 音频或 MP4/MOV 视频参考素材' : '仅支持图片、WAV 或 MP3 参考素材', 'error')
+      return false
     }
-    const kind = imageFiles.length ? 'image' : 'audio'
-    if (audioForm.referenceMode !== 'none' && audioForm.referenceMode !== kind) {
+    if (videoFiles.length && !isSeedAudio15) {
+      notify('Seed Audio 1.0 不支持视频参考，请先切换为 Seed Audio 1.5', 'error')
+      return false
+    }
+    if (imageFiles.length && (audioFiles.length || videoFiles.length)) {
+      notify('图片参考不能与音频或视频参考同时使用', 'error')
+      return false
+    }
+    const targetMode = imageFiles.length ? 'image' : 'audio'
+    if (normalizedAudioRefMode !== 'none' && normalizedAudioRefMode !== targetMode) {
       notify('请先清空另一种参考素材', 'error')
-      return
+      return false
     }
-    const candidates = kind === 'image' ? imageFiles.slice(0, 1) : audioFiles
-    const limit = kind === 'image' ? 1 : Math.max(0, 3 - (audioForm.speaker ? 1 : 0))
-    const remaining = limit - audioForm.references.length
-    if (remaining <= 0) {
-      notify(kind === 'image' ? '图片参考只能添加 1 张' : '最多使用 3 个音频或声线参考', 'error')
-      return
+    const uploadQueue = []
+    if (targetMode === 'image') {
+      const remainingImages = Math.max(0, audioCaps.maxImageReferences - audioImageRefs.length)
+      if (remainingImages <= 0) {
+        notify('图片参考只能添加 1 张', 'error')
+        return false
+      }
+      imageFiles.slice(0, remainingImages).forEach(file => uploadQueue.push({ file, kind: 'image' }))
+    } else {
+      const maxAudios = Math.max(0, audioCaps.maxAudioReferences - (audioForm.speaker ? 1 : 0))
+      const remainingAudios = Math.max(0, maxAudios - audioTrackRefs.length)
+      const remainingVideos = Math.max(0, audioCaps.maxVideoReferences - audioVideoRefs.length)
+      if (audioFiles.length && !videoFiles.length && remainingAudios <= 0) {
+        notify(`最多使用 ${audioCaps.maxAudioReferences} 个音频或声线参考`, 'error')
+        return false
+      }
+      if (videoFiles.length && !audioFiles.length && remainingVideos <= 0) {
+        notify('最多只能添加 1 条视频参考', 'error')
+        return false
+      }
+      audioFiles.slice(0, remainingAudios).forEach(file => uploadQueue.push({ file, kind: 'audio' }))
+      videoFiles.slice(0, remainingVideos).forEach(file => uploadQueue.push({ file, kind: 'video' }))
+      if (!uploadQueue.length) {
+        notify('参考素材数量已达当前模型上限', 'error')
+        return false
+      }
     }
     setAudioUploading(true)
     try {
       const uploaded = []
-      for (const file of candidates.slice(0, remaining)) {
+      for (const { file, kind } of uploadQueue) {
         const body = new FormData()
         body.append('file', file)
         body.append('kind', kind)
@@ -683,12 +935,14 @@ function App({ onLogout }) {
           kind,
           name: asset.name || file.name,
           preview: asset.content_url,
+          thumbnail: asset.thumbnail_url || null,
           status: asset.status,
         })
       }
       updateAudioForm(form => ({
-        referenceMode: kind,
-        references: [...form.references, ...uploaded],
+        referenceMode: targetMode,
+        ...(targetMode === 'image' ? { speaker: '' } : {}),
+        references: [...(form.references || []), ...uploaded],
       }))
       notify(`${uploaded.length} 个参考素材已加入 Cupsy Assets`)
       return true
@@ -698,7 +952,7 @@ function App({ onLogout }) {
     } finally {
       setAudioUploading(false)
     }
-  }, [activeAudioOption?.profile_id, audioForm.referenceMode, audioForm.references.length, audioForm.speaker, notify, updateAudioForm])
+  }, [activeAudioOption?.profile_id, audioCaps.maxAudioReferences, audioCaps.maxImageReferences, audioCaps.maxVideoReferences, audioForm.speaker, audioImageRefs.length, audioTrackRefs.length, audioVideoRefs.length, isSeedAudio15, normalizedAudioRefMode, notify, updateAudioForm])
   const [taskGalleryRevision, setTaskGalleryRevision] = useState(0)
 
   useEffect(() => {
@@ -807,6 +1061,7 @@ function App({ onLogout }) {
 
     updateImgTab(activeImgTab.id, updates)
     setAppMode('image')
+    setMobileToolTab('create')
     notify(skipped.length ? `PNG Info 已载入，已忽略不兼容的${skipped.join('、')}` : 'PNG Info 已载入')
   }
 
@@ -883,7 +1138,7 @@ function App({ onLogout }) {
   }, [])
 
   useEffect(() => {
-    if (!promptDrawerOpen) return undefined
+    if (!promptDrawerOpen || isMobile) return undefined
     if (!promptDrawerTriggerRef.current?.isConnected) {
       const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
       promptDrawerTriggerRef.current = (active && active !== document.body && !promptDrawerRef.current?.contains(active))
@@ -922,7 +1177,7 @@ function App({ onLogout }) {
       cancelAnimationFrame(frame)
       window.removeEventListener('keydown', handleEsc)
     }
-  }, [promptDrawerOpen, closePromptDrawer])
+  }, [promptDrawerOpen, isMobile, closePromptDrawer])
 
   const handleImageProviderChange = async (optionId) => {
     const option = optionById(toolCapabilities, 'image', optionId)
@@ -1024,6 +1279,8 @@ function App({ onLogout }) {
       const taskId = response.data.task_id
       setImageSubmitError('')
       notify(taskId ? `图片任务 #${taskId} 已创建` : '图片任务已创建')
+      const nextMobileTab = resolveMobileToolTabAfterSubmit(isMobile)
+      if (nextMobileTab) setMobileToolTab(nextMobileTab)
     } catch (err) {
       const errorData = err.response?.data || {}
       const reason = errorData.error || err.message || '图片任务创建失败'
@@ -1096,13 +1353,13 @@ function App({ onLogout }) {
         .filter(item => item.kind === 'file')
         .map(item => item.getAsFile())
         .filter(Boolean)
-      if (!files.some(file => isImageFile(file) || isAudioFile(file))) return
+      if (!files.some(file => isImageFile(file) || isAudioFile(file) || (isSeedAudio15 && isVideoFile(file)))) return
       event.preventDefault()
       addAudioReferences(files)
     }
     document.addEventListener('paste', handlePaste)
     return () => document.removeEventListener('paste', handlePaste)
-  }, [addAudioReferences, appMode])
+  }, [addAudioReferences, appMode, isSeedAudio15])
 
   const handleVideoGenerate = async () => {
     const tab = activeTab
@@ -1112,6 +1369,18 @@ function App({ onLogout }) {
     }
     if (!videoTabHasInput(tab)) {
       notify('请填写视频提示词或添加参考素材', 'error')
+      return
+    }
+    const paramError = videoParameterError({
+      model: effectiveVideoModel,
+      provider: activeVideoProvider,
+      duration: effectiveVideoDuration,
+      resolution: effectiveVideoResolution,
+      ratio: effectiveVideoRatio,
+      outputFormat: effectiveVideoOutputFormat,
+    })
+    if (paramError) {
+      notify(paramError, 'error')
       return
     }
     const submitProfile = toolSubmitProfileFields(activeVideoOption)
@@ -1143,9 +1412,9 @@ function App({ onLogout }) {
         prompt: tab.prompt,
         ratio: effectiveVideoRatio,
         duration: effectiveVideoDuration,
-        resolution: tab.resolution,
+        resolution: effectiveVideoResolution,
         model: effectiveVideoModel,
-        output_format: tab.outputFormat || 'mp4',
+        output_format: effectiveVideoOutputFormat,
         fast: tab.fast,
         generate_audio: tab.audio,
         return_last_frame: tab.returnLastFrame,
@@ -1180,6 +1449,8 @@ function App({ onLogout }) {
       if (resp.data.success && (resp.data.db_task_id || resp.data.task_id)) {
         const localTaskId = resp.data.db_task_id || resp.data.task_id
         notify(`视频任务 #${localTaskId} 已创建`)
+        const nextMobileTab = resolveMobileToolTabAfterSubmit(isMobile)
+        if (nextMobileTab) setMobileToolTab(nextMobileTab)
       } else {
         notify(resp.data.error || '视频任务创建失败', 'error')
       }
@@ -1200,13 +1471,31 @@ function App({ onLogout }) {
       notify('请填写音频提示词', 'error')
       return
     }
-    if (audioForm.referenceMode === 'image' && audioForm.references.length !== 1) {
+    if (audioParamError) {
+      notify(audioParamError, 'error')
+      return
+    }
+    if (normalizedAudioRefMode === 'image' && audioImageRefs.length !== 1) {
       notify('图片参考模式需要 1 张参考图片', 'error')
       return
     }
-    if (audioForm.referenceMode === 'audio' && audioForm.references.length + (audioForm.speaker ? 1 : 0) > 3) {
-      notify('最多使用 3 个音频或声线参考', 'error')
-      return
+    let submitReferenceMode = 'none'
+    let submitReferences = []
+    let submitSpeaker = ''
+    if (normalizedAudioRefMode === 'image') {
+      submitReferenceMode = 'image'
+      submitReferences = audioImageRefs
+    } else if (normalizedAudioRefMode === 'audio') {
+      const hasAudioOrSpeaker = audioTrackRefs.length > 0 || Boolean(audioForm.speaker)
+      const hasVideo = audioVideoRefs.length > 0
+      if (hasAudioOrSpeaker) {
+        submitReferenceMode = 'audio'
+        submitSpeaker = audioForm.speaker
+        submitReferences = audioReferencesList.filter(item => item.kind === 'audio' || item.kind === 'video')
+      } else if (hasVideo) {
+        submitReferenceMode = 'video'
+        submitReferences = audioVideoRefs
+      }
     }
     const submitProfile = toolSubmitProfileFields(activeAudioOption)
     const revealTimer = window.setTimeout(() => setTaskGalleryRevision(revision => revision + 1), 500)
@@ -1214,16 +1503,21 @@ function App({ onLogout }) {
       const response = await axios.post('/api/audio/generate', {
         prompt: audioForm.prompt,
         ...submitProfile,
-        model: activeAudioOption.model || CUPSY_AUDIO_MODEL,
+        model: selectedAudioModel,
         output_format: audioForm.outputFormat,
         sample_rate: Number(audioForm.sampleRate),
         enable_subtitle: Boolean(audioForm.enableSubtitle),
+        ...(isSeedAudio15 && audioForm.enableSubtitle
+          ? { subtitle_format: audioForm.subtitleFormat || 'srt' }
+          : {}),
         watermark: Boolean(audioForm.watermark),
-        reference_mode: audioForm.referenceMode,
-        speaker: audioForm.referenceMode === 'audio' ? audioForm.speaker : '',
-        ...buildAudioReferencePayload(audioForm.references),
+        reference_mode: submitReferenceMode,
+        speaker: submitSpeaker,
+        ...buildAudioReferencePayload(submitReferences),
       })
       notify(`音频任务 #${response.data.task_id} 已创建`)
+      const nextMobileTab = resolveMobileToolTabAfterSubmit(isMobile)
+      if (nextMobileTab) setMobileToolTab(nextMobileTab)
     } catch (error) {
       notify(error.response?.data?.error || error.message || '音频任务创建失败', 'error')
     } finally {
@@ -1268,6 +1562,8 @@ function App({ onLogout }) {
       setImgTabs([tab])
       setActiveImgTabId(id)
       setAppMode('image')
+      const nextMobileTab = resolveMobileToolTabAfterReuse(isMobile)
+      if (nextMobileTab) setMobileToolTab(nextMobileTab)
       if (appMode === 'tasks') notify(`已复用图片任务 #${task.id} 参数并切换到图片工具`)
     } else if (task.type === 'video') {
       const id = activeTab.id || 1
@@ -1312,11 +1608,11 @@ function App({ onLogout }) {
         prompt: task.prompt || '',
         provider: task.provider === 'cupsy' ? 'cupsy' : 'ark',
         ...(task.provider ? { providerSelection: { provider: task.provider === 'cupsy' ? 'cupsy' : 'ark', profile_id: params.profile_id || null } } : {}),
-        model: params.model || SEEDANCE_20,
+        model: params.model || (task.provider === 'cupsy' ? SEEDANCE_25 : SEEDANCE_20),
         ratio: params.ratio || 'adaptive',
         duration: params.duration ?? 5,
-        resolution: params.resolution || '720p',
-        outputFormat: params.output_format || 'mp4',
+        resolution: params.resolution ? (String(params.resolution).toLowerCase() === '4k' ? '4k' : String(params.resolution)) : '720p',
+        outputFormat: params.output_format ? String(params.output_format).toLowerCase() : 'mp4',
         fast: params.fast || false,
         audio: params.generate_audio !== false,
         returnLastFrame: params.return_last_frame || false,
@@ -1337,36 +1633,55 @@ function App({ onLogout }) {
       setVideoTabs([tab])
       setActiveVideoTabId(id)
       setAppMode('video')
+      const nextMobileTab = resolveMobileToolTabAfterReuse(isMobile)
+      if (nextMobileTab) setMobileToolTab(nextMobileTab)
       if (appMode === 'tasks') notify(`已复用视频任务 #${task.id} 参数并切换到视频工具`)
     } else if (task.type === 'audio') {
       const refs = restoredReferences
-        .filter(reference => ['reference_audio', 'reference_image'].includes(reference.role))
-        .map(reference => ({
-          cupsyAssetId: reference.cupsyAssetId,
-          kind: reference.type,
-          name: reference.name,
-          preview: reference.url,
-          status: 'active',
-        }))
-        .filter(reference => reference.cupsyAssetId)
+        .filter(reference => ['reference_audio', 'reference_video', 'reference_image'].includes(reference.role))
+        .map((reference, index) => {
+          const isLib = !reference.cupsyAssetId && isLibraryMediaUrl(reference.url)
+          return {
+            uid: `restored-audio-${task.id}-${index}`,
+            cupsyAssetId: reference.cupsyAssetId,
+            kind: reference.type,
+            name: reference.name,
+            preview: reference.url,
+            thumbnail: reference.type === 'image'
+              ? (isLib ? `${reference.url}/thumbnail` : reference.url)
+              : reference.type === 'video' && isLib
+                ? `${reference.url}/thumbnail`
+                : null,
+            status: isLib ? 'local' : 'active',
+          }
+        })
+        .filter(reference => reference.cupsyAssetId || isLibraryMediaUrl(reference.preview))
+      const restoredModel = CUPSY_AUDIO_MODELS.includes(params.model) ? params.model : CUPSY_AUDIO_MODEL
+      const restoredRawMode = params.reference_mode
+        || (refs.some(ref => ref.kind === 'image') ? 'image' : refs.length ? 'audio' : 'none')
+      const restoredUiMode = restoredRawMode === 'video' ? 'audio' : restoredRawMode
       updateAudioForm({
         ...DEFAULT_AUDIO_FORM,
         ...(task.provider ? { providerSelection: { provider: task.provider, profile_id: params.profile_id || null } } : {}),
+        model: restoredModel,
         prompt: task.prompt || '',
         outputFormat: params.output_format || 'mp3',
         sampleRate: Number(params.sample_rate) || 44100,
         enableSubtitle: params.enable_subtitle !== false,
+        subtitleFormat: params.subtitle_format || 'srt',
         watermark: Boolean(params.watermark),
-        referenceMode: params.reference_mode || (refs[0]?.kind || 'none'),
-        speaker: params.speaker || '',
+        referenceMode: restoredUiMode,
+        speaker: restoredUiMode === 'image' ? '' : (params.speaker || ''),
         references: refs,
       })
       setAppMode('audio')
+      const nextMobileTab = resolveMobileToolTabAfterReuse(isMobile)
+      if (nextMobileTab) setMobileToolTab(nextMobileTab)
       if (appMode === 'tasks') notify(`已复用音频任务 #${task.id} 参数并切换到音频工具`)
     } else if (task.type === 'layer') {
       notify('图层分解任务不支持回填独立生成表单，请前往「图层」工作室查看或重新分解', 'info')
     }
-  }, [activeImgTab.id, activeTab.id, appMode, notify, setImgTabs, setActiveImgTabId, setVideoTabs, setActiveVideoTabId, setAppMode, updateAudioForm])
+  }, [activeImgTab.id, activeTab.id, appMode, isMobile, notify, setImgTabs, setActiveImgTabId, setVideoTabs, setActiveVideoTabId, setAppMode, updateAudioForm])
 
   const handleDragStart = (e) => {
     e.preventDefault()
@@ -1415,6 +1730,7 @@ function App({ onLogout }) {
     if (appMode === 'video') updateTab(activeTab.id, { prompt })
     else if (appMode === 'audio') updateAudioForm({ prompt })
     else updateImgTab(activeImgTab.id, { prompt })
+    if (isMobile) setMobileToolTab('create')
     setShowPromptCollection(false)
   }
   const handleTogglePromptLibrary = () => {
@@ -1448,49 +1764,104 @@ function App({ onLogout }) {
     else updateImgTab(activeImgTab.id, { prompt })
   }
   const promptMentionItems = currentPromptMentionItems(appMode, activeImgTab, activeTab, audioForm)
+  const activeToolHasWarning = appMode === 'image'
+    ? Boolean(imageActionError)
+    : appMode === 'video'
+      ? Boolean((capabilitiesReady && videoSelectionState.unavailableReason) || videoGuardrail)
+      : appMode === 'audio'
+        ? Boolean((capabilitiesReady && audioSelectionState.unavailableReason) || audioParamError)
+        : false
 
   return (
-    <div ref={appShellRef} className={`app-shell ${appMode === 'canvas' ? 'is-canvas' : ''} bg-nexus-bg text-nexus-text-light font-sans flex flex-col overflow-hidden relative`}>
+    <div ref={appShellRef} className={`app-shell ${appMode === 'canvas' ? 'is-canvas' : ''} ${isMobile ? 'is-mobile' : isTablet ? 'is-tablet' : ''} bg-nexus-bg text-nexus-text-light font-sans flex flex-col overflow-hidden relative`}>
       
       {/* 极简顶栏 */}
       <header className="app-header liquid-glass flex items-center justify-between px-3 z-50 shrink-0">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="brand-mark flex size-8 items-center justify-center">
-              <BrandMark size={20} variant="default" />
+        {isMobile ? (
+          <>
+            <div className="mobile-header-brand">
+              <div className="brand-mark mobile-header-mark">
+                <BrandMark size={18} variant="default" />
+              </div>
+              <h1 className="mobile-header-title">{getMobilePageTitle(appMode)}</h1>
             </div>
-            <div className="leading-tight">
-              <div className="text-sm font-semibold tracking-[-0.01em] text-white">Ink Traces</div>
-              <div className="brand-version text-[11px] text-nexus-muted">视觉创作台</div>
+            <div className="mobile-header-actions">
+              <button
+                type="button"
+                aria-label="全局素材库"
+                data-testid="header-library-button"
+                onClick={() => setShowGlobalLibrary(true)}
+                className={`mobile-header-btn ${showGlobalLibrary ? 'is-active' : ''}`}
+              >
+                <Images size={18} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label="更多功能"
+                aria-expanded={showMobileMenu}
+                data-testid="mobile-header-more"
+                onClick={() => setShowMobileMenu(true)}
+                className={`mobile-header-btn ${showMobileMenu ? 'is-active' : ''}`}
+              >
+                <MoreHorizontal size={20} aria-hidden="true" />
+              </button>
             </div>
-          </div>
-          <SegmentedControl
-            label="生成模式"
-            value={appMode}
-            onChange={changeAppMode}
-            options={[
-              { value: 'canvas', label: '画布', icon: Grid3X3 },
-              { value: 'image', label: '图片', icon: ImageIcon },
-              { value: 'layer', label: '图层', icon: Layers3 },
-              { value: 'video', label: '视频', icon: Film },
-              { value: 'audio', label: '音频', icon: AudioLines },
-              { value: 'tasks', label: '任务中心', icon: ListTodo },
-            ]}
-          />
-        </div>
-        <div className="header-actions flex min-w-0 items-center gap-1.5">
-          <div className="glass-control-group flex items-center gap-0.5">
-            <IconButton label="全局素材库" data-testid="header-library-button" onClick={() => setShowGlobalLibrary(true)} className={showGlobalLibrary ? 'is-active' : ''}><Images size={16} /></IconButton>
-            <IconButton label="接口管理" onClick={() => setShowProviderSettings(true)}><Settings size={16} /></IconButton>
-            <IconButton label="PNG Info" onClick={() => setShowPngInfo(true)}><FileSearch size={16} /></IconButton>
-            <IconButton label="提示词库" data-canvas-rail-toggle="prompts" onClick={handleTogglePromptLibrary} className={(appMode === 'canvas' ? canvasRailPanel === 'prompts' : showPromptCollection) ? 'is-active' : ''}><Library size={16} /></IconButton>
-            <IconButton label="退出登录" onClick={handleLogout}><LogOut size={16} /></IconButton>
-          </div>
-        </div>
+          </>
+        ) : (
+          <>
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex shrink-0 items-center gap-2">
+                <div className="brand-mark flex size-8 items-center justify-center">
+                  <BrandMark size={20} variant="default" />
+                </div>
+                <div className="leading-tight">
+                  <div className="tablet-brand-text text-sm font-semibold tracking-[-0.01em] text-white">Ink Traces</div>
+                  <div className="brand-version text-[11px] text-nexus-muted">视觉创作台</div>
+                </div>
+              </div>
+              <SegmentedControl
+                className={isTablet ? 'tablet-mode-switch' : ''}
+                label="生成模式"
+                value={appMode}
+                onChange={changeAppMode}
+                options={[
+                  { value: 'canvas', label: '画布', icon: Grid3X3 },
+                  { value: 'image', label: '图片', icon: ImageIcon },
+                  { value: 'layer', label: '图层', icon: Layers3 },
+                  { value: 'video', label: '视频', icon: Film },
+                  { value: 'audio', label: '音频', icon: AudioLines },
+                  { value: 'tasks', label: '任务中心', icon: ListTodo },
+                ]}
+              />
+            </div>
+            <div className="header-actions flex min-w-0 items-center gap-1.5">
+              {isTablet && isStandaloneToolMode(appMode) && (
+                <button
+                  type="button"
+                  data-testid="tablet-params-trigger"
+                  aria-expanded={showParamsSheet}
+                  onClick={() => setShowParamsSheet(open => !open)}
+                  className={`tablet-params-trigger ${showParamsSheet ? 'is-active' : ''}`}
+                >
+                  <SlidersHorizontal size={14} aria-hidden="true" />
+                  <span>参数设置</span>
+                  {activeToolHasWarning && <span className="tablet-params-warn-dot" aria-hidden="true" />}
+                </button>
+              )}
+              <div className="glass-control-group flex items-center gap-0.5">
+                <IconButton label="全局素材库" data-testid="header-library-button" onClick={() => setShowGlobalLibrary(true)} className={showGlobalLibrary ? 'is-active' : ''}><Images size={16} /></IconButton>
+                <IconButton label="接口管理" onClick={() => setShowProviderSettings(true)}><Settings size={16} /></IconButton>
+                <IconButton label="PNG Info" onClick={() => setShowPngInfo(true)}><FileSearch size={16} /></IconButton>
+                <IconButton label="提示词库" data-canvas-rail-toggle="prompts" onClick={handleTogglePromptLibrary} className={(appMode === 'canvas' ? canvasRailPanel === 'prompts' : showPromptCollection) ? 'is-active' : ''}><Library size={16} /></IconButton>
+                <IconButton label="退出登录" onClick={handleLogout}><LogOut size={16} /></IconButton>
+              </div>
+            </div>
+          </>
+        )}
       </header>
 
       {/* 主工作区 */}
-      <main className="workspace-main flex-grow relative" style={(appMode === 'canvas' || appMode === 'tasks') ? { display: 'flex', backgroundImage: 'none' } : { '--prompt-user-width': `${panelWidth}px` }}>
+      <main className="workspace-main flex-grow relative" style={(appMode === 'canvas' || appMode === 'tasks' || isMobile) ? { display: 'flex', backgroundImage: 'none' } : { '--prompt-user-width': `${panelWidth}px` }}>
 
       {appMode === 'canvas' ? (
         <React.Suspense fallback={<div className="flex-1" role="status" aria-label="正在载入创作画布" />}>
@@ -1503,80 +1874,33 @@ function App({ onLogout }) {
           refreshToken={taskGalleryRevision}
           onReuseTask={handleLoadTask}
         />
-      ) : appMode === 'image' ? (<>
-        
-        {/* 左侧：提示词输入 */}
-        <section className="prompt-pane relative z-20">
-
-          {/* 编辑器主体 */}
-          <div className="flex-grow flex flex-col min-h-0 relative z-10">
-            <TextToImage 
-              prompt={activeImgTab.prompt} setPrompt={v => { setImageSubmitError(''); updateImgTab(activeImgTab.id, { prompt: v }) }}
-              mentionItems={promptMentionItems}
-              isGenerating={false}
-              onSavePrompt={handleSavePrompt}
-            />
+      ) : appMode === 'image' ? (() => {
+        const imageModelLabel = isSeedream
+          ? (isSeedream55(imageCapabilityModel) ? 'Seedream 5.5' : 'Seedream 5.0 Pro')
+          : ''
+        const imageCostAmount = imageCostEstimate.known
+          ? formatUsdEstimate(imageCostEstimate.estimate)
+          : '费用待估'
+        const imageCostTone = imageCostEstimate.known ? 'default' : 'warn'
+        const imageMobileSummary = buildImageMobileSummary({
+          providerName: activeImageOption?.name || '',
+          modelLabel: imageModelLabel,
+          sizeSummary: imageSizeSummary,
+          refCount: activeImgTab.uploadedImages?.length || 0,
+        })
+        const imageActionAlertNode = imageActionError ? (
+          <div
+            ref={imageActionAlertRef}
+            role="alert"
+            data-testid={capabilitiesReady && imageSelectionState.unavailableReason ? 'image-provider-action-alert' : 'image-generate-error'}
+            className="mb-2 flex items-start gap-2 rounded-md border border-nexus-red/40 bg-[#241316] px-2.5 py-2 text-xs text-nexus-red leading-5"
+          >
+            <CircleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 break-words">{imageActionError}</span>
           </div>
-
-          {/* 执行按钮区 */}
-          <div className="prompt-actions p-3 border-t border-nexus-border z-10">
-            {imageActionError && (
-              <div
-                ref={imageActionAlertRef}
-                role="alert"
-                data-testid={capabilitiesReady && imageSelectionState.unavailableReason ? 'image-provider-action-alert' : 'image-generate-error'}
-                className="mb-2 flex items-start gap-2 rounded-md border border-nexus-red/40 bg-[#241316] px-2.5 py-2 text-xs text-nexus-red leading-5"
-              >
-                <CircleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 break-words">{imageActionError}</span>
-              </div>
-            )}
-            <button
-              onClick={handleGenerate}
-              disabled={!capabilitiesReady || !activeImageOption}
-              title={imageActionError || ''}
-              className="btn btn-primary btn-lg btn-block"
-            >
-              <Play size={14} fill="currentColor" /> <span>生成图片</span>
-            </button>
-          </div>
-
-        </section>
-
-        {/* 拖拽手柄 */}
-        <div
-          onMouseDown={handleDragStart}
-          className="workspace-resizer z-20"
-          role="separator"
-          tabIndex={0}
-          aria-orientation="vertical"
-          aria-valuemin={300}
-          aria-valuemax={560}
-          aria-valuenow={panelWidth}
-          aria-label="调整提示词面板宽度"
-          onKeyDown={handleResizeKeyDown}
-        />
-
-        {/* 中间：生成画布 */}
-        <section className="canvas-pane">
-          <div className="canvas-grid" />
-          <TaskGallery
-            key="image"
-            mode="image"
-            refreshToken={taskGalleryRevision}
-            onReuseTask={handleLoadTask}
-          />
-        </section>
-
-        {/* 右侧：图片参数 */}
-        <aside key="inspector-image" className="inspector-pane pf-panel">
-          <PanelHeader
-            className="inspector-header"
-            icon={ImageIcon}
-            title="图片参数"
-            summary={imageSizeSummary}
-          />
-          <div className="pf-panel-body custom-scrollbar">
+        ) : null
+        const imageParamsSections = (
+          <>
             <PanelSection id="tool-image-provider" title="生成设置">
               <div className="pf-fields">
                 <PanelField label="接口" prefix={<Plug size={14} />}>
@@ -1616,7 +1940,7 @@ function App({ onLogout }) {
                     className="pf-readonly-select"
                   >
                     {isSeedream ? (
-                      <option value={imageModelValue}>{isSeedream55(imageCapabilityModel) ? 'Seedream 5.5' : 'Seedream 5.0 Pro'}</option>
+                      <option value={imageModelValue}>{imageModelLabel}</option>
                     ) : (
                       <option value="">—</option>
                     )}
@@ -1646,33 +1970,78 @@ function App({ onLogout }) {
                 issues={imageIssues}
               />
             </PanelSection>
+          </>
+        )
+        const imageRefsSection = (
+          <PanelSection
+            id="tool-image-refs"
+            title="参考素材"
+            actions={<button type="button" className="btn btn-secondary btn-sm" onClick={openToolLibrary}><Library size={13} /> 素材库</button>}
+          >
+            <div className="flex-grow min-h-0">
+              <ImageToImage
+                uploadedImages={activeImgTab.uploadedImages}
+                createPreviewUrl={createReferencePreview}
+                onPreview={setReferenceMedia}
+                setUploadedImages={value => {
+                  setImageSubmitError('')
+                  updateImgTab(activeImgTab.id, tab => ({
+                    uploadedImages: typeof value === 'function'
+                      ? value(Array.isArray(tab.uploadedImages) ? tab.uploadedImages : [])
+                      : value,
+                  }))
+                }}
+                maxImages={isSeedream ? 10 : 14}
+              />
+            </div>
+          </PanelSection>
+        )
+        const imageCostFooter = (() => {
+          if (imageCostEstimate.known) {
+            const est = imageCostEstimate.estimate
+            const pricing = IMAGE_PRICING[est.model]
+            const billedRefs = Math.max(0, est.referenceCount - pricing.freeInputImages)
+            const refLine = est.referenceCount
+              ? `参考图 ${est.referenceCount} 张${pricing.freeInputImages ? `（首张免费，计 ${billedRefs} 张）` : ''}`
+              : '无参考图'
+            const providerLine = `${pricing.label} · ${isCupsyImage ? 'Cupsy 费率' : 'BytePlus Ark'}`
+            const pixelLine = `${est.width}×${est.height} · ${(est.pixels / 1_000_000).toFixed(2)}M 像素`
+            const noteLine = `${est.sizeAssumed ? 'Auto 按同分辨率 1:1 估算 · ' : ''}估算，非实际扣费`
+            return (
+              <CostEstimateFooter
+                testId="image-cost-estimate"
+                amount={formatUsdEstimate(est)}
+                summaryTitle={[providerLine, pixelLine, refLine, noteLine].join('；')}
+                details={
+                  <div className="pf-cost-detail-list">
+                    <div>{providerLine}</div>
+                    <div>{pixelLine}</div>
+                    <div>{refLine}</div>
+                    <div className="pf-cost-detail-muted">{noteLine}</div>
+                  </div>
+                }
+              />
+            )
+          }
+          const reason = imageCostEstimate.reason || '当前参数暂无法估算'
+          return (
+            <CostEstimateFooter
+              testId="image-cost-estimate"
+              amount="费用待估"
+              tone="warn"
+              summaryTitle={`${reason}；未知费用不计作 $0`}
+              details={
+                <div className="pf-cost-detail-list">
+                  <div>{reason}</div>
+                  <div className="pf-cost-detail-muted">未知费用不计作 $0</div>
+                </div>
+              }
+            />
+          )
+        })()
 
-            {/* SOURCE NODE */}
-            <PanelSection
-              id="tool-image-refs"
-              title="参考素材"
-              actions={<button type="button" className="btn btn-secondary btn-sm" onClick={openToolLibrary}><Library size={13} /> 素材库</button>}
-            >
-              <div className="flex-grow min-h-0">
-                <ImageToImage
-                  uploadedImages={activeImgTab.uploadedImages}
-                  createPreviewUrl={createReferencePreview}
-                  onPreview={setReferenceMedia}
-                  setUploadedImages={value => {
-                    setImageSubmitError('')
-                    updateImgTab(activeImgTab.id, tab => ({
-                      uploadedImages: typeof value === 'function'
-                        ? value(Array.isArray(tab.uploadedImages) ? tab.uploadedImages : [])
-                        : value,
-                    }))
-                  }}
-                  maxImages={isSeedream ? 10 : 14}
-                />
-              </div>
-            </PanelSection>
-          </div>
-
-          {(() => {
+        if (isMobile) {
+          const imageCostMeta = (() => {
             if (imageCostEstimate.known) {
               const est = imageCostEstimate.estimate
               const pricing = IMAGE_PRICING[est.model]
@@ -1683,94 +2052,180 @@ function App({ onLogout }) {
               const providerLine = `${pricing.label} · ${isCupsyImage ? 'Cupsy 费率' : 'BytePlus Ark'}`
               const pixelLine = `${est.width}×${est.height} · ${(est.pixels / 1_000_000).toFixed(2)}M 像素`
               const noteLine = `${est.sizeAssumed ? 'Auto 按同分辨率 1:1 估算 · ' : ''}估算，非实际扣费`
-              return (
-                <CostEstimateFooter
-                  testId="image-cost-estimate"
-                  amount={formatUsdEstimate(est)}
-                  summaryTitle={[providerLine, pixelLine, refLine, noteLine].join('；')}
-                  details={
-                    <div className="pf-cost-detail-list">
-                      <div>{providerLine}</div>
-                      <div>{pixelLine}</div>
-                      <div>{refLine}</div>
-                      <div className="pf-cost-detail-muted">{noteLine}</div>
-                    </div>
-                  }
-                />
-              )
+              return {
+                summaryTitle: [providerLine, pixelLine, refLine, noteLine].join('；'),
+                details: (
+                  <div className="pf-cost-detail-list">
+                    <div>{providerLine}</div>
+                    <div>{pixelLine}</div>
+                    <div>{refLine}</div>
+                    <div className="pf-cost-detail-muted">{noteLine}</div>
+                  </div>
+                ),
+              }
             }
             const reason = imageCostEstimate.reason || '当前参数暂无法估算'
-            return (
-              <CostEstimateFooter
-                testId="image-cost-estimate"
-                amount="费用待估"
-                tone="warn"
-                summaryTitle={`${reason}；未知费用不计作 $0`}
-                details={
-                  <div className="pf-cost-detail-list">
-                    <div>{reason}</div>
-                    <div className="pf-cost-detail-muted">未知费用不计作 $0</div>
-                  </div>
+            return {
+              summaryTitle: `${reason}；未知费用不计作 $0`,
+              details: (
+                <div className="pf-cost-detail-list">
+                  <div>{reason}</div>
+                  <div className="pf-cost-detail-muted">未知费用不计作 $0</div>
+                </div>
+              ),
+            }
+          })()
+          const imageQuickParams = [
+            {
+              id: 'provider',
+              label: imageModelLabel || activeImageOption?.name || '选择接口',
+              primary: true,
+              ariaLabel: '切换图片接口与模型',
+              onClick: () => openMobileParams('provider'),
+            },
+            {
+              id: 'ratio',
+              prefix: '画幅',
+              label: imageParams.ratio === 'custom'
+                ? `${imageParams.custom_width}×${imageParams.custom_height}`
+                : formatRatioShortLabel(imageParams.ratio),
+              ariaLabel: '调整图片画幅比例',
+              onClick: () => openMobileParams('ratio'),
+            },
+            ...(imageParams.ratio !== 'custom' && resolutions.length > 0 ? [{
+              id: 'resolution',
+              label: imageParams.resolution,
+              active: true,
+              isToggle: resolutions.length > 1,
+              ariaLabel: resolutions.length > 1 ? `切换分辨率（当前 ${imageParams.resolution}）` : `分辨率 ${imageParams.resolution}`,
+              onClick: () => {
+                if (resolutions.length > 1) {
+                  const nextRes = nextImageResolution(imageParams.resolution, resolutions)
+                  const next = imageSizePatch(effectiveImageProvider, imageParams, { resolution: nextRes }, imageCapabilityModel)
+                  imageDimensions.sync(next)
+                  changeImageParams(next)
+                } else {
+                  openMobileParams('resolution')
+                }
+              },
+            }] : []),
+          ]
+          return (
+            <>
+              <MobileToolShell
+                activeTab={mobileToolTab}
+                onTabChange={setMobileToolTab}
+                summary={imageMobileSummary}
+                quickParams={imageQuickParams}
+                hasParamWarning={Boolean(imageActionError)}
+                onOpenParams={openMobileParams}
+                refsSection={
+                  <MobileImageRefsStrip
+                    uploadedImages={activeImgTab.uploadedImages}
+                    createPreviewUrl={createReferencePreview}
+                    onPreview={setReferenceMedia}
+                    onOpenLibrary={openToolLibrary}
+                    setUploadedImages={value => {
+                      setImageSubmitError('')
+                      updateImgTab(activeImgTab.id, tab => ({
+                        uploadedImages: typeof value === 'function'
+                          ? value(Array.isArray(tab.uploadedImages) ? tab.uploadedImages : [])
+                          : value,
+                      }))
+                    }}
+                    maxImages={isSeedream ? 10 : 14}
+                  />
+                }
+                promptSection={
+                  <TextToImage
+                    mobile
+                    prompt={activeImgTab.prompt}
+                    setPrompt={v => { setImageSubmitError(''); updateImgTab(activeImgTab.id, { prompt: v }) }}
+                    mentionItems={promptMentionItems}
+                    isGenerating={false}
+                    onSavePrompt={handleSavePrompt}
+                    onOpenPromptLibrary={handleTogglePromptLibrary}
+                  />
+                }
+                actionError={imageActionAlertNode}
+                costAmount={imageCostAmount}
+                costTone={imageCostTone}
+                generateDisabled={!capabilitiesReady || !activeImageOption}
+                generateTitle={imageActionError || ''}
+                onGenerate={handleGenerate}
+                resultsView={
+                  <section className="canvas-pane mobile-results-pane">
+                    <div className="canvas-grid" />
+                    <TaskGallery
+                      key="image"
+                      mode="image"
+                      compactMobile
+                      refreshToken={taskGalleryRevision}
+                      onReuseTask={handleLoadTask}
+                    />
+                  </section>
                 }
               />
-            )
-          })()}
-        </aside>
-
-      </>) : appMode === 'layer' ? (
-        <React.Suspense fallback={<div className="absolute inset-0" role="status" aria-label="正在加载 Layer Studio" />}>
-          <LayerStudio notify={notify} />
-        </React.Suspense>
-      ) : appMode === 'video' ? (
-        /* ============ VIDEO MODE ============ */
-        <>
-          {/* 左侧：视频提示词 */}
-          <section className="prompt-pane relative z-20">
-            <div className="flex-grow flex flex-col min-h-0 relative z-10">
-              <div className="flex-grow flex flex-col min-h-0 relative bg-transparent">
-                <div className="prompt-pane-header flex h-11 shrink-0 items-center justify-between px-4">
-                  <span className="text-xs font-medium text-nexus-text-light">视频提示词</span>
-                  <span className="font-mono text-xs text-nexus-muted">{activeTab.prompt.length}</span>
-                </div>
-                <div className="flex-grow min-h-0 relative overflow-hidden">
-                  <PromptMentionTextarea
-                    aria-label="视频提示词"
-                    value={activeTab.prompt}
-                    onValueChange={prompt => updateTab(activeTab.id, { prompt })}
-                    mentionItems={promptMentionItems}
-                    wrapperClassName="absolute inset-0"
-                    className="absolute inset-0 resize-none overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-4 py-4 text-sm leading-6 text-nexus-text-light outline-none custom-scrollbar placeholder:text-nexus-muted"
-                    spellCheck="true"
-                    placeholder="描述镜头、主体、动作、光线与节奏..."
+              <BottomSheet
+                open={showParamsSheet}
+                onClose={closeMobileParams}
+                title="图片参数"
+                subtitle={imageSizeSummary}
+                height="auto"
+                testId="mobile-params-sheet"
+                className="mobile-params-sheet pf-panel"
+                footer={
+                  <MobileParamsSheetFooter
+                    testId="image-cost-estimate"
+                    amount={imageCostAmount}
+                    tone={imageCostTone}
+                    summaryTitle={imageCostMeta.summaryTitle}
+                    details={imageCostMeta.details}
+                    onDone={closeMobileParams}
                   />
-                </div>
-                <div className="absolute bottom-4 right-4 z-10">
-                  <button
-                    type="button"
-                    aria-label="保存到提示词库"
-                    title="保存到提示词库"
-                    onClick={handleSavePrompt}
-                    disabled={!activeTab.prompt.trim()}
-                    className="btn btn-icon btn-outlined"
-                  >
-                    <Save size={16} />
-                  </button>
-                </div>
-              </div>
+                }
+              >
+                <MobileImageParams
+                  providerSelectionState={imageSelectionState}
+                  capabilitiesReady={capabilitiesReady}
+                  onProviderChange={handleImageProviderChange}
+                  provider={effectiveImageProvider}
+                  model={imageCapabilityModel}
+                  params={imageParams}
+                  onChange={changeImageParams}
+                  references={imageReferences}
+                  dimensions={imageDimensions}
+                  issues={imageIssues}
+                  highlightSection={paramsFocusSection}
+                />
+              </BottomSheet>
+            </>
+          )
+        }
+
+        return (<>
+          {/* 左侧：提示词输入 */}
+          <section className="prompt-pane relative z-20">
+            {/* 编辑器主体 */}
+            <div className="flex-grow flex flex-col min-h-0 relative z-10">
+              <TextToImage
+                prompt={activeImgTab.prompt} setPrompt={v => { setImageSubmitError(''); updateImgTab(activeImgTab.id, { prompt: v }) }}
+                mentionItems={promptMentionItems}
+                isGenerating={false}
+                onSavePrompt={handleSavePrompt}
+              />
             </div>
+
+            {/* 执行按钮区 */}
             <div className="prompt-actions p-3 border-t border-nexus-border z-10">
-              {capabilitiesReady && videoSelectionState.unavailableReason && (
-                <div role="alert" data-testid="video-provider-action-alert" className="mb-2 text-xs text-nexus-red leading-5">
-                  {videoSelectionState.unavailableReason}
-                </div>
-              )}
+              {imageActionAlertNode}
               <button
-                onClick={handleVideoGenerate}
-                disabled={!capabilitiesReady || !activeVideoOption}
-                title={videoSelectionState.unavailableReason || ''}
+                onClick={handleGenerate}
+                disabled={!capabilitiesReady || !activeImageOption}
+                title={imageActionError || ''}
                 className="btn btn-primary btn-lg btn-block"
               >
-                <Play size={14} fill="currentColor" /> <span>生成视频</span>
+                <Play size={14} fill="currentColor" /> <span>生成图片</span>
               </button>
             </div>
           </section>
@@ -1778,7 +2233,6 @@ function App({ onLogout }) {
           {/* 拖拽手柄 */}
           <div
             onMouseDown={handleDragStart}
-            onKeyDown={handleResizeKeyDown}
             className="workspace-resizer z-20"
             role="separator"
             tabIndex={0}
@@ -1787,60 +2241,913 @@ function App({ onLogout }) {
             aria-valuemax={560}
             aria-valuenow={panelWidth}
             aria-label="调整提示词面板宽度"
+            onKeyDown={handleResizeKeyDown}
           />
 
-          {/* 中间：视频画布 */}
+          {/* 中间：生成画布 */}
           <section className="canvas-pane">
             <div className="canvas-grid" />
             <TaskGallery
-              key="video"
-              mode="video"
+              key="image"
+              mode="image"
               refreshToken={taskGalleryRevision}
               onReuseTask={handleLoadTask}
             />
           </section>
 
-          {/* 右侧：视频参数 */}
-          {(() => {
-            const videoSummary = videoOutputSummary({
-              ratio: effectiveVideoRatio,
-              resolution: activeTab.resolution || '720p',
-              duration: effectiveVideoDuration,
+          {/* 右侧：图片参数（桌面固定栏；平板右滑抽屉） */}
+          {isDesktop ? (
+            <aside key="inspector-image" className="inspector-pane pf-panel">
+              <PanelHeader
+                className="inspector-header"
+                icon={ImageIcon}
+                title="图片参数"
+                summary={imageSizeSummary}
+              />
+              <div className="pf-panel-body custom-scrollbar">
+                {imageParamsSections}
+                {imageRefsSection}
+              </div>
+              {imageCostFooter}
+            </aside>
+          ) : (
+            <BottomSheet
+              open={showParamsSheet}
+              onClose={() => setShowParamsSheet(false)}
+              title="图片参数"
+              subtitle={imageSizeSummary}
+              height="full"
+              swipeToClose={false}
+              testId="mobile-params-sheet"
+              className="mobile-params-sheet is-tablet-drawer pf-panel"
+              footer={imageCostFooter}
+            >
+              {imageParamsSections}
+              {imageRefsSection}
+            </BottomSheet>
+          )}
+        </>)
+      })() : appMode === 'layer' ? (
+        <React.Suspense fallback={<div className="absolute inset-0" role="status" aria-label="正在加载 Layer Studio" />}>
+          <LayerStudio notify={notify} />
+        </React.Suspense>
+      ) : appMode === 'video' ? (() => {
+        /* ============ VIDEO MODE ============ */
+        const videoSummary = videoOutputSummary({
+          ratio: effectiveVideoRatio,
+          resolution: effectiveVideoResolution,
+          duration: effectiveVideoDuration,
+          outputFormat: effectiveVideoOutputFormat,
+        })
+        const hasVideoFormatSelect = videoAllowedFormats.length > 1
+        const hasVideoAdvanced = !isSeedance25 || activeVideoProvider === 'ark'
+        const videoAdvancedParts = [
+          !isSeedance25 && activeTab.fast ? '快速' : '',
+          activeVideoProvider === 'ark' && activeTab.returnLastFrame ? '返回尾帧' : '',
+        ].filter(Boolean)
+        const videoAdvancedSummary = videoAdvancedParts.length ? videoAdvancedParts.join(' · ') : '默认'
+        const videoAdvancedAutoOpen = Boolean(
+          (!isSeedance25 && activeTab.fast)
+          || (activeVideoProvider === 'ark' && activeTab.returnLastFrame),
+        )
+        const videoParamError = videoParameterError({
+          model: effectiveVideoModel,
+          provider: activeVideoProvider,
+          resolution: effectiveVideoResolution,
+          ratio: effectiveVideoRatio,
+          duration: effectiveVideoDuration,
+          outputFormat: effectiveVideoOutputFormat,
+        })
+        const videoEstimate = videoParamError
+          ? { known: false, reason: videoParamError }
+          : estimateBytePlusVideoCost({
+            model: effectiveVideoModel,
+            provider: activeVideoProvider,
+            resolution: effectiveVideoResolution,
+            ratio: effectiveVideoRatio,
+            duration: effectiveVideoDuration,
+            fast: activeTab.fast,
+            referenceVideos: activeTab.refVideos,
+          })
+        const videoEstimateKnown = videoEstimate.known !== false
+        const videoCostAmount = videoEstimateKnown ? formatUsdEstimate(videoEstimate) : '费用未知'
+        const outputDuration = videoEstimateKnown
+          ? (videoEstimate.minimumOutputSeconds === videoEstimate.maximumOutputSeconds
+            ? `${videoEstimate.minimumOutputSeconds}s`
+            : `${videoEstimate.minimumOutputSeconds}~${videoEstimate.maximumOutputSeconds}s`)
+          : ''
+        const inputVideo = videoEstimateKnown
+          ? (videoEstimate.hasVideo
+            ? `参考视频 ${videoEstimate.inputVideoSeconds.toFixed(1).replace(/\.0$/, '')}s${videoEstimate.inputDurationAssumed ? '（含 5s 默认值）' : ''}`
+            : '无参考视频')
+          : ''
+        const videoModelRateLine = activeVideoProvider === 'cupsy'
+          ? effectiveVideoModel === SEEDANCE_25_MODERATED ? 'Seedance 2.5 · Cupsy 加强审核' : 'Seedance 2.5 · Cupsy 费率'
+          : isSeedance25 ? `Seedance 2.5 · BytePlus${videoEstimateKnown && videoEstimate.promotionActive ? ' 限时按 72% 计费' : ''}`
+            : activeTab.fast ? 'Seedance 2.0 Fast' : 'Seedance 2.0'
+        const videoSizeLine = videoEstimateKnown
+          ? `${videoEstimate.width}×${videoEstimate.height} · ${outputDuration} · ${videoEstimate.fps}fps`
+          : (videoParamError || '当前分辨率暂无价格资料，暂不估价；不代表免费')
+        const videoTokenLine = videoEstimateKnown
+          ? `≈${formatWanTokens(videoEstimate.minimumTokens, videoEstimate.maximumTokens)}${videoEstimate.ratioAssumed ? ' · Adaptive 按 16:9' : ''} · 估算，非实际扣费`
+          : '估算不可用，不代表免费'
+        const videoRefCount = activeTab.mode === 'keyframe'
+          ? Number(Boolean(activeTab.firstFrame)) + Number(Boolean(activeTab.lastFrame))
+          : activeTab.refImages.length + activeTab.refVideos.length + activeTab.refAudios.length
+        const videoMobileSummary = buildVideoMobileSummary({
+          providerName: activeVideoOption?.name || '',
+          model: effectiveVideoModel,
+          mode: activeTab.mode,
+          ratio: effectiveVideoRatio,
+          resolution: effectiveVideoResolution,
+          duration: effectiveVideoDuration,
+          taskType: effectiveVideoTaskType,
+          isCupsy: activeVideoProvider === 'cupsy',
+          refCount: videoRefCount,
+        })
+        const videoGuardrailNode = videoGuardrail ? (
+          <div
+            className={`pf-video-guardrail ${videoGuardrail.required ? 'is-required' : ''}`}
+            role="status"
+            data-testid="video-adaptive-guardrail"
+            data-severity={videoGuardrail.required ? 'required' : 'advisory'}
+            data-reason={videoGuardrail.reason}
+          >
+            <div className="pf-video-guardrail-head">
+              <AlertTriangle size={14} aria-hidden="true" />
+              <span>{videoGuardrail.message}</span>
+            </div>
+            <div className="pf-video-guardrail-actions">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                data-testid="video-switch-adaptive"
+                onClick={() => updateTab(activeTab.id, { ratio: 'adaptive' })}
+              >
+                {videoGuardrail.actionLabel}
+              </button>
+            </div>
+          </div>
+        ) : null
+        const videoActionAlertNode = capabilitiesReady && videoSelectionState.unavailableReason ? (
+          <div role="alert" data-testid="video-provider-action-alert" className="mb-2 text-xs text-nexus-red leading-5">
+            {videoSelectionState.unavailableReason}
+          </div>
+        ) : null
+        const videoParamsSections = (
+          <>
+            <PanelSection id="tool-video-provider" title="生成设置">
+              <div className="pf-fields">
+                <PanelField label="接口" prefix={<Plug size={14} />}>
+                  <select
+                    aria-label="视频端点"
+                    value={videoSelectionState.selectValue}
+                    disabled={!capabilitiesReady || (!videoSelectionState.options.length && !videoSelectionState.staleOptionLabel)}
+                    onChange={event => handleVideoProviderChange(event.target.value)}
+                  >
+                    {!capabilitiesReady && <option value="">读取中…</option>}
+                    {capabilitiesReady && videoSelectionState.staleOptionLabel && (
+                      <option value={videoSelectionState.selectValue} disabled>
+                        {videoSelectionState.staleOptionLabel}
+                      </option>
+                    )}
+                    {capabilitiesReady && !videoSelectionState.options.length && !videoSelectionState.staleOptionLabel && (
+                      <option value="">暂无可用接口</option>
+                    )}
+                    {videoSelectionState.options.map(option => (
+                      <option key={option.id} value={option.id}>
+                        {option.name}
+                      </option>
+                    ))}
+                  </select>
+                </PanelField>
+                {capabilitiesReady && videoSelectionState.unavailableReason && (
+                  <div role="alert" data-testid="video-provider-alert" className="pf-alert">
+                    {videoSelectionState.unavailableReason}
+                  </div>
+                )}
+                <PanelField label="模型" prefix={<Cpu size={14} />}>
+                  <select
+                    aria-label="视频模型"
+                    value={effectiveVideoModel}
+                    title={effectiveVideoModel === SEEDANCE_25_MODERATED
+                      ? 'Seedance 2.5 Enhanced Moderation'
+                      : effectiveVideoModel === SEEDANCE_25 ? 'Seedance 2.5' : 'Seedance 2.0'}
+                    onChange={e => handleVideoModelChange(e.target.value)}
+                  >
+                    {activeVideoProvider === 'ark' ? (<>
+                      <option value={SEEDANCE_20}>Seedance 2.0</option>
+                      <option value={SEEDANCE_25}>Seedance 2.5</option>
+                    </>) : (<>
+                      <option value={SEEDANCE_25}>Seedance 2.5</option>
+                      <option value={SEEDANCE_25_MODERATED}>2.5 · 加强审核</option>
+                    </>)}
+                  </select>
+                </PanelField>
+                <PanelField label="模式">
+                  <select
+                    aria-label="视频生成模式"
+                    value={activeTab.mode}
+                    onChange={e => {
+                      const mode = e.target.value
+                      updateTab(activeTab.id, tab => ({
+                        mode,
+                        ...(isSeedance25 && mode === 'keyframe' && (tab.firstFrame || tab.lastFrame)
+                          ? { ratio: 'adaptive' }
+                          : {}),
+                      }))
+                    }}
+                  >
+                    <option value="reference">全能参考</option>
+                    <option value="keyframe">首尾帧</option>
+                  </select>
+                </PanelField>
+              </div>
+            </PanelSection>
+
+            <PanelSection id="tool-video-output" title="输出参数" summary={videoSummary}>
+              <div className="pf-fields">
+                <PanelField label="画幅" prefix={<RatioGlyph value={effectiveVideoRatio} />}>
+                  <select
+                    aria-label="视频画幅"
+                    value={effectiveVideoRatio}
+                    disabled={videoRatioLocked}
+                    title={videoRatioLocked ? 'Seedance 2.5 首尾帧模式自动保持首帧比例' : '视频画幅'}
+                    onChange={e => updateTab(activeTab.id, { ratio: e.target.value })}
+                  >
+                    {VIDEO_RATIOS.map(r => (
+                      <option key={r} value={r}>{videoRatioLabel(r)}</option>
+                    ))}
+                  </select>
+                </PanelField>
+                {videoGuardrailNode}
+                <PanelField label="分辨率">
+                  <select
+                    aria-label="视频分辨率"
+                    value={effectiveVideoResolution}
+                    onChange={e => updateTab(activeTab.id, { resolution: e.target.value })}
+                  >
+                    {videoCapabilities.resolutions.map(resolution => (
+                      <option key={resolution} value={resolution}>{videoResolutionLabel(resolution)}</option>
+                    ))}
+                  </select>
+                </PanelField>
+                <PanelField label="时长" prefix={<Clock3 size={14} />}>
+                  <select
+                    aria-label="视频时长"
+                    value={effectiveVideoDuration}
+                    title={isSeedance25 && activeTab.mode === 'reference' && hasReadyReferenceVideo
+                      ? '参考生视频可指定 4–30 秒；视频编辑必须选择 Auto'
+                      : '视频时长'}
+                    onChange={e => updateTab(activeTab.id, { duration: Number(e.target.value) })}
+                  >
+                    {videoDurationOptions.map(d => (
+                      <option key={d} value={d}>{d}s</option>
+                    ))}
+                    <option value={VIDEO_AUTO_DURATION}>
+                      {activeVideoProvider === 'cupsy'
+                        ? 'Auto'
+                        : isSeedance25 && activeTab.mode === 'reference' && hasReadyReferenceVideo
+                          ? 'Auto · 编辑跟随输入'
+                          : 'Auto'}
+                    </option>
+                  </select>
+                </PanelField>
+                {hasVideoFormatSelect && (
+                  <PanelField label="格式">
+                    <select
+                      aria-label="视频输出格式"
+                      value={effectiveVideoOutputFormat}
+                      onChange={e => updateTab(activeTab.id, { outputFormat: e.target.value })}
+                    >
+                      {videoAllowedFormats.map(fmt => (
+                        <option key={fmt} value={fmt}>{videoOutputFormatLabel(fmt)}</option>
+                      ))}
+                    </select>
+                  </PanelField>
+                )}
+                {activeVideoProvider === 'cupsy' && (
+                  <PanelField label="任务类型">
+                    <select
+                      aria-label="任务类型"
+                      disabled={activeTab.mode === 'keyframe'}
+                      title={activeTab.mode === 'keyframe' ? '仅全能参考模式使用任务类型' : '选择生成任务类型'}
+                      value={effectiveVideoTaskType}
+                      onChange={e => {
+                        const nextType = normalizeVideoTaskType(e.target.value)
+                        updateTab(activeTab.id, {
+                          omniReferenceTaskType: nextType,
+                          ...(nextType === 'extend' ? { ratio: 'adaptive' } : {}),
+                        })
+                      }}
+                    >
+                      <option value="auto">自动</option>
+                      <option value="reference">参考生成</option>
+                      <option value="edit">视频编辑</option>
+                      <option value="extend">视频延长</option>
+                    </select>
+                  </PanelField>
+                )}
+                <PanelToggle
+                  label="输出音频"
+                  checked={activeTab.audio}
+                  onChange={audio => updateTab(activeTab.id, { audio })}
+                />
+                {hasVideoAdvanced && (
+                  <CollapsibleAdvanced
+                    storageKey={VIDEO_TOOL_ADVANCED_KEY}
+                    summary={videoAdvancedSummary}
+                    autoOpen={videoAdvancedAutoOpen}
+                  >
+                    {!isSeedance25 && (
+                      <PanelToggle
+                        label="快速模式"
+                        hint={!activeVideoFastAvailable ? '未配置' : null}
+                        title={activeVideoFastAvailable ? '' : '需要配置 Ark Fast endpoint ID'}
+                        checked={activeTab.fast}
+                        disabled={!activeVideoFastAvailable}
+                        onChange={fast => updateTab(activeTab.id, { fast })}
+                      />
+                    )}
+                    {activeVideoProvider === 'ark' && (
+                      <PanelToggle
+                        label="返回尾帧"
+                        checked={activeTab.returnLastFrame}
+                        onChange={returnLastFrame => updateTab(activeTab.id, { returnLastFrame })}
+                      />
+                    )}
+                  </CollapsibleAdvanced>
+                )}
+              </div>
+            </PanelSection>
+          </>
+        )
+        const videoRefsSection = (
+          <PanelSection
+            id="tool-video-refs"
+            title={activeTab.mode === 'keyframe' ? '关键帧' : '参考素材'}
+            actions={
+              <button type="button" className="btn btn-secondary btn-sm" onClick={openToolLibrary}>
+                <Library size={13} /> 素材库
+              </button>
+            }
+          >
+            {activeTab.mode === 'keyframe' ? (
+              <div className="flex-grow flex gap-3">
+                <div
+                  className="video-material-drop-zone flex w-[120px] flex-col"
+                  data-testid="video-first-frame-drop-zone"
+                  data-dragging="false"
+                  {...videoDropZoneHandlers(files => setVideoKeyframeFile(activeTab.id, 'firstFrame', files))}
+                >
+                  <span className="mb-1.5 text-xs text-nexus-text">首帧</span>
+                  {activeTab.firstFrame ? (
+                    <div className="w-[120px] h-[120px] relative group rounded overflow-hidden border border-nexus-border">
+                      <button
+                        type="button"
+                        aria-label="打开首帧全图"
+                        title="查看全图"
+                        onClick={() => setReferenceMedia({ type: 'image', src: activeTab.firstFrame.preview, name: activeTab.firstFrame.file?.name || '首帧' })}
+                        className="absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-green"
+                      >
+                        <img src={activeTab.firstFrame.thumbnail || activeTab.firstFrame.preview} className="w-full h-full object-cover" alt="首帧" />
+                        <Maximize2 size={13} className="absolute bottom-1 left-1 text-white opacity-0 drop-shadow transition-opacity group-hover:opacity-100" />
+                      </button>
+                      <button type="button" aria-label="删除首帧" title="删除首帧" onClick={() => updateTab(activeTab.id, { firstFrame: null })}
+                        className="ref-delete-btn absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-white transition-colors hover:bg-nexus-red">
+                        <X size={10} />
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="flex h-[120px] w-[120px] cursor-pointer flex-col items-center justify-center gap-2 rounded border border-dashed border-nexus-border text-xs text-nexus-text transition-colors hover:border-nexus-green hover:bg-nexus-green/5 hover:text-nexus-green">
+                      <Plus size={16} /> 添加
+                      <input aria-label="上传首帧" type="file" accept="image/*" className="hidden" onChange={event => {
+                        setVideoKeyframeFile(activeTab.id, 'firstFrame', event.target.files)
+                        event.target.value = ''
+                      }} />
+                    </label>
+                  )}
+                </div>
+                <div
+                  className="video-material-drop-zone flex w-[120px] flex-col"
+                  data-testid="video-last-frame-drop-zone"
+                  data-dragging="false"
+                  {...videoDropZoneHandlers(files => setVideoKeyframeFile(activeTab.id, 'lastFrame', files))}
+                >
+                  <span className="mb-1.5 text-xs text-nexus-text">尾帧</span>
+                  {activeTab.lastFrame ? (
+                    <div className="w-[120px] h-[120px] relative group rounded overflow-hidden border border-nexus-border">
+                      <button
+                        type="button"
+                        aria-label="打开尾帧全图"
+                        title="查看全图"
+                        onClick={() => setReferenceMedia({ type: 'image', src: activeTab.lastFrame.preview, name: activeTab.lastFrame.file?.name || '尾帧' })}
+                        className="absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-green"
+                      >
+                        <img src={activeTab.lastFrame.thumbnail || activeTab.lastFrame.preview} className="w-full h-full object-cover" alt="尾帧" />
+                        <Maximize2 size={13} className="absolute bottom-1 left-1 text-white opacity-0 drop-shadow transition-opacity group-hover:opacity-100" />
+                      </button>
+                      <button type="button" aria-label="删除尾帧" title="删除尾帧" onClick={() => updateTab(activeTab.id, { lastFrame: null })}
+                        className="ref-delete-btn absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-white transition-colors hover:bg-nexus-red">
+                        <X size={10} />
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="flex h-[120px] w-[120px] cursor-pointer flex-col items-center justify-center gap-2 rounded border border-dashed border-nexus-border text-xs text-nexus-text transition-colors hover:border-nexus-green hover:bg-nexus-green/5 hover:text-nexus-green">
+                      <Plus size={16} /> 添加
+                      <input aria-label="上传尾帧" type="file" accept="image/*" className="hidden" onChange={event => {
+                        setVideoKeyframeFile(activeTab.id, 'lastFrame', event.target.files)
+                        event.target.value = ''
+                      }} />
+                    </label>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="video-omni-refs-grid grid flex-grow grid-cols-3 gap-2">
+                {/* Reference images */}
+                <div
+                  className="video-material-drop-zone flex min-w-0 flex-col"
+                  data-testid="video-reference-images-drop-zone"
+                  data-dragging="false"
+                  {...videoDropZoneHandlers(files => addVideoReferenceImages(activeTab.id, files))}
+                >
+                  <span className="mb-1.5 truncate text-xs text-nexus-text" title={`图片（最多 ${videoCapabilities.maxRefImages} 个）`}>图片 · {videoCapabilities.maxRefImages}</span>
+                  <div className="flex-grow flex gap-1.5 flex-wrap items-start">
+                    {activeTab.refImages.map((img, i) => (
+                      <SortableReferenceItem
+                        key={i}
+                        listId="video-reference-images"
+                        index={i}
+                        itemCount={activeTab.refImages.length}
+                        label="视频参考图片"
+                        onMove={(fromIndex, toIndex) => moveVideoReference(activeTab.id, 'refImages', fromIndex, toIndex)}
+                        testId={`video-reference-image-item-${i}`}
+                        className="group h-14 w-14 shrink-0 overflow-hidden rounded border border-nexus-border"
+                      >
+                        <button
+                          type="button"
+                          aria-label={`打开视频参考图片 ${i + 1}`}
+                          title="查看全图"
+                          onClick={() => setReferenceMedia({ type: 'image', src: img.preview, name: img.name || `参考图片 ${i + 1}` })}
+                          className="absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-green"
+                        >
+                          <img src={img.thumbnail || img.preview} className="w-full h-full object-cover" alt={`视频参考图片 ${i + 1}`} />
+                          <Maximize2 size={10} className="absolute bottom-1 left-1 text-white opacity-0 drop-shadow transition-opacity group-hover:opacity-100" />
+                        </button>
+                        <button type="button" aria-label={`删除参考图片 ${i + 1}`} title="删除" onClick={() => updateTab(activeTab.id, { refImages: activeTab.refImages.filter((_, j) => j !== i) })}
+                          className="ref-delete-btn absolute right-0.5 top-0.5 z-10 rounded bg-black/75 p-0.5 text-white transition-colors hover:bg-nexus-red">
+                          <X size={8} />
+                        </button>
+                      </SortableReferenceItem>
+                    ))}
+                    {activeTab.refImages.length < videoCapabilities.maxRefImages && (
+                      <label className="w-14 h-14 shrink-0 border border-dashed border-nexus-border rounded flex items-center justify-center text-nexus-text hover:text-nexus-green hover:border-nexus-green transition-colors cursor-pointer text-xs font-mono">
+                        <Plus size={14} />
+                        <input aria-label="上传参考图片" type="file" accept="image/*" multiple className="hidden" onChange={event => {
+                          addVideoReferenceImages(activeTab.id, event.target.files)
+                          event.target.value = ''
+                        }} />
+                      </label>
+                    )}
+                  </div>
+                </div>
+                {/* Reference videos */}
+                <div
+                  className="video-material-drop-zone flex min-w-0 flex-col"
+                  data-testid="video-reference-videos-drop-zone"
+                  data-dragging="false"
+                  {...videoDropZoneHandlers(files => addVideoReferenceVideos(activeTab.id, files))}
+                >
+                  <span className="mb-1.5 truncate text-xs text-nexus-text" title={`视频（最多 ${videoCapabilities.maxRefVideos} 个）`}>视频 · {videoCapabilities.maxRefVideos}</span>
+                  <div className="flex-grow flex gap-1.5 flex-wrap items-start">
+                    {activeTab.refVideos.map((vid, i) => (
+                      <SortableReferenceItem
+                        key={vid.uid || i}
+                        listId="video-reference-videos"
+                        index={i}
+                        itemCount={activeTab.refVideos.length}
+                        label="参考视频"
+                        onMove={(fromIndex, toIndex) => moveVideoReference(activeTab.id, 'refVideos', fromIndex, toIndex)}
+                        testId={`video-reference-video-item-${i}`}
+                        className="group flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded border border-nexus-border bg-[#111]"
+                      >
+                        <button
+                          type="button"
+                          disabled={vid.uploading || !vid.url}
+                          aria-label={`播放参考视频 ${i + 1}`}
+                          title={vid.uploading ? '视频上传中' : '播放视频'}
+                          onClick={() => setReferenceMedia({ type: 'video', src: vid.url, name: vid.name || `参考视频 ${i + 1}` })}
+                          className="absolute inset-0 flex items-center justify-center outline-none enabled:cursor-pointer focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-green disabled:cursor-default"
+                        >
+                          {vid.uploading ? (
+                            <div className="absolute inset-0 flex items-center justify-center">
+                              <div className="w-10 h-1 bg-[#333] rounded overflow-hidden">
+                                <div className="h-full bg-nexus-green transition-all" style={{ width: `${vid.progress || 0}%` }}></div>
+                              </div>
+                            </div>
+                          ) : vid.thumbnail ? (
+                            <img src={vid.thumbnail} className="w-full h-full object-cover" alt={`参考视频 ${i + 1}`} />
+                          ) : (
+                            <Film size={14} className="text-nexus-green" />
+                          )}
+                          <span className="absolute bottom-0.5 w-full truncate text-center font-mono text-[8px] text-nexus-text">{vid.name?.slice(0, 6)}</span>
+                        </button>
+                        <button type="button" aria-label={`删除参考视频 ${i + 1}`} title="删除" onClick={() => {
+                          if (vid.url && !vid.cupsyAssetId && vid.url.includes('/api/upload_video/')) {
+                            axios.delete('/api/upload_video', { data: { url: vid.url } }).catch(() => {})
+                          }
+                          updateTab(activeTab.id, { refVideos: activeTab.refVideos.filter((_, j) => j !== i) })
+                        }}
+                          className="ref-delete-btn absolute right-0.5 top-0.5 z-10 rounded bg-black/75 p-0.5 text-white transition-colors hover:bg-nexus-red">
+                          <X size={8} />
+                        </button>
+                      </SortableReferenceItem>
+                    ))}
+                    {activeTab.refVideos.length < videoCapabilities.maxRefVideos && (
+                      <label className="w-14 h-14 shrink-0 border border-dashed border-nexus-border rounded flex items-center justify-center text-nexus-text hover:text-nexus-green hover:border-nexus-green transition-colors cursor-pointer text-xs font-mono">
+                        <Plus size={14} />
+                        <input aria-label="上传参考视频" type="file" accept="video/mp4,video/quicktime" multiple className="hidden" onChange={event => {
+                          addVideoReferenceVideos(activeTab.id, event.target.files)
+                          event.target.value = ''
+                        }} />
+                      </label>
+                    )}
+                  </div>
+                </div>
+                {/* Reference audio */}
+                <div
+                  className="video-material-drop-zone flex min-w-0 flex-col"
+                  data-testid="video-reference-audios-drop-zone"
+                  data-dragging="false"
+                  {...videoDropZoneHandlers(files => addVideoReferenceAudios(activeTab.id, files))}
+                >
+                  <span className="mb-1.5 truncate text-xs text-nexus-text" title={`音频（最多 ${videoCapabilities.maxRefAudios} 个）`}>音频 · {videoCapabilities.maxRefAudios}</span>
+                  <div className="flex-grow flex gap-1.5 flex-wrap items-start">
+                    {activeTab.refAudios.map((aud, i) => (
+                      <SortableReferenceItem
+                        key={i}
+                        listId="video-reference-audios"
+                        index={i}
+                        itemCount={activeTab.refAudios.length}
+                        label="参考音频"
+                        onMove={(fromIndex, toIndex) => moveVideoReference(activeTab.id, 'refAudios', fromIndex, toIndex)}
+                        testId={`video-reference-audio-item-${i}`}
+                        className="group flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded border border-nexus-border bg-[#111]"
+                      >
+                        <button
+                          type="button"
+                          aria-label={`播放参考音频 ${i + 1}`}
+                          title="播放音频"
+                          onClick={() => setReferenceMedia({
+                            type: 'audio',
+                            src: aud.preview || aud.url,
+                            file: aud.file,
+                            name: aud.file?.name || aud.name || `参考音频 ${i + 1}`,
+                          })}
+                          className="absolute inset-0 flex cursor-pointer items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-cyan"
+                        >
+                          <AudioLines size={15} className="text-nexus-cyan" />
+                          <span className="absolute bottom-0.5 w-full truncate text-center font-mono text-[8px] text-nexus-text">{(aud.file?.name || aud.name || 'audio').slice(0, 6)}</span>
+                        </button>
+                        <button type="button" aria-label={`删除参考音频 ${i + 1}`} title="删除" onClick={() => updateTab(activeTab.id, { refAudios: activeTab.refAudios.filter((_, j) => j !== i) })}
+                          className="ref-delete-btn absolute right-0.5 top-0.5 z-10 rounded bg-black/75 p-0.5 text-white transition-colors hover:bg-nexus-red">
+                          <X size={8} />
+                        </button>
+                      </SortableReferenceItem>
+                    ))}
+                    {activeTab.refAudios.length < videoCapabilities.maxRefAudios && (
+                      <label className="w-14 h-14 shrink-0 border border-dashed border-nexus-border rounded flex items-center justify-center text-nexus-text hover:text-nexus-green hover:border-nexus-green transition-colors cursor-pointer text-xs font-mono">
+                        <Plus size={14} />
+                        <input aria-label="上传参考音频" type="file" accept="audio/wav,audio/mp3,audio/mpeg" multiple className="hidden" onChange={event => {
+                          addVideoReferenceAudios(activeTab.id, event.target.files)
+                          event.target.value = ''
+                        }} />
+                      </label>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </PanelSection>
+        )
+        const videoCostFooter = (
+          <CostEstimateFooter
+            testId="video-cost-estimate"
+            amount={videoCostAmount}
+            tone={videoEstimateKnown ? 'default' : 'muted'}
+            summaryTitle={[videoModelRateLine, videoSizeLine, inputVideo, videoTokenLine].filter(Boolean).join('；')}
+            details={
+              <div className="pf-cost-detail-list">
+                <div>{videoModelRateLine}</div>
+                <div>{videoSizeLine}</div>
+                {inputVideo && <div>{inputVideo}</div>}
+                <div className="pf-cost-detail-muted">{videoTokenLine}</div>
+              </div>
+            }
+          />
+        )
+
+        if (isMobile) {
+          const handleMobileVideoModeChange = mode => {
+            updateTab(activeTab.id, tab => ({
+              mode,
+              ...(isSeedance25 && mode === 'keyframe' && (tab.firstFrame || tab.lastFrame)
+                ? { ratio: 'adaptive' }
+                : {}),
+            }))
+          }
+          const handleMobileVideoTaskTypeChange = type => {
+            const nextType = normalizeVideoTaskType(type)
+            updateTab(activeTab.id, {
+              omniReferenceTaskType: nextType,
+              ...(nextType === 'extend' ? { ratio: 'adaptive' } : {}),
             })
-            const hasVideoAdvanced = !isSeedance25 || activeVideoProvider === 'ark'
-            const videoAdvancedParts = [
-              !isSeedance25 && activeTab.fast ? '快速' : '',
-              isSeedance25 && activeVideoProvider === 'ark' ? (activeTab.outputFormat || 'mp4').toUpperCase() : '',
-              activeVideoProvider === 'ark' && activeTab.returnLastFrame ? '返回尾帧' : '',
-            ].filter(Boolean)
-            const videoAdvancedSummary = videoAdvancedParts.length ? videoAdvancedParts.join(' · ') : '默认'
-            const videoAdvancedAutoOpen = Boolean(
-              (!isSeedance25 && activeTab.fast)
-              || (isSeedance25 && activeVideoProvider === 'ark' && activeTab.outputFormat === 'mov')
-              || (activeVideoProvider === 'ark' && activeTab.returnLastFrame),
-            )
-            const videoEstimate = estimateBytePlusVideoCost({
-              model: effectiveVideoModel,
-              provider: activeVideoProvider,
-              resolution: activeTab.resolution,
-              ratio: effectiveVideoRatio,
-              duration: effectiveVideoDuration,
-              fast: activeTab.fast,
-              referenceVideos: activeTab.refVideos,
-            })
-            const outputDuration = videoEstimate.minimumOutputSeconds === videoEstimate.maximumOutputSeconds
-              ? `${videoEstimate.minimumOutputSeconds}s`
-              : `${videoEstimate.minimumOutputSeconds}~${videoEstimate.maximumOutputSeconds}s`
-            const inputVideo = videoEstimate.hasVideo
-              ? `参考视频 ${videoEstimate.inputVideoSeconds.toFixed(1).replace(/\.0$/, '')}s${videoEstimate.inputDurationAssumed ? '（含 5s 默认值）' : ''}`
-              : '无参考视频'
-            const videoModelRateLine = activeVideoProvider === 'cupsy'
-              ? effectiveVideoModel === SEEDANCE_25_MODERATED ? 'Seedance 2.5 · Cupsy 加强审核' : 'Seedance 2.5 · Cupsy 费率'
-              : isSeedance25 ? `Seedance 2.5 · BytePlus${videoEstimate.promotionActive ? ' 限时按 72% 计费' : ''}`
-                : activeTab.fast ? 'Seedance 2.0 Fast' : 'Seedance 2.0'
-            const videoSizeLine = `${videoEstimate.width}×${videoEstimate.height} · ${outputDuration} · ${videoEstimate.fps}fps`
-            const videoTokenLine = `≈${formatWanTokens(videoEstimate.minimumTokens, videoEstimate.maximumTokens)}${videoEstimate.ratioAssumed ? ' · Adaptive 按 16:9' : ''} · 估算，非实际扣费`
-            return (
+          }
+          const videoQuickParams = [
+            {
+              id: 'model',
+              label: formatVideoModelShortName(effectiveVideoModel),
+              primary: true,
+              ariaLabel: '切换视频接口与模型',
+              onClick: () => openMobileParams('model'),
+            },
+            {
+              id: 'ratio',
+              label: formatRatioShortLabel(effectiveVideoRatio),
+              ariaLabel: '调整视频画幅',
+              onClick: () => openMobileParams('ratio'),
+            },
+            {
+              id: 'duration',
+              label: effectiveVideoDuration === VIDEO_AUTO_DURATION ? '自动时长' : `${effectiveVideoDuration}s`,
+              ariaLabel: '调整视频时长',
+              onClick: () => openMobileParams('duration'),
+            },
+            {
+              id: 'resolution',
+              label: videoResolutionLabel(effectiveVideoResolution),
+              ariaLabel: '调整视频分辨率',
+              onClick: () => openMobileParams('resolution'),
+            },
+            ...(hasVideoFormatSelect ? [{
+              id: 'format',
+              label: videoOutputFormatLabel(effectiveVideoOutputFormat),
+              ariaLabel: '调整视频输出格式',
+              onClick: () => openMobileParams('format'),
+            }] : []),
+            {
+              id: 'audio',
+              label: activeTab.audio ? '音频开' : '静音',
+              icon: activeTab.audio ? <Volume2 size={13} /> : <VolumeX size={13} />,
+              active: Boolean(activeTab.audio),
+              isToggle: true,
+              ariaLabel: activeTab.audio ? '关闭视频输出音频' : '开启视频输出音频',
+              onClick: () => updateTab(activeTab.id, { audio: !activeTab.audio }),
+            },
+          ]
+          return (
+            <>
+              <MobileToolShell
+                activeTab={mobileToolTab}
+                onTabChange={setMobileToolTab}
+                summary={videoMobileSummary}
+                quickParams={videoQuickParams}
+                hasParamWarning={Boolean((capabilitiesReady && videoSelectionState.unavailableReason) || videoGuardrail)}
+                onOpenParams={openMobileParams}
+                inlineBanner={!showParamsSheet ? videoGuardrailNode : null}
+                refsSection={
+                  <MobileVideoRefsStrip
+                    mode={activeTab.mode}
+                    onModeChange={handleMobileVideoModeChange}
+                    isCupsy={activeVideoProvider === 'cupsy'}
+                    taskType={effectiveVideoTaskType}
+                    onTaskTypeChange={handleMobileVideoTaskTypeChange}
+                    firstFrame={activeTab.firstFrame}
+                    lastFrame={activeTab.lastFrame}
+                    onSetKeyframe={(field, files) => setVideoKeyframeFile(activeTab.id, field, files)}
+                    onClearKeyframe={field => updateTab(activeTab.id, { [field]: null })}
+                    refImages={activeTab.refImages}
+                    refVideos={activeTab.refVideos}
+                    refAudios={activeTab.refAudios}
+                    maxRefImages={videoCapabilities.maxRefImages}
+                    maxRefVideos={videoCapabilities.maxRefVideos}
+                    maxRefAudios={videoCapabilities.maxRefAudios}
+                    onAddRefImages={files => addVideoReferenceImages(activeTab.id, files)}
+                    onRemoveRefImage={index => updateTab(activeTab.id, { refImages: activeTab.refImages.filter((_, j) => j !== index) })}
+                    onAddRefVideos={files => addVideoReferenceVideos(activeTab.id, files)}
+                    onRemoveRefVideo={(index, vid) => {
+                      if (vid?.url && !vid.cupsyAssetId && vid.url.includes('/api/upload_video/')) {
+                        axios.delete('/api/upload_video', { data: { url: vid.url } }).catch(() => {})
+                      }
+                      updateTab(activeTab.id, { refVideos: activeTab.refVideos.filter((_, j) => j !== index) })
+                    }}
+                    onAddRefAudios={files => addVideoReferenceAudios(activeTab.id, files)}
+                    onRemoveRefAudio={index => updateTab(activeTab.id, { refAudios: activeTab.refAudios.filter((_, j) => j !== index) })}
+                    onPreview={setReferenceMedia}
+                    onOpenLibrary={openToolLibrary}
+                  />
+                }
+                promptSection={
+                  <div className="mobile-tool-card mobile-tool-prompt-card" data-testid="mobile-prompt-card">
+                    <div className="mobile-prompt-head">
+                      <div className="mobile-prompt-head-left">
+                        <span className="mobile-prompt-title">视频提示词</span>
+                        <span className="mobile-prompt-count">{activeTab.prompt.length}</span>
+                      </div>
+                      <div className="mobile-prompt-head-actions">
+                        <button
+                          type="button"
+                          aria-label="打开提示词库"
+                          onClick={handleTogglePromptLibrary}
+                          className="mobile-prompt-quick-btn"
+                        >
+                          <Library size={13} aria-hidden="true" />
+                          <span>词库</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="保存到提示词库"
+                          title="保存到提示词库"
+                          onClick={handleSavePrompt}
+                          disabled={!activeTab.prompt.trim()}
+                          className="mobile-prompt-quick-btn"
+                        >
+                          <Save size={13} aria-hidden="true" />
+                          <span>保存</span>
+                        </button>
+                      </div>
+                    </div>
+                    <PromptMentionTextarea
+                      aria-label="视频提示词"
+                      value={activeTab.prompt}
+                      onValueChange={prompt => updateTab(activeTab.id, { prompt })}
+                      mentionItems={promptMentionItems}
+                      wrapperClassName="mobile-prompt-editor-wrap"
+                      className="mobile-prompt-textarea"
+                      spellCheck="true"
+                      placeholder="描述镜头、主体、动作、光线与节奏...（输入 @ 可引用参考素材）"
+                    />
+                  </div>
+                }
+                actionError={videoActionAlertNode}
+                costAmount={videoCostAmount}
+                costTone={videoEstimateKnown ? 'default' : 'muted'}
+                generateDisabled={!capabilitiesReady || !activeVideoOption}
+                generateTitle={videoSelectionState.unavailableReason || ''}
+                onGenerate={handleVideoGenerate}
+                resultsView={
+                  <section className="canvas-pane mobile-results-pane">
+                    <div className="canvas-grid" />
+                    <TaskGallery
+                      key="video"
+                      mode="video"
+                      compactMobile
+                      refreshToken={taskGalleryRevision}
+                      onReuseTask={handleLoadTask}
+                    />
+                  </section>
+                }
+              />
+              <BottomSheet
+                open={showParamsSheet}
+                onClose={closeMobileParams}
+                title="视频参数"
+                subtitle={videoSummary}
+                height="auto"
+                testId="mobile-params-sheet"
+                className="mobile-params-sheet pf-panel"
+                footer={
+                  <MobileParamsSheetFooter
+                    testId="video-cost-estimate"
+                    amount={videoCostAmount}
+                    tone={videoEstimateKnown ? 'default' : 'muted'}
+                    summaryTitle={[videoModelRateLine, videoSizeLine, inputVideo, videoTokenLine].filter(Boolean).join('；')}
+                    details={
+                      <div className="pf-cost-detail-list">
+                        <div>{videoModelRateLine}</div>
+                        <div>{videoSizeLine}</div>
+                        {inputVideo && <div>{inputVideo}</div>}
+                        <div className="pf-cost-detail-muted">{videoTokenLine}</div>
+                      </div>
+                    }
+                    onDone={closeMobileParams}
+                  />
+                }
+              >
+                <MobileVideoParams
+                  providerSelectionState={videoSelectionState}
+                  capabilitiesReady={capabilitiesReady}
+                  onProviderChange={handleVideoProviderChange}
+                  provider={activeVideoProvider}
+                  model={effectiveVideoModel}
+                  onModelChange={handleVideoModelChange}
+                  mode={activeTab.mode}
+                  onModeChange={handleMobileVideoModeChange}
+                  ratio={effectiveVideoRatio}
+                  ratioLocked={videoRatioLocked}
+                  onRatioChange={ratio => updateTab(activeTab.id, { ratio })}
+                  resolution={effectiveVideoResolution}
+                  onResolutionChange={resolution => updateTab(activeTab.id, { resolution })}
+                  duration={effectiveVideoDuration}
+                  onDurationChange={duration => updateTab(activeTab.id, { duration: Number(duration) })}
+                  taskType={effectiveVideoTaskType}
+                  onTaskTypeChange={handleMobileVideoTaskTypeChange}
+                  audio={activeTab.audio}
+                  onAudioChange={audio => updateTab(activeTab.id, { audio })}
+                  fast={activeTab.fast}
+                  fastAvailable={activeVideoFastAvailable}
+                  onFastChange={fast => updateTab(activeTab.id, { fast })}
+                  outputFormat={effectiveVideoOutputFormat}
+                  onOutputFormatChange={outputFormat => updateTab(activeTab.id, { outputFormat })}
+                  returnLastFrame={activeTab.returnLastFrame}
+                  onReturnLastFrameChange={returnLastFrame => updateTab(activeTab.id, { returnLastFrame })}
+                  hasReadyReferenceVideo={hasReadyReferenceVideo}
+                  guardrail={videoGuardrail}
+                  onSwitchAdaptive={() => updateTab(activeTab.id, { ratio: 'adaptive' })}
+                  highlightSection={paramsFocusSection}
+                />
+              </BottomSheet>
+            </>
+          )
+        }
+
+        return (
+          <>
+            {/* 左侧：视频提示词 */}
+            <section className="prompt-pane relative z-20">
+              <div className="flex-grow flex flex-col min-h-0 relative z-10">
+                <div className="flex-grow flex flex-col min-h-0 relative bg-transparent">
+                  <div className="prompt-pane-header flex h-11 shrink-0 items-center justify-between px-4">
+                    <span className="text-xs font-medium text-nexus-text-light">视频提示词</span>
+                    <span className="font-mono text-xs text-nexus-muted">{activeTab.prompt.length}</span>
+                  </div>
+                  <div className="flex-grow min-h-0 relative overflow-hidden">
+                    <PromptMentionTextarea
+                      aria-label="视频提示词"
+                      value={activeTab.prompt}
+                      onValueChange={prompt => updateTab(activeTab.id, { prompt })}
+                      mentionItems={promptMentionItems}
+                      wrapperClassName="absolute inset-0"
+                      className="absolute inset-0 resize-none overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-4 py-4 text-sm leading-6 text-nexus-text-light outline-none custom-scrollbar placeholder:text-nexus-muted"
+                      spellCheck="true"
+                      placeholder="描述镜头、主体、动作、光线与节奏..."
+                    />
+                  </div>
+                  <div className="absolute bottom-4 right-4 z-10">
+                    <button
+                      type="button"
+                      aria-label="保存到提示词库"
+                      title="保存到提示词库"
+                      onClick={handleSavePrompt}
+                      disabled={!activeTab.prompt.trim()}
+                      className="btn btn-icon btn-outlined"
+                    >
+                      <Save size={16} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div className="prompt-actions p-3 border-t border-nexus-border z-10">
+                {videoActionAlertNode}
+                <button
+                  onClick={handleVideoGenerate}
+                  disabled={!capabilitiesReady || !activeVideoOption}
+                  title={videoSelectionState.unavailableReason || ''}
+                  className="btn btn-primary btn-lg btn-block"
+                >
+                  <Play size={14} fill="currentColor" /> <span>生成视频</span>
+                </button>
+              </div>
+            </section>
+
+            {/* 拖拽手柄 */}
+            <div
+              onMouseDown={handleDragStart}
+              onKeyDown={handleResizeKeyDown}
+              className="workspace-resizer z-20"
+              role="separator"
+              tabIndex={0}
+              aria-orientation="vertical"
+              aria-valuemin={300}
+              aria-valuemax={560}
+              aria-valuenow={panelWidth}
+              aria-label="调整提示词面板宽度"
+            />
+
+            {/* 中间：视频画布 */}
+            <section className="canvas-pane">
+              <div className="canvas-grid" />
+              <TaskGallery
+                key="video"
+                mode="video"
+                refreshToken={taskGalleryRevision}
+                onReuseTask={handleLoadTask}
+              />
+            </section>
+
+            {/* 右侧：视频参数（桌面固定栏；平板右滑抽屉） */}
+            {isDesktop ? (
               <aside key="inspector-video" className="inspector-pane pf-panel">
                 <PanelHeader
                   className="inspector-header"
@@ -1849,554 +3156,629 @@ function App({ onLogout }) {
                   summary={videoSummary}
                 />
                 <div className="pf-panel-body custom-scrollbar">
-                  <PanelSection id="tool-video-provider" title="生成设置">
-                    <div className="pf-fields">
-                      <PanelField label="接口" prefix={<Plug size={14} />}>
-                        <select
-                          aria-label="视频端点"
-                          value={videoSelectionState.selectValue}
-                          disabled={!capabilitiesReady || (!videoSelectionState.options.length && !videoSelectionState.staleOptionLabel)}
-                          onChange={event => handleVideoProviderChange(event.target.value)}
-                        >
-                          {!capabilitiesReady && <option value="">读取中…</option>}
-                          {capabilitiesReady && videoSelectionState.staleOptionLabel && (
-                            <option value={videoSelectionState.selectValue} disabled>
-                              {videoSelectionState.staleOptionLabel}
-                            </option>
-                          )}
-                          {capabilitiesReady && !videoSelectionState.options.length && !videoSelectionState.staleOptionLabel && (
-                            <option value="">暂无可用接口</option>
-                          )}
-                          {videoSelectionState.options.map(option => (
-                            <option key={option.id} value={option.id}>
-                              {option.name}
-                            </option>
-                          ))}
-                        </select>
-                      </PanelField>
-                      {capabilitiesReady && videoSelectionState.unavailableReason && (
-                        <div role="alert" data-testid="video-provider-alert" className="pf-alert">
-                          {videoSelectionState.unavailableReason}
-                        </div>
-                      )}
-                      <PanelField label="模型" prefix={<Cpu size={14} />}>
-                        <select
-                          aria-label="视频模型"
-                          value={effectiveVideoModel}
-                          title={effectiveVideoModel === SEEDANCE_25_MODERATED
-                            ? 'Seedance 2.5 Enhanced Moderation'
-                            : effectiveVideoModel === SEEDANCE_25 ? 'Seedance 2.5' : 'Seedance 2.0'}
-                          onChange={e => handleVideoModelChange(e.target.value)}
-                        >
-                          {activeVideoProvider === 'ark' ? (<>
-                            <option value={SEEDANCE_20}>Seedance 2.0</option>
-                            <option value={SEEDANCE_25}>Seedance 2.5</option>
-                          </>) : (<>
-                            <option value={SEEDANCE_25}>Seedance 2.5</option>
-                            <option value={SEEDANCE_25_MODERATED}>2.5 · 加强审核</option>
-                          </>)}
-                        </select>
-                      </PanelField>
-                      <PanelField label="模式">
-                        <select
-                          aria-label="视频生成模式"
-                          value={activeTab.mode}
-                          onChange={e => {
-                            const mode = e.target.value
-                            updateTab(activeTab.id, tab => ({
-                              mode,
-                              ...(isSeedance25 && mode === 'keyframe' && (tab.firstFrame || tab.lastFrame)
-                                ? { ratio: 'adaptive' }
-                                : {}),
-                            }))
-                          }}
-                        >
-                          <option value="reference">全能参考</option>
-                          <option value="keyframe">首尾帧</option>
-                        </select>
-                      </PanelField>
-                    </div>
-                  </PanelSection>
+                  {videoParamsSections}
+                  {videoRefsSection}
+                </div>
+                {videoCostFooter}
+              </aside>
+            ) : (
+              <BottomSheet
+                open={showParamsSheet}
+                onClose={() => setShowParamsSheet(false)}
+                title="视频参数"
+                subtitle={videoSummary}
+                height="full"
+                swipeToClose={false}
+                testId="mobile-params-sheet"
+                className="mobile-params-sheet is-tablet-drawer pf-panel"
+                footer={videoCostFooter}
+              >
+                {videoParamsSections}
+                {videoRefsSection}
+              </BottomSheet>
+            )}
+          </>
+        )
+      })() : (() => {
+        /* ============ AUDIO MODE ============ */
+        const audioFormats = audioFormatOptions(selectedAudioModel)
+        const audioSampleRates = audioSampleRateOptions(selectedAudioModel, audioForm.outputFormat)
+        const audioOggOpusLocked = Boolean(audioForm.outputFormat === 'ogg_opus' && audioCaps.oggOpusSampleRate)
+        const audioFormatLabel = AUDIO_OUTPUT_FORMATS.find(item => item.value === audioForm.outputFormat)?.label || audioForm.outputFormat.toUpperCase()
+        const audioRateLabel = `${(audioForm.sampleRate / 1000).toFixed(audioForm.sampleRate % 1000 ? 1 : 0)} kHz`
+        const audioSummary = `${audioCaps.label} · ${audioFormatLabel} · ${audioRateLabel}`
+        const speakerBlocked = audioSpeakerBlocked
+        const indexedAudioRefs = audioReferencesList.map((reference, index) => ({ reference, index }))
+        const indexedAudioImageRefs = indexedAudioRefs.filter(entry => entry.reference.kind === 'image')
+        const indexedAudioTrackRefs = indexedAudioRefs.filter(entry => entry.reference.kind === 'audio')
+        const indexedAudioVideoRefs = indexedAudioRefs.filter(entry => entry.reference.kind === 'video')
+        const maxAudioTrackRefs = Math.max(0, audioCaps.maxAudioReferences - (audioForm.speaker ? 1 : 0))
+        const removeAudioRefAt = index => updateAudioForm(form => ({
+          references: (form.references || []).filter((_, itemIndex) => itemIndex !== index),
+        }))
+        const audioMobileSummary = buildAudioMobileSummary({
+          providerName: activeAudioOption?.name || '',
+          model: selectedAudioModel,
+          modelLabel: audioCaps.label,
+          outputFormat: audioForm.outputFormat,
+          sampleRate: audioForm.sampleRate,
+          speaker: speakerBlocked ? '' : audioForm.speaker,
+          referenceMode: normalizedAudioRefMode,
+          refCount: audioReferencesList.length,
+          videoRefCount: audioVideoRefs.length,
+          enableSubtitle: Boolean(audioForm.enableSubtitle),
+          subtitleFormat: audioForm.subtitleFormat || 'srt',
+        })
+        const audioActionAlertNode = (capabilitiesReady && audioSelectionState.unavailableReason) || audioParamError ? (
+          <div className="mb-2 space-y-1">
+            {capabilitiesReady && audioSelectionState.unavailableReason && (
+              <div role="alert" data-testid="audio-provider-action-alert" className="text-xs text-nexus-red leading-5">
+                {audioSelectionState.unavailableReason}
+              </div>
+            )}
+            {audioParamError && (
+              <div role="alert" data-testid="audio-param-action-alert" className="text-xs text-nexus-red leading-5">
+                {audioParamError}
+              </div>
+            )}
+          </div>
+        ) : null
+        const audioGenerateDisabled = !capabilitiesReady || !activeAudioOption || Boolean(audioParamError)
+        const audioGenerateTitle = audioSelectionState.unavailableReason || audioParamError || ''
+        const audioParamsSections = (
+          <>
+            <PanelSection id="tool-audio-provider" title="生成设置">
+              <div className="pf-fields">
+                <PanelField label="接口" prefix={<Plug size={14} />}>
+                  <select
+                    aria-label="音频端点"
+                    value={audioSelectionState.selectValue}
+                    disabled={!capabilitiesReady || (!audioSelectionState.options.length && !audioSelectionState.staleOptionLabel)}
+                    onChange={event => handleAudioProviderChange(event.target.value)}
+                  >
+                    {!capabilitiesReady && <option value="">读取中…</option>}
+                    {capabilitiesReady && audioSelectionState.staleOptionLabel && (
+                      <option value={audioSelectionState.selectValue} disabled>
+                        {audioSelectionState.staleOptionLabel}
+                      </option>
+                    )}
+                    {capabilitiesReady && !audioSelectionState.options.length && !audioSelectionState.staleOptionLabel && (
+                      <option value="">暂无可用接口</option>
+                    )}
+                    {audioSelectionState.options.map(option => (
+                      <option key={option.id} value={option.id}>
+                        {option.name}
+                      </option>
+                    ))}
+                  </select>
+                </PanelField>
+                {capabilitiesReady && audioSelectionState.unavailableReason && (
+                  <div role="alert" data-testid="audio-provider-alert" className="pf-alert">
+                    {audioSelectionState.unavailableReason}
+                  </div>
+                )}
+                <PanelField label="模型" prefix={<Cpu size={14} />}>
+                  <select
+                    aria-label="音频模型"
+                    value={selectedAudioModel}
+                    onChange={event => handleAudioModelChange(event.target.value)}
+                  >
+                    {audioModelOptions.map(option => (
+                      <option key={option.id} value={option.id}>{option.name}</option>
+                    ))}
+                  </select>
+                </PanelField>
+              </div>
+            </PanelSection>
 
-                  <PanelSection id="tool-video-output" title="输出参数" summary={videoSummary}>
-                    <div className="pf-fields">
-                      <PanelField label="画幅" prefix={<RatioGlyph value={effectiveVideoRatio} />}>
-                        <select
-                          aria-label="视频画幅"
-                          value={effectiveVideoRatio}
-                          disabled={videoRatioLocked}
-                          title={videoRatioLocked ? 'Seedance 2.5 首尾帧模式自动保持首帧比例' : '视频画幅'}
-                          onChange={e => updateTab(activeTab.id, { ratio: e.target.value })}
-                        >
-                          {VIDEO_RATIOS.map(r => (
-                            <option key={r} value={r}>{videoRatioLabel(r)}</option>
-                          ))}
-                        </select>
-                      </PanelField>
-                      {videoGuardrail && (
-                        <div
-                          className={`pf-video-guardrail ${videoGuardrail.required ? 'is-required' : ''}`}
-                          role="status"
-                          data-testid="video-adaptive-guardrail"
-                          data-severity={videoGuardrail.required ? 'required' : 'advisory'}
-                          data-reason={videoGuardrail.reason}
-                        >
-                          <div className="pf-video-guardrail-head">
-                            <AlertTriangle size={14} aria-hidden="true" />
-                            <span>{videoGuardrail.message}</span>
-                          </div>
-                          <div className="pf-video-guardrail-actions">
+            <PanelSection id="tool-audio-output" title="输出参数" summary={`${audioFormatLabel} · ${audioRateLabel}`}>
+              <div className="pf-fields">
+                <PanelField
+                  label="声线"
+                  prefix={<Mic size={14} />}
+                  note={speakerBlocked ? '预设声线不能与图片参考同时使用' : null}
+                >
+                  <select
+                    aria-label="音频预设声线"
+                    value={speakerBlocked ? '' : audioForm.speaker}
+                    disabled={speakerBlocked}
+                    title={speakerBlocked ? '预设声线不能与图片参考同时使用' : '音频预设声线'}
+                    onChange={event => handleAudioSpeakerChange(event.target.value)}
+                  >
+                    {AUDIO_SPEAKERS.map(item => (
+                      <option key={item.value || 'auto'} value={item.value}>{item.label}</option>
+                    ))}
+                  </select>
+                </PanelField>
+                <PanelField
+                  label="格式"
+                  note={audioForm.outputFormat === 'pcm' ? 'PCM 原始音频不支持浏览器直接播放，生成后请下载到本地使用' : null}
+                >
+                  <select
+                    aria-label="音频输出格式"
+                    value={audioForm.outputFormat}
+                    onChange={event => handleAudioOutputFormatChange(event.target.value)}
+                  >
+                    {audioFormats.map(item => (
+                      <option key={item.value} value={item.value}>{item.label}</option>
+                    ))}
+                  </select>
+                </PanelField>
+                <PanelField
+                  label="采样率"
+                  note={audioOggOpusLocked ? 'Seed Audio 1.5 的 OGG Opus 固定使用 48 kHz' : null}
+                >
+                  <select
+                    aria-label="音频采样率"
+                    value={audioForm.sampleRate}
+                    disabled={audioOggOpusLocked}
+                    onChange={event => updateAudioForm({ sampleRate: Number(event.target.value) })}
+                  >
+                    {audioSampleRates.map(rate => (
+                      <option key={rate} value={rate}>{rate === 44100 ? '44.1' : rate / 1000} kHz</option>
+                    ))}
+                  </select>
+                </PanelField>
+                <PanelToggle
+                  label="生成字幕"
+                  checked={audioForm.enableSubtitle}
+                  onChange={enableSubtitle => updateAudioForm({ enableSubtitle })}
+                />
+                {isSeedAudio15 && audioForm.enableSubtitle && (
+                  <PanelField label="字幕格式">
+                    <select
+                      aria-label="字幕格式"
+                      value={audioForm.subtitleFormat || 'srt'}
+                      onChange={event => updateAudioForm({ subtitleFormat: event.target.value })}
+                    >
+                      {AUDIO_SUBTITLE_FORMATS.map(item => (
+                        <option key={item.value} value={item.value}>{item.label}</option>
+                      ))}
+                    </select>
+                  </PanelField>
+                )}
+                <CollapsibleAdvanced
+                  storageKey={AUDIO_TOOL_ADVANCED_KEY}
+                  summary={audioForm.watermark ? '可听水印' : '无水印'}
+                  autoOpen={Boolean(audioForm.watermark)}
+                >
+                  <PanelToggle
+                    label="可听水印"
+                    checked={audioForm.watermark}
+                    onChange={watermark => updateAudioForm({ watermark })}
+                  />
+                </CollapsibleAdvanced>
+                {audioParamError && (
+                  <div role="alert" data-testid="audio-param-alert" className="pf-alert">
+                    {audioParamError}
+                  </div>
+                )}
+                <p className="pf-note">
+                  时长由内容决定，最长 {audioCaps.maxDurationSeconds} 秒，提示词上限 {audioCaps.maxPromptChars.toLocaleString('en-US')} 字。预设声线不能与图片参考同时使用。
+                </p>
+              </div>
+            </PanelSection>
+          </>
+        )
+        const audioRefsSection = (
+          <PanelSection
+            id="tool-audio-refs"
+            title="参考素材"
+            actions={<button type="button" className="btn btn-secondary btn-sm" onClick={openToolLibrary}><Library size={13} /> 素材库</button>}
+          >
+            <SegmentedControl
+              label="音频参考模式"
+              value={normalizedAudioRefMode}
+              onChange={referenceMode => updateAudioForm({ referenceMode, references: [], ...(referenceMode !== 'audio' ? { speaker: '' } : {}) })}
+              options={[
+                { value: 'none', label: '纯文本' },
+                { value: 'audio', label: isSeedAudio15 ? '音视频' : '音频' },
+                { value: 'image', label: '图片' },
+              ]}
+            />
+            {normalizedAudioRefMode === 'image' && (
+              <div
+                className="audio-reference-drop-zone"
+                data-dragging="false"
+                {...videoDropZoneHandlers(files => addAudioReferences(files, 'image'))}
+              >
+                <div className="grid grid-cols-3 gap-2">
+                  {indexedAudioImageRefs.map(({ reference, index }, imageIdx) => (
+                    <div key={reference.uid || `${reference.cupsyAssetId || reference.mediaId || 'img'}-${index}`} className="audio-reference-card group relative">
+                      <button type="button" className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-2" onClick={() => setReferenceMedia({ type: 'image', src: reference.preview, name: reference.name })}>
+                        <img src={reference.thumbnail || reference.preview} alt={reference.name} className="size-full object-cover" />
+                      </button>
+                      <button type="button" aria-label={`删除参考图片 ${imageIdx + 1}`} onClick={() => removeAudioRefAt(index)} className="touch-reveal-action ref-delete-btn absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-white opacity-0 group-hover:opacity-100 hover:bg-nexus-red"><X size={10} /></button>
+                    </div>
+                  ))}
+                  {indexedAudioImageRefs.length < audioCaps.maxImageReferences && (
+                    <label className="audio-reference-add">
+                      <Plus size={15} />
+                      <span>{audioUploading ? '上传中' : '添加'}</span>
+                      <input type="file" className="hidden" disabled={audioUploading} accept="image/*" onChange={event => { addAudioReferences(event.target.files, 'image'); event.target.value = '' }} />
+                    </label>
+                  )}
+                </div>
+                <div className="mt-2 font-mono text-xs text-nexus-muted">
+                  图片用于引导完整音频场景（与预设声线、视频对轨互斥）
+                </div>
+              </div>
+            )}
+            {normalizedAudioRefMode === 'audio' && (
+              <div className="space-y-3">
+                <div
+                  className="audio-reference-drop-zone"
+                  data-dragging="false"
+                  {...videoDropZoneHandlers(addAudioReferences)}
+                >
+                  <div className="mb-2 flex items-center justify-between text-xs text-nexus-muted">
+                    <span>参考音频（最多 {maxAudioTrackRefs} 段）</span>
+                    <span className="font-mono">{indexedAudioTrackRefs.length}/{maxAudioTrackRefs}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {indexedAudioTrackRefs.map(({ reference, index }, audioIdx) => (
+                      <div key={reference.uid || `${reference.cupsyAssetId || reference.mediaId || 'aud'}-${index}`} className="audio-reference-card group relative">
+                        <button type="button" className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-2" onClick={() => setReferenceMedia({ type: 'audio', src: reference.preview, name: reference.name })}>
+                          <AudioLines size={22} className="text-nexus-cyan" />
+                          <span className="w-full truncate text-center text-xs text-nexus-muted">[Audio{audioIdx + (audioForm.speaker ? 2 : 1)}]</span>
+                        </button>
+                        <button type="button" aria-label={`删除参考音频 ${audioIdx + 1}`} onClick={() => removeAudioRefAt(index)} className="touch-reveal-action ref-delete-btn absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-white opacity-0 group-hover:opacity-100 hover:bg-nexus-red"><X size={10} /></button>
+                      </div>
+                    ))}
+                    {indexedAudioTrackRefs.length < maxAudioTrackRefs && (
+                      <label className="audio-reference-add">
+                        <Plus size={15} />
+                        <span>{audioUploading ? '上传中' : '添加'}</span>
+                        <input type="file" className="hidden" disabled={audioUploading} multiple accept="audio/wav,audio/mp3,audio/mpeg" onChange={event => { addAudioReferences(event.target.files); event.target.value = '' }} />
+                      </label>
+                    )}
+                  </div>
+                  <div className="mt-2 font-mono text-xs text-nexus-muted">
+                    按顺序对应 [Audio1]–[Audio{audioCaps.maxAudioReferences}]
+                  </div>
+                </div>
+
+                {(isSeedAudio15 || indexedAudioVideoRefs.length > 0) && (
+                  <div
+                    className="audio-reference-drop-zone"
+                    data-dragging="false"
+                    data-testid="audio-video-ref-drop-zone"
+                    {...videoDropZoneHandlers(files => addAudioReferences(files, 'video'))}
+                  >
+                    <div className="mb-2 flex items-center justify-between text-xs">
+                      <span className="font-medium text-nexus-text-light">视频对轨（可选，最多 1 条）</span>
+                      <span className="font-mono text-nexus-muted">{indexedAudioVideoRefs.length}/1</span>
+                    </div>
+                    {indexedAudioVideoRefs.length > 0 ? (
+                      <div className="space-y-2">
+                        {indexedAudioVideoRefs.map(({ reference, index }) => (
+                          <div
+                            key={reference.uid || `${reference.cupsyAssetId || reference.mediaId || 'vid'}-${index}`}
+                            data-testid="audio-video-ref-item"
+                            className="group relative flex items-center gap-2.5 overflow-hidden rounded-[8px] border border-[rgba(125,211,245,0.34)] bg-black/50 p-1.5"
+                          >
                             <button
                               type="button"
-                              className="btn btn-secondary btn-sm"
-                              data-testid="video-switch-adaptive"
-                              onClick={() => updateTab(activeTab.id, { ratio: 'adaptive' })}
+                              aria-label={`预览视频对轨 ${reference.name || ''}`.trim()}
+                              onClick={() => setReferenceMedia({ type: 'video', src: reference.preview, name: reference.name })}
+                              className="relative h-14 w-20 shrink-0 overflow-hidden rounded-[6px] border border-white/10 bg-[#060608]"
                             >
-                              {videoGuardrail.actionLabel}
+                              {reference.thumbnail ? (
+                                <img src={reference.thumbnail} alt={reference.name || '视频对轨'} className="size-full object-cover" />
+                              ) : reference.preview ? (
+                                <video src={reference.preview} muted preload="metadata" className="size-full object-cover" />
+                              ) : (
+                                <span className="flex size-full items-center justify-center"><Film size={18} className="text-[#7DD3F5]" /></span>
+                              )}
+                            </button>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="inline-flex items-center rounded-full border border-[rgba(125,211,245,0.35)] bg-[rgba(125,211,245,0.12)] px-1.5 py-px font-mono text-[10px] font-medium text-[#7DD3F5]">
+                                  视频对轨
+                                </span>
+                                {Number.isFinite(Number(reference.duration)) && Number(reference.duration) > 0 && (
+                                  <span className="font-mono text-[10px] text-nexus-muted">{Number(reference.duration).toFixed(1)}s</span>
+                                )}
+                              </div>
+                              <p className="mt-1 truncate text-xs text-nexus-text-light" title={reference.name}>{reference.name || 'video.mp4'}</p>
+                            </div>
+                            <button
+                              type="button"
+                              data-testid="audio-video-ref-remove"
+                              aria-label="删除视频对轨参考"
+                              title="删除视频对轨参考"
+                              onClick={() => removeAudioRefAt(index)}
+                              className="btn btn-icon btn-sm shrink-0 hover:text-nexus-red"
+                            >
+                              <X size={13} />
                             </button>
                           </div>
-                        </div>
-                      )}
-                      <PanelField label="分辨率">
-                        <select
-                          aria-label="视频分辨率"
-                          value={activeTab.resolution}
-                          onChange={e => updateTab(activeTab.id, { resolution: e.target.value })}
-                        >
-                          {videoCapabilities.resolutions.map(resolution => (
-                            <option key={resolution} value={resolution}>{resolution}</option>
-                          ))}
-                        </select>
-                      </PanelField>
-                      <PanelField label="时长" prefix={<Clock3 size={14} />}>
-                        <select
-                          aria-label="视频时长"
-                          value={effectiveVideoDuration}
-                          title={isSeedance25 && activeTab.mode === 'reference' && hasReadyReferenceVideo
-                            ? '参考生视频可指定 4–30 秒；视频编辑必须选择 Auto'
-                            : '视频时长'}
-                          onChange={e => updateTab(activeTab.id, { duration: Number(e.target.value) })}
-                        >
-                          {videoDurationOptions.map(d => (
-                            <option key={d} value={d}>{d}s</option>
-                          ))}
-                          <option value={VIDEO_AUTO_DURATION}>
-                            {activeVideoProvider === 'cupsy'
-                              ? 'Auto'
-                              : isSeedance25 && activeTab.mode === 'reference' && hasReadyReferenceVideo
-                                ? 'Auto · 编辑跟随输入'
-                                : 'Auto'}
-                          </option>
-                        </select>
-                      </PanelField>
-                      {activeVideoProvider === 'cupsy' && (
-                        <PanelField label="任务类型">
-                          <select
-                            aria-label="任务类型"
-                            disabled={activeTab.mode === 'keyframe'}
-                            title={activeTab.mode === 'keyframe' ? '仅全能参考模式使用任务类型' : '选择生成任务类型'}
-                            value={effectiveVideoTaskType}
-                            onChange={e => {
-                              const nextType = normalizeVideoTaskType(e.target.value)
-                              updateTab(activeTab.id, {
-                                omniReferenceTaskType: nextType,
-                                ...(nextType === 'extend' ? { ratio: 'adaptive' } : {}),
-                              })
-                            }}
-                          >
-                            <option value="auto">自动</option>
-                            <option value="reference">参考生成</option>
-                            <option value="edit">视频编辑</option>
-                            <option value="extend">视频延长</option>
-                          </select>
-                        </PanelField>
-                      )}
-                      <PanelToggle
-                        label="输出音频"
-                        checked={activeTab.audio}
-                        onChange={audio => updateTab(activeTab.id, { audio })}
-                      />
-                      {hasVideoAdvanced && (
-                        <CollapsibleAdvanced
-                          storageKey={VIDEO_TOOL_ADVANCED_KEY}
-                          summary={videoAdvancedSummary}
-                          autoOpen={videoAdvancedAutoOpen}
-                        >
-                          {!isSeedance25 && (
-                            <PanelToggle
-                              label="快速模式"
-                              hint={!activeVideoFastAvailable ? '未配置' : null}
-                              title={activeVideoFastAvailable ? '' : '需要配置 Ark Fast endpoint ID'}
-                              checked={activeTab.fast}
-                              disabled={!activeVideoFastAvailable}
-                              onChange={fast => updateTab(activeTab.id, { fast })}
-                            />
-                          )}
-                          {isSeedance25 && activeVideoProvider === 'ark' && (
-                            <PanelField label="格式">
-                              <select
-                                aria-label="视频输出格式"
-                                value={activeTab.outputFormat || 'mp4'}
-                                onChange={e => updateTab(activeTab.id, { outputFormat: e.target.value })}
-                              >
-                                <option value="mp4">MP4</option>
-                                <option value="mov">MOV</option>
-                              </select>
-                            </PanelField>
-                          )}
-                          {activeVideoProvider === 'ark' && (
-                            <PanelToggle
-                              label="返回尾帧"
-                              checked={activeTab.returnLastFrame}
-                              onChange={returnLastFrame => updateTab(activeTab.id, { returnLastFrame })}
-                            />
-                          )}
-                        </CollapsibleAdvanced>
-                      )}
-                    </div>
-                  </PanelSection>
-
-                  {/* KEYFRAMES / REFERENCE */}
-                  <PanelSection
-                    id="tool-video-refs"
-                    title={activeTab.mode === 'keyframe' ? '关键帧' : '参考素材'}
-                    actions={
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={openToolLibrary}>
-                        <Library size={13} /> 素材库
-                      </button>
-                    }
-                  >
-                    {activeTab.mode === 'keyframe' ? (
-                      <div className="flex-grow flex gap-3">
-                        <div
-                          className="video-material-drop-zone flex w-[120px] flex-col"
-                          data-testid="video-first-frame-drop-zone"
-                          data-dragging="false"
-                          {...videoDropZoneHandlers(files => setVideoKeyframeFile(activeTab.id, 'firstFrame', files))}
-                        >
-                          <span className="mb-1.5 text-xs text-nexus-text">首帧</span>
-                          {activeTab.firstFrame ? (
-                            <div className="w-[120px] h-[120px] relative group rounded overflow-hidden border border-nexus-border">
-                              <button
-                                type="button"
-                                aria-label="打开首帧全图"
-                                title="查看全图"
-                                onClick={() => setReferenceMedia({ type: 'image', src: activeTab.firstFrame.preview, name: activeTab.firstFrame.file?.name || '首帧' })}
-                                className="absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-green"
-                              >
-                                <img src={activeTab.firstFrame.thumbnail || activeTab.firstFrame.preview} className="w-full h-full object-cover" alt="首帧" />
-                                <Maximize2 size={13} className="absolute bottom-1 left-1 text-white opacity-0 drop-shadow transition-opacity group-hover:opacity-100" />
-                              </button>
-                              <button type="button" aria-label="删除首帧" title="删除首帧" onClick={() => updateTab(activeTab.id, { firstFrame: null })}
-                                className="absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-white transition-colors hover:bg-nexus-red">
-                                <X size={10} />
-                              </button>
-                            </div>
-                          ) : (
-                            <label className="flex h-[120px] w-[120px] cursor-pointer flex-col items-center justify-center gap-2 rounded border border-dashed border-nexus-border text-xs text-nexus-text transition-colors hover:border-nexus-green hover:bg-nexus-green/5 hover:text-nexus-green">
-                              <Plus size={16} /> 添加
-                              <input aria-label="上传首帧" type="file" accept="image/*" className="hidden" onChange={event => {
-                                setVideoKeyframeFile(activeTab.id, 'firstFrame', event.target.files)
-                                event.target.value = ''
-                              }} />
-                            </label>
-                          )}
-                        </div>
-                        <div
-                          className="video-material-drop-zone flex w-[120px] flex-col"
-                          data-testid="video-last-frame-drop-zone"
-                          data-dragging="false"
-                          {...videoDropZoneHandlers(files => setVideoKeyframeFile(activeTab.id, 'lastFrame', files))}
-                        >
-                          <span className="mb-1.5 text-xs text-nexus-text">尾帧</span>
-                          {activeTab.lastFrame ? (
-                            <div className="w-[120px] h-[120px] relative group rounded overflow-hidden border border-nexus-border">
-                              <button
-                                type="button"
-                                aria-label="打开尾帧全图"
-                                title="查看全图"
-                                onClick={() => setReferenceMedia({ type: 'image', src: activeTab.lastFrame.preview, name: activeTab.lastFrame.file?.name || '尾帧' })}
-                                className="absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-green"
-                              >
-                                <img src={activeTab.lastFrame.thumbnail || activeTab.lastFrame.preview} className="w-full h-full object-cover" alt="尾帧" />
-                                <Maximize2 size={13} className="absolute bottom-1 left-1 text-white opacity-0 drop-shadow transition-opacity group-hover:opacity-100" />
-                              </button>
-                              <button type="button" aria-label="删除尾帧" title="删除尾帧" onClick={() => updateTab(activeTab.id, { lastFrame: null })}
-                                className="absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-white transition-colors hover:bg-nexus-red">
-                                <X size={10} />
-                              </button>
-                            </div>
-                          ) : (
-                            <label className="flex h-[120px] w-[120px] cursor-pointer flex-col items-center justify-center gap-2 rounded border border-dashed border-nexus-border text-xs text-nexus-text transition-colors hover:border-nexus-green hover:bg-nexus-green/5 hover:text-nexus-green">
-                              <Plus size={16} /> 添加
-                              <input aria-label="上传尾帧" type="file" accept="image/*" className="hidden" onChange={event => {
-                                setVideoKeyframeFile(activeTab.id, 'lastFrame', event.target.files)
-                                event.target.value = ''
-                              }} />
-                            </label>
-                          )}
-                        </div>
+                        ))}
                       </div>
-                    ) : (
-                      <div className="grid flex-grow grid-cols-3 gap-2">
-                        {/* Reference images */}
-                        <div
-                          className="video-material-drop-zone flex min-w-0 flex-col"
-                          data-testid="video-reference-images-drop-zone"
-                          data-dragging="false"
-                          {...videoDropZoneHandlers(files => addVideoReferenceImages(activeTab.id, files))}
-                        >
-                          <span className="mb-1.5 truncate text-xs text-nexus-text" title={`图片（最多 ${videoCapabilities.maxRefImages} 个）`}>图片 · {videoCapabilities.maxRefImages}</span>
-                          <div className="flex-grow flex gap-1.5 flex-wrap items-start">
-                            {activeTab.refImages.map((img, i) => (
-                              <SortableReferenceItem
-                                key={i}
-                                listId="video-reference-images"
-                                index={i}
-                                itemCount={activeTab.refImages.length}
-                                label="视频参考图片"
-                                onMove={(fromIndex, toIndex) => moveVideoReference(activeTab.id, 'refImages', fromIndex, toIndex)}
-                                testId={`video-reference-image-item-${i}`}
-                                className="group h-14 w-14 shrink-0 overflow-hidden rounded border border-nexus-border"
-                              >
-                                <button
-                                  type="button"
-                                  aria-label={`打开视频参考图片 ${i + 1}`}
-                                  title="查看全图"
-                                  onClick={() => setReferenceMedia({ type: 'image', src: img.preview, name: img.name || `参考图片 ${i + 1}` })}
-                                  className="absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-green"
-                                >
-                                  <img src={img.thumbnail || img.preview} className="w-full h-full object-cover" alt={`视频参考图片 ${i + 1}`} />
-                                  <Maximize2 size={10} className="absolute bottom-1 left-1 text-white opacity-0 drop-shadow transition-opacity group-hover:opacity-100" />
-                                </button>
-                                <button type="button" aria-label={`删除参考图片 ${i + 1}`} title="删除" onClick={() => updateTab(activeTab.id, { refImages: activeTab.refImages.filter((_, j) => j !== i) })}
-                                  className="absolute right-0.5 top-0.5 z-10 rounded bg-black/75 p-0.5 text-white transition-colors hover:bg-nexus-red">
-                                  <X size={8} />
-                                </button>
-                              </SortableReferenceItem>
-                            ))}
-                            {activeTab.refImages.length < videoCapabilities.maxRefImages && (
-                              <label className="w-14 h-14 shrink-0 border border-dashed border-nexus-border rounded flex items-center justify-center text-nexus-text hover:text-nexus-green hover:border-nexus-green transition-colors cursor-pointer text-xs font-mono">
-                                <Plus size={14} />
-                                <input aria-label="上传参考图片" type="file" accept="image/*" multiple className="hidden" onChange={event => {
-                                  addVideoReferenceImages(activeTab.id, event.target.files)
-                                  event.target.value = ''
-                                }} />
-                              </label>
-                            )}
-                          </div>
-                        </div>
-                        {/* Reference videos */}
-                        <div
-                          className="video-material-drop-zone flex min-w-0 flex-col"
-                          data-testid="video-reference-videos-drop-zone"
-                          data-dragging="false"
-                          {...videoDropZoneHandlers(files => addVideoReferenceVideos(activeTab.id, files))}
-                        >
-                          <span className="mb-1.5 truncate text-xs text-nexus-text" title={`视频（最多 ${videoCapabilities.maxRefVideos} 个）`}>视频 · {videoCapabilities.maxRefVideos}</span>
-                          <div className="flex-grow flex gap-1.5 flex-wrap items-start">
-                            {activeTab.refVideos.map((vid, i) => (
-                              <SortableReferenceItem
-                                key={vid.uid || i}
-                                listId="video-reference-videos"
-                                index={i}
-                                itemCount={activeTab.refVideos.length}
-                                label="参考视频"
-                                onMove={(fromIndex, toIndex) => moveVideoReference(activeTab.id, 'refVideos', fromIndex, toIndex)}
-                                testId={`video-reference-video-item-${i}`}
-                                className="group flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded border border-nexus-border bg-[#111]"
-                              >
-                                <button
-                                  type="button"
-                                  disabled={vid.uploading || !vid.url}
-                                  aria-label={`播放参考视频 ${i + 1}`}
-                                  title={vid.uploading ? '视频上传中' : '播放视频'}
-                                  onClick={() => setReferenceMedia({ type: 'video', src: vid.url, name: vid.name || `参考视频 ${i + 1}` })}
-                                  className="absolute inset-0 flex items-center justify-center outline-none enabled:cursor-pointer focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-green disabled:cursor-default"
-                                >
-                                  {vid.uploading ? (
-                                    <div className="absolute inset-0 flex items-center justify-center">
-                                      <div className="w-10 h-1 bg-[#333] rounded overflow-hidden">
-                                        <div className="h-full bg-nexus-green transition-all" style={{ width: `${vid.progress || 0}%` }}></div>
-                                      </div>
-                                    </div>
-                                  ) : vid.thumbnail ? (
-                                    <img src={vid.thumbnail} className="w-full h-full object-cover" alt={`参考视频 ${i + 1}`} />
-                                  ) : (
-                                    <Film size={14} className="text-nexus-green" />
-                                  )}
-                                  <span className="absolute bottom-0.5 w-full truncate text-center font-mono text-[8px] text-nexus-text">{vid.name?.slice(0, 6)}</span>
-                                </button>
-                                <button type="button" aria-label={`删除参考视频 ${i + 1}`} title="删除" onClick={() => {
-                                  if (vid.url && !vid.cupsyAssetId && vid.url.includes('/api/upload_video/')) {
-                                    axios.delete('/api/upload_video', { data: { url: vid.url } }).catch(() => {})
-                                  }
-                                  updateTab(activeTab.id, { refVideos: activeTab.refVideos.filter((_, j) => j !== i) })
-                                }}
-                                  className="absolute right-0.5 top-0.5 z-10 rounded bg-black/75 p-0.5 text-white transition-colors hover:bg-nexus-red">
-                                  <X size={8} />
-                                </button>
-                              </SortableReferenceItem>
-                            ))}
-                            {activeTab.refVideos.length < videoCapabilities.maxRefVideos && (
-                              <label className="w-14 h-14 shrink-0 border border-dashed border-nexus-border rounded flex items-center justify-center text-nexus-text hover:text-nexus-green hover:border-nexus-green transition-colors cursor-pointer text-xs font-mono">
-                                <Plus size={14} />
-                                <input aria-label="上传参考视频" type="file" accept="video/mp4,video/quicktime" multiple className="hidden" onChange={event => {
-                                  addVideoReferenceVideos(activeTab.id, event.target.files)
-                                  event.target.value = ''
-                                }} />
-                              </label>
-                            )}
-                          </div>
-                        </div>
-                        {/* Reference audio */}
-                        <div
-                          className="video-material-drop-zone flex min-w-0 flex-col"
-                          data-testid="video-reference-audios-drop-zone"
-                          data-dragging="false"
-                          {...videoDropZoneHandlers(files => addVideoReferenceAudios(activeTab.id, files))}
-                        >
-                          <span className="mb-1.5 truncate text-xs text-nexus-text" title={`音频（最多 ${videoCapabilities.maxRefAudios} 个）`}>音频 · {videoCapabilities.maxRefAudios}</span>
-                          <div className="flex-grow flex gap-1.5 flex-wrap items-start">
-                            {activeTab.refAudios.map((aud, i) => (
-                              <SortableReferenceItem
-                                key={i}
-                                listId="video-reference-audios"
-                                index={i}
-                                itemCount={activeTab.refAudios.length}
-                                label="参考音频"
-                                onMove={(fromIndex, toIndex) => moveVideoReference(activeTab.id, 'refAudios', fromIndex, toIndex)}
-                                testId={`video-reference-audio-item-${i}`}
-                                className="group flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded border border-nexus-border bg-[#111]"
-                              >
-                                <button
-                                  type="button"
-                                  aria-label={`播放参考音频 ${i + 1}`}
-                                  title="播放音频"
-                                  onClick={() => setReferenceMedia({
-                                    type: 'audio',
-                                    src: aud.preview || aud.url,
-                                    file: aud.file,
-                                    name: aud.file?.name || aud.name || `参考音频 ${i + 1}`,
-                                  })}
-                                  className="absolute inset-0 flex cursor-pointer items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-cyan"
-                                >
-                                  <AudioLines size={15} className="text-nexus-cyan" />
-                                  <span className="absolute bottom-0.5 w-full truncate text-center font-mono text-[8px] text-nexus-text">{(aud.file?.name || aud.name || 'audio').slice(0, 6)}</span>
-                                </button>
-                                <button type="button" aria-label={`删除参考音频 ${i + 1}`} title="删除" onClick={() => updateTab(activeTab.id, { refAudios: activeTab.refAudios.filter((_, j) => j !== i) })}
-                                  className="absolute right-0.5 top-0.5 z-10 rounded bg-black/75 p-0.5 text-white transition-colors hover:bg-nexus-red">
-                                  <X size={8} />
-                                </button>
-                              </SortableReferenceItem>
-                            ))}
-                            {activeTab.refAudios.length < videoCapabilities.maxRefAudios && (
-                              <label className="w-14 h-14 shrink-0 border border-dashed border-nexus-border rounded flex items-center justify-center text-nexus-text hover:text-nexus-green hover:border-nexus-green transition-colors cursor-pointer text-xs font-mono">
-                                <Plus size={14} />
-                                <input aria-label="上传参考音频" type="file" accept="audio/wav,audio/mp3,audio/mpeg" multiple className="hidden" onChange={event => {
-                                  addVideoReferenceAudios(activeTab.id, event.target.files)
-                                  event.target.value = ''
-                                }} />
-                              </label>
-                            )}
-                          </div>
-                        </div>
+                    ) : isSeedAudio15 ? (
+                      <label
+                        data-testid="audio-video-ref-add"
+                        className="flex min-h-[64px] cursor-pointer flex-col items-center justify-center gap-1 rounded-[8px] border border-dashed border-white/18 bg-white/[0.02] px-3 py-2.5 text-xs text-nexus-muted transition-colors hover:border-white/40 hover:text-nexus-text-light"
+                      >
+                        <Film size={16} className="text-[#7DD3F5]" aria-hidden="true" />
+                        <span>{audioUploading ? '上传中…' : '上传 MP4 / MOV 或拖放至此'}</span>
+                        <input
+                          aria-label="上传视频对轨参考"
+                          type="file"
+                          className="hidden"
+                          disabled={audioUploading}
+                          accept="video/mp4,video/quicktime,.mp4,.mov"
+                          onChange={event => { addAudioReferences(event.target.files, 'video'); event.target.value = '' }}
+                        />
+                      </label>
+                    ) : null}
+                    <div className="mt-2 text-[11px] leading-4 text-nexus-muted">
+                      可选 1 段 MP4/MOV 用于画面时间轴对轨（按含视频输入计费，不可与图片混用）
+                    </div>
+                    {!isSeedAudio15 && indexedAudioVideoRefs.length > 0 && (
+                      <div role="alert" className="pf-alert mt-2">
+                        Seed Audio 1.0 不支持视频对轨，请移除视频参考或切回 Seed Audio 1.5
                       </div>
                     )}
-                  </PanelSection>
-                </div>
-
-                <CostEstimateFooter
-                  testId="video-cost-estimate"
-                  amount={formatUsdEstimate(videoEstimate)}
-                  summaryTitle={[videoModelRateLine, videoSizeLine, inputVideo, videoTokenLine].join('；')}
-                  details={
-                    <div className="pf-cost-detail-list">
-                      <div>{videoModelRateLine}</div>
-                      <div>{videoSizeLine}</div>
-                      <div>{inputVideo}</div>
-                      <div className="pf-cost-detail-muted">{videoTokenLine}</div>
-                    </div>
-                  }
-                />
-              </aside>
-            )
-          })()}
-        </>
-      ) : (
-        /* ============ AUDIO MODE ============ */
-        <>
-          <section className="prompt-pane relative z-20">
-            <div className="relative flex min-h-0 flex-grow flex-col">
-              <div className="prompt-pane-header flex h-11 shrink-0 items-center justify-between px-4">
-                <span className="text-xs font-medium text-nexus-text-light">音频场景提示词</span>
-                <span className={`font-mono text-xs ${audioForm.prompt.length > 3000 ? 'text-nexus-red' : 'text-nexus-muted'}`}>{audioForm.prompt.length} / 3000</span>
+                  </div>
+                )}
               </div>
-              <PromptMentionTextarea
-                aria-label="音频提示词"
-                value={audioForm.prompt}
-                maxLength={3000}
-                onValueChange={prompt => updateAudioForm({ prompt })}
-                mentionItems={promptMentionItems}
-                wrapperClassName="relative min-h-0 flex-grow"
-                className="absolute inset-0 resize-none bg-transparent px-4 py-4 text-sm leading-6 text-nexus-text-light outline-none custom-scrollbar placeholder:text-nexus-muted"
-                placeholder="描述对白、音乐、环境声、音效及时间关系..."
+            )}
+          </PanelSection>
+        )
+        const audioCostFooter = (
+          <CostEstimateFooter
+            testId="audio-cost-estimate"
+            amount="未知"
+            tone="muted"
+            summaryTitle="音频生成暂无官方定价依据，不计作 $0"
+            details={
+              <div className="pf-cost-detail-list">
+                <div>{audioCaps.label} · Cupsy</div>
+                <div className="pf-cost-detail-muted">音频生成暂无官方定价依据，不计作 $0</div>
+              </div>
+            }
+          />
+        )
+
+        if (isMobile) {
+          const audioQuickParams = [
+            {
+              id: 'model',
+              label: audioCaps.label,
+              primary: true,
+              ariaLabel: '切换音频模型',
+              onClick: () => openMobileParams('model'),
+            },
+            {
+              id: 'speaker',
+              label: speakerBlocked ? '声线互斥' : formatAudioSpeakerLabel(audioForm.speaker),
+              ariaLabel: '调整音频预设声线',
+              onClick: () => openMobileParams('speaker'),
+            },
+            {
+              id: 'format',
+              label: audioFormatLabel,
+              ariaLabel: '调整音频输出格式',
+              onClick: () => openMobileParams('format'),
+            },
+            {
+              id: 'sampleRate',
+              label: formatAudioSampleRateShort(audioForm.sampleRate),
+              ariaLabel: '调整音频采样率',
+              onClick: () => openMobileParams('sampleRate'),
+            },
+            {
+              id: 'subtitle',
+              label: audioForm.enableSubtitle
+                ? (isSeedAudio15 ? `字幕 · ${(audioForm.subtitleFormat || 'srt').toUpperCase()}` : '字幕开')
+                : '无字幕',
+              icon: <Subtitles size={13} />,
+              active: Boolean(audioForm.enableSubtitle),
+              isToggle: true,
+              ariaLabel: audioForm.enableSubtitle ? '关闭生成字幕' : '开启生成字幕',
+              onClick: () => updateAudioForm({ enableSubtitle: !audioForm.enableSubtitle }),
+            },
+          ]
+          return (
+            <>
+              <MobileToolShell
+                activeTab={mobileToolTab}
+                onTabChange={setMobileToolTab}
+                summary={audioMobileSummary}
+                quickParams={audioQuickParams}
+                hasParamWarning={Boolean((capabilitiesReady && audioSelectionState.unavailableReason) || audioParamError)}
+                onOpenParams={openMobileParams}
+                refsSection={
+                  <MobileAudioRefsStrip
+                    model={selectedAudioModel}
+                    referenceMode={normalizedAudioRefMode}
+                    onReferenceModeChange={referenceMode => updateAudioForm({
+                      referenceMode,
+                      references: [],
+                      ...(referenceMode !== 'audio' ? { speaker: '' } : {}),
+                    })}
+                    references={audioReferencesList}
+                    speaker={audioForm.speaker}
+                    uploading={audioUploading}
+                    onAddReferences={addAudioReferences}
+                    onAddVideoReferences={files => addAudioReferences(files, 'video')}
+                    onRemoveReference={removeAudioRefAt}
+                    onPreview={setReferenceMedia}
+                    onOpenLibrary={openToolLibrary}
+                  />
+                }
+                promptSection={
+                  <div className="mobile-tool-card mobile-tool-prompt-card" data-testid="mobile-prompt-card">
+                    <div className="mobile-prompt-head">
+                      <div className="mobile-prompt-head-left">
+                        <span className="mobile-prompt-title">音频场景提示词</span>
+                        <span className={`mobile-prompt-count ${audioPromptTooLong ? 'text-nexus-red' : ''}`}>{audioForm.prompt.length} / {audioCaps.maxPromptChars}</span>
+                      </div>
+                      <div className="mobile-prompt-head-actions">
+                        <button
+                          type="button"
+                          aria-label="打开提示词库"
+                          onClick={handleTogglePromptLibrary}
+                          className="mobile-prompt-quick-btn"
+                        >
+                          <Library size={13} aria-hidden="true" />
+                          <span>词库</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="保存到提示词库"
+                          title="保存到提示词库"
+                          onClick={handleSavePrompt}
+                          disabled={!audioForm.prompt.trim()}
+                          className="mobile-prompt-quick-btn"
+                        >
+                          <Save size={13} aria-hidden="true" />
+                          <span>保存</span>
+                        </button>
+                      </div>
+                    </div>
+                    <PromptMentionTextarea
+                      aria-label="音频提示词"
+                      value={audioForm.prompt}
+                      maxLength={audioCaps.maxPromptChars}
+                      onValueChange={prompt => updateAudioForm({ prompt })}
+                      mentionItems={promptMentionItems}
+                      wrapperClassName="mobile-prompt-editor-wrap"
+                      className="mobile-prompt-textarea"
+                      placeholder="描述对白、音乐、环境声、音效及时间关系...（输入 @ 可引用参考）"
+                    />
+                  </div>
+                }
+                actionError={audioActionAlertNode}
+                costAmount="未知"
+                costTone="muted"
+                generateDisabled={audioGenerateDisabled}
+                generateTitle={audioGenerateTitle}
+                onGenerate={handleAudioGenerate}
+                resultsView={
+                  <section className="canvas-pane mobile-results-pane">
+                    <div className="canvas-grid" />
+                    <TaskGallery key="audio" mode="audio" compactMobile refreshToken={taskGalleryRevision} onReuseTask={handleLoadTask} />
+                  </section>
+                }
               />
-              <div className="absolute bottom-4 right-4 z-10">
+              <BottomSheet
+                open={showParamsSheet}
+                onClose={closeMobileParams}
+                title="音频参数"
+                subtitle={audioSummary}
+                height="auto"
+                testId="mobile-params-sheet"
+                className="mobile-params-sheet pf-panel"
+                footer={
+                  <MobileParamsSheetFooter
+                    testId="audio-cost-estimate"
+                    amount="未知"
+                    tone="muted"
+                    summaryTitle="音频生成暂无官方定价依据，不计作 $0"
+                    details={
+                      <div className="pf-cost-detail-list">
+                        <div>{audioCaps.label} · Cupsy</div>
+                        <div className="pf-cost-detail-muted">音频生成暂无官方定价依据，不计作 $0</div>
+                      </div>
+                    }
+                    onDone={closeMobileParams}
+                  />
+                }
+              >
+                <MobileAudioParams
+                  providerSelectionState={audioSelectionState}
+                  capabilitiesReady={capabilitiesReady}
+                  onProviderChange={handleAudioProviderChange}
+                  model={selectedAudioModel}
+                  modelOptions={audioModelOptions}
+                  onModelChange={handleAudioModelChange}
+                  speaker={audioForm.speaker}
+                  speakerBlocked={speakerBlocked}
+                  onSpeakerChange={handleAudioSpeakerChange}
+                  outputFormat={audioForm.outputFormat}
+                  onOutputFormatChange={handleAudioOutputFormatChange}
+                  sampleRate={audioForm.sampleRate}
+                  onSampleRateChange={sampleRate => updateAudioForm({ sampleRate })}
+                  enableSubtitle={audioForm.enableSubtitle}
+                  onEnableSubtitleChange={enableSubtitle => updateAudioForm({ enableSubtitle })}
+                  subtitleFormat={audioForm.subtitleFormat || 'srt'}
+                  onSubtitleFormatChange={subtitleFormat => updateAudioForm({ subtitleFormat })}
+                  watermark={audioForm.watermark}
+                  onWatermarkChange={watermark => updateAudioForm({ watermark })}
+                  issue={audioParamError}
+                  highlightSection={paramsFocusSection}
+                />
+              </BottomSheet>
+            </>
+          )
+        }
+
+        return (
+          <>
+            <section className="prompt-pane relative z-20">
+              <div className="relative flex min-h-0 flex-grow flex-col">
+                <div className="prompt-pane-header flex h-11 shrink-0 items-center justify-between px-4">
+                  <span className="text-xs font-medium text-nexus-text-light">音频场景提示词</span>
+                  <span className={`font-mono text-xs ${audioPromptTooLong ? 'text-nexus-red' : 'text-nexus-muted'}`}>{audioForm.prompt.length} / {audioCaps.maxPromptChars}</span>
+                </div>
+                <PromptMentionTextarea
+                  aria-label="音频提示词"
+                  value={audioForm.prompt}
+                  maxLength={audioCaps.maxPromptChars}
+                  onValueChange={prompt => updateAudioForm({ prompt })}
+                  mentionItems={promptMentionItems}
+                  wrapperClassName="relative min-h-0 flex-grow"
+                  className="absolute inset-0 resize-none bg-transparent px-4 py-4 text-sm leading-6 text-nexus-text-light outline-none custom-scrollbar placeholder:text-nexus-muted"
+                  placeholder="描述对白、音乐、环境声、音效及时间关系..."
+                />
+                <div className="absolute bottom-4 right-4 z-10">
+                  <button
+                    type="button"
+                    aria-label="保存到提示词库"
+                    title="保存到提示词库"
+                    onClick={handleSavePrompt}
+                    disabled={!audioForm.prompt.trim()}
+                    className="btn btn-icon btn-outlined"
+                  >
+                    <Save size={16} />
+                  </button>
+                </div>
+              </div>
+              <div className="prompt-actions z-10 border-t border-nexus-border p-3">
+                {audioActionAlertNode}
                 <button
                   type="button"
-                  aria-label="保存到提示词库"
-                  title="保存到提示词库"
-                  onClick={handleSavePrompt}
-                  disabled={!audioForm.prompt.trim()}
-                  className="btn btn-icon btn-outlined"
+                  onClick={handleAudioGenerate}
+                  disabled={audioGenerateDisabled}
+                  title={audioGenerateTitle}
+                  className="btn btn-primary btn-lg btn-block"
                 >
-                  <Save size={16} />
+                  <Play size={14} fill="currentColor" /> <span>生成音频</span>
                 </button>
               </div>
-            </div>
-            <div className="prompt-actions z-10 border-t border-nexus-border p-3">
-              {capabilitiesReady && audioSelectionState.unavailableReason && (
-                <div role="alert" data-testid="audio-provider-action-alert" className="mb-2 text-xs text-nexus-red leading-5">
-                  {audioSelectionState.unavailableReason}
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={handleAudioGenerate}
-                disabled={!capabilitiesReady || !activeAudioOption}
-                title={audioSelectionState.unavailableReason || ''}
-                className="btn btn-primary btn-lg btn-block"
-              >
-                <Play size={14} fill="currentColor" /> <span>生成音频</span>
-              </button>
-            </div>
-          </section>
+            </section>
 
-          <div
-            onMouseDown={handleDragStart}
-            onKeyDown={handleResizeKeyDown}
-            className="workspace-resizer z-20"
-            role="separator"
-            tabIndex={0}
-            aria-orientation="vertical"
-            aria-valuemin={300}
-            aria-valuemax={560}
-            aria-valuenow={panelWidth}
-            aria-label="调整提示词面板宽度"
-          />
+            <div
+              onMouseDown={handleDragStart}
+              onKeyDown={handleResizeKeyDown}
+              className="workspace-resizer z-20"
+              role="separator"
+              tabIndex={0}
+              aria-orientation="vertical"
+              aria-valuemin={300}
+              aria-valuemax={560}
+              aria-valuenow={panelWidth}
+              aria-label="调整提示词面板宽度"
+            />
 
-          <section className="canvas-pane">
-            <div className="canvas-grid" />
-            <TaskGallery key="audio" mode="audio" refreshToken={taskGalleryRevision} onReuseTask={handleLoadTask} />
-          </section>
+            <section className="canvas-pane">
+              <div className="canvas-grid" />
+              <TaskGallery key="audio" mode="audio" refreshToken={taskGalleryRevision} onReuseTask={handleLoadTask} />
+            </section>
 
-          {(() => {
-            const audioFormatLabel = AUDIO_OUTPUT_FORMATS.find(item => item.value === audioForm.outputFormat)?.label || audioForm.outputFormat.toUpperCase()
-            const audioRateLabel = `${(audioForm.sampleRate / 1000).toFixed(audioForm.sampleRate % 1000 ? 1 : 0)} kHz`
-            const audioSummary = `${audioFormatLabel} · ${audioRateLabel}`
-            const speakerBlocked = audioForm.referenceMode === 'image'
-            return (
+            {isDesktop ? (
               <aside key="inspector-audio" className="inspector-pane pf-panel">
                 <PanelHeader
                   className="inspector-header"
@@ -2405,202 +3787,95 @@ function App({ onLogout }) {
                   summary={audioSummary}
                 />
                 <div className="pf-panel-body custom-scrollbar">
-                  <PanelSection id="tool-audio-provider" title="生成设置">
-                    <div className="pf-fields">
-                      <PanelField label="接口" prefix={<Plug size={14} />}>
-                        <select
-                          aria-label="音频端点"
-                          value={audioSelectionState.selectValue}
-                          disabled={!capabilitiesReady || (!audioSelectionState.options.length && !audioSelectionState.staleOptionLabel)}
-                          onChange={event => handleAudioProviderChange(event.target.value)}
-                        >
-                          {!capabilitiesReady && <option value="">读取中…</option>}
-                          {capabilitiesReady && audioSelectionState.staleOptionLabel && (
-                            <option value={audioSelectionState.selectValue} disabled>
-                              {audioSelectionState.staleOptionLabel}
-                            </option>
-                          )}
-                          {capabilitiesReady && !audioSelectionState.options.length && !audioSelectionState.staleOptionLabel && (
-                            <option value="">暂无可用接口</option>
-                          )}
-                          {audioSelectionState.options.map(option => (
-                            <option key={option.id} value={option.id}>
-                              {option.name}
-                            </option>
-                          ))}
-                        </select>
-                      </PanelField>
-                      {capabilitiesReady && audioSelectionState.unavailableReason && (
-                        <div role="alert" data-testid="audio-provider-alert" className="pf-alert">
-                          {audioSelectionState.unavailableReason}
-                        </div>
-                      )}
-                      <PanelField label="模型" hint="由当前接口配置决定" prefix={<Cpu size={14} />}>
-                        <select aria-label="音频模型" value={CUPSY_AUDIO_MODEL} disabled onChange={() => {}} className="pf-readonly-select">
-                          <option value={CUPSY_AUDIO_MODEL}>Seed Audio 1.0</option>
-                        </select>
-                      </PanelField>
-                    </div>
-                  </PanelSection>
-
-                  <PanelSection id="tool-audio-output" title="输出参数" summary={audioSummary}>
-                    <div className="pf-fields">
-                      <PanelField
-                        label="声线"
-                        prefix={<Mic size={14} />}
-                        note={speakerBlocked ? '预设声线不能与图片参考同时使用' : null}
-                      >
-                        <select
-                          aria-label="音频预设声线"
-                          value={speakerBlocked ? '' : audioForm.speaker}
-                          disabled={speakerBlocked}
-                          title={speakerBlocked ? '预设声线不能与图片参考同时使用' : '音频预设声线'}
-                          onChange={event => {
-                            const speaker = event.target.value
-                            const maxAssets = speaker ? 2 : 3
-                            updateAudioForm(form => ({
-                              speaker,
-                              ...(speaker && form.referenceMode === 'none' ? { referenceMode: 'audio' } : {}),
-                              references: form.references.slice(0, maxAssets),
-                            }))
-                          }}
-                        >
-                          {AUDIO_SPEAKERS.map(item => (
-                            <option key={item.value || 'auto'} value={item.value}>{item.label}</option>
-                          ))}
-                        </select>
-                      </PanelField>
-                      <PanelField label="格式">
-                        <select
-                          aria-label="音频输出格式"
-                          value={audioForm.outputFormat}
-                          onChange={event => updateAudioForm({ outputFormat: event.target.value })}
-                        >
-                          {AUDIO_OUTPUT_FORMATS.map(item => (
-                            <option key={item.value} value={item.value}>{item.label}</option>
-                          ))}
-                        </select>
-                      </PanelField>
-                      <PanelField label="采样率">
-                        <select
-                          aria-label="音频采样率"
-                          value={audioForm.sampleRate}
-                          onChange={event => updateAudioForm({ sampleRate: Number(event.target.value) })}
-                        >
-                          {AUDIO_SAMPLE_RATES.map(rate => (
-                            <option key={rate} value={rate}>{rate === 44100 ? '44.1' : rate / 1000} kHz</option>
-                          ))}
-                        </select>
-                      </PanelField>
-                      <PanelToggle
-                        label="生成字幕"
-                        checked={audioForm.enableSubtitle}
-                        onChange={enableSubtitle => updateAudioForm({ enableSubtitle })}
-                      />
-                      <CollapsibleAdvanced
-                        storageKey={AUDIO_TOOL_ADVANCED_KEY}
-                        summary={audioForm.watermark ? '可听水印' : '无水印'}
-                        autoOpen={Boolean(audioForm.watermark)}
-                      >
-                        <PanelToggle
-                          label="可听水印"
-                          checked={audioForm.watermark}
-                          onChange={watermark => updateAudioForm({ watermark })}
-                        />
-                      </CollapsibleAdvanced>
-                      <p className="pf-note">时长由内容决定，最长 120 秒。预设声线不能与图片参考同时使用。</p>
-                    </div>
-                  </PanelSection>
-
-                  <PanelSection
-                    id="tool-audio-refs"
-                    title="参考素材"
-                    actions={<button type="button" className="btn btn-secondary btn-sm" onClick={openToolLibrary}><Library size={13} /> 素材库</button>}
-                  >
-                    <SegmentedControl
-                      label="音频参考模式"
-                      value={audioForm.referenceMode}
-                      onChange={referenceMode => updateAudioForm({ referenceMode, references: [], ...(referenceMode !== 'audio' ? { speaker: '' } : {}) })}
-                      options={[{ value: 'none', label: '纯文本' }, { value: 'audio', label: '音频' }, { value: 'image', label: '图片' }]}
-                    />
-                    {audioForm.referenceMode !== 'none' && (
-                      <div
-                        className="audio-reference-drop-zone"
-                        data-dragging="false"
-                        {...videoDropZoneHandlers(addAudioReferences)}
-                      >
-                        <div className="grid grid-cols-3 gap-2">
-                          {audioForm.references.map((reference, index) => (
-                            <div key={reference.uid || `${reference.cupsyAssetId || reference.mediaId || 'ref'}-${index}`} className="audio-reference-card group relative">
-                              <button type="button" className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-2" onClick={() => setReferenceMedia({ type: reference.kind, src: reference.preview, name: reference.name })}>
-                                {reference.kind === 'image' ? <img src={reference.thumbnail || reference.preview} alt={reference.name} className="size-full object-cover" /> : <AudioLines size={22} className="text-nexus-cyan" />}
-                                {reference.kind === 'audio' && <span className="w-full truncate text-center text-xs text-nexus-muted">[Audio{index + (audioForm.speaker ? 2 : 1)}]</span>}
-                              </button>
-                              <button type="button" aria-label={`删除参考素材 ${index + 1}`} onClick={() => updateAudioForm(form => ({ references: form.references.filter((_, itemIndex) => itemIndex !== index) }))} className="absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-white opacity-0 group-hover:opacity-100 hover:bg-nexus-red"><X size={10} /></button>
-                            </div>
-                          ))}
-                          {audioForm.references.length < (audioForm.referenceMode === 'image' ? 1 : 3 - (audioForm.speaker ? 1 : 0)) && (
-                            <label className="audio-reference-add">
-                              <Plus size={15} />
-                              <span>{audioUploading ? '上传中' : '添加'}</span>
-                              <input type="file" className="hidden" disabled={audioUploading} multiple={audioForm.referenceMode === 'audio'} accept={audioForm.referenceMode === 'image' ? 'image/*' : 'audio/wav,audio/mp3,audio/mpeg'} onChange={event => { addAudioReferences(event.target.files); event.target.value = '' }} />
-                            </label>
-                          )}
-                        </div>
-                        <div className="mt-2 font-mono text-xs text-nexus-muted">
-                          {audioForm.referenceMode === 'audio' ? '按顺序对应 [Audio1]–[Audio3]' : '图片用于引导完整音频场景'}
-                        </div>
-                      </div>
-                    )}
-                  </PanelSection>
+                  {audioParamsSections}
+                  {audioRefsSection}
                 </div>
-
-                <CostEstimateFooter
-                  testId="audio-cost-estimate"
-                  amount="未知"
-                  tone="muted"
-                  summaryTitle="音频生成暂无官方定价依据，不计作 $0"
-                  details={
-                    <div className="pf-cost-detail-list">
-                      <div>Seed Audio 1.0 · Cupsy</div>
-                      <div className="pf-cost-detail-muted">音频生成暂无官方定价依据，不计作 $0</div>
-                    </div>
-                  }
-                />
+                {audioCostFooter}
               </aside>
-            )
-          })()}
-        </>
+            ) : (
+              <BottomSheet
+                open={showParamsSheet}
+                onClose={() => setShowParamsSheet(false)}
+                title="音频参数"
+                subtitle={audioSummary}
+                height="full"
+                swipeToClose={false}
+                testId="mobile-params-sheet"
+                className="mobile-params-sheet is-tablet-drawer pf-panel"
+                footer={audioCostFooter}
+              >
+                {audioParamsSections}
+                {audioRefsSection}
+              </BottomSheet>
+            )}
+          </>
+        )
+      })()}
+
+      {/* 右侧抽屉：提示词库（独立工具页桌面/平板右侧滑出，手机端 BottomSheet；画布模式联动左侧提示词面板） */}
+      {isMobile ? (
+        <BottomSheet
+          open={showPromptCollection && appMode !== 'canvas'}
+          onClose={() => closePromptDrawer(true)}
+          title="提示词库"
+          height="tall"
+          testId="mobile-prompt-collection-sheet"
+          bodyClassName="mobile-prompt-collection-body"
+        >
+          <PromptCollection onSelectPrompt={handleSelectSavedPrompt} />
+        </BottomSheet>
+      ) : (
+        <AnimatePresence>
+          {showPromptCollection && appMode !== 'canvas' && (
+            <motion.aside
+              ref={promptDrawerRef}
+              tabIndex={-1}
+              role="dialog"
+              aria-label="提示词库"
+              initial={{ x: '100%', opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: '100%', opacity: 0 }}
+              transition={{ type: 'spring', damping: 28, stiffness: 260 }}
+              className="drawer-panel liquid-glass-strong absolute bottom-0 right-0 top-0 z-40 flex flex-col outline-none"
+            >
+              <div className="glass-drawer-header flex h-11 shrink-0 items-center justify-between px-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-nexus-text-light">
+                  <Library size={15} className="text-nexus-violet" /> 提示词库
+                </div>
+                <IconButton label="关闭提示词库" onClick={() => closePromptDrawer(true)}><X size={16} /></IconButton>
+              </div>
+              <div className="relative flex-grow overflow-hidden">
+                <PromptCollection onSelectPrompt={handleSelectSavedPrompt} />
+              </div>
+            </motion.aside>
+          )}
+        </AnimatePresence>
       )}
 
-      {/* 右侧抽屉：提示词库（仅独立工具页；画布模式联动左侧提示词面板） */}
-      <AnimatePresence>
-        {showPromptCollection && appMode !== 'canvas' && (
-          <motion.aside
-            ref={promptDrawerRef}
-            tabIndex={-1}
-            role="dialog"
-            aria-label="提示词库"
-            initial={{ x: '100%', opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: '100%', opacity: 0 }}
-            transition={{ type: 'spring', damping: 28, stiffness: 260 }}
-            className="drawer-panel liquid-glass-strong absolute bottom-0 right-0 top-0 z-40 flex flex-col outline-none"
-          >
-            <div className="glass-drawer-header flex h-11 shrink-0 items-center justify-between px-3">
-              <div className="flex items-center gap-2 text-sm font-semibold text-nexus-text-light">
-                <Library size={15} className="text-nexus-violet" /> 提示词库
-              </div>
-              <IconButton label="关闭提示词库" onClick={() => closePromptDrawer(true)}><X size={16} /></IconButton>
-            </div>
-            <div className="relative flex-grow overflow-hidden">
-              <PromptCollection onSelectPrompt={handleSelectSavedPrompt} />
-            </div>
-          </motion.aside>
-        )}
-      </AnimatePresence>
-
       </main>
+
+      {isMobile && (
+        <MobileBottomNav
+          appMode={appMode}
+          onSelect={async mode => {
+            if (mode !== appMode && isStandaloneToolMode(mode)) setMobileToolTab('create')
+            await changeAppMode(mode)
+          }}
+        />
+      )}
+
+      {isMobile && (
+        <MobileHeaderMenu
+          open={showMobileMenu}
+          onClose={() => setShowMobileMenu(false)}
+          appMode={appMode}
+          onSelectLayer={() => changeAppMode('layer')}
+          onOpenProviders={() => setShowProviderSettings(true)}
+          onOpenPngInfo={() => setShowPngInfo(true)}
+          onOpenPrompts={handleTogglePromptLibrary}
+          onLogout={handleLogout}
+        />
+      )}
 
       {showPngInfo && <PngInfoModal
         open={showPngInfo}
@@ -2623,7 +3898,7 @@ function App({ onLogout }) {
         validateSelection={validateLibraryReferences}
         remote={appMode==='audio'||appMode==='video'&&activeVideoProvider==='cupsy'}
         mode={appMode === 'audio' ? 'audio' : activeTab.mode}
-        allowedKinds={appMode === 'image'||appMode==='video'&&activeTab.mode==='keyframe'?['image']:appMode === 'audio' ? ['image', 'audio'] : ['image','video','audio']}
+        allowedKinds={appMode === 'image' || (appMode === 'video' && activeTab.mode === 'keyframe') ? ['image'] : appMode === 'audio' ? (isSeedAudio15 ? ['image', 'video', 'audio'] : ['image', 'audio']) : ['image', 'video', 'audio']}
         onClose={() => setShowCupsyAssets(false)}
         onUse={useCupsyAsset}
         onPreview={setReferenceMedia}
@@ -2709,7 +3984,7 @@ function App({ onLogout }) {
             role={notification.tone === 'error' ? 'alert' : 'status'}
             aria-live="polite"
             data-testid="app-notification"
-            className={`fixed bottom-[88px] left-1/2 -translate-x-1/2 z-[1200] pointer-events-none flex max-w-[min(560px,calc(100vw-32px))] items-center gap-2 rounded-md border px-3 py-2.5 text-sm shadow-2xl ${notification.tone === 'error' ? 'border-nexus-red/35 bg-[#211417] text-nexus-red' : 'border-nexus-green/35 bg-[#1c1408] text-nexus-text-light'}`}
+            className={`app-toast-notification fixed bottom-[88px] left-1/2 -translate-x-1/2 z-[1200] pointer-events-none flex max-w-[min(560px,calc(100vw-32px))] items-center gap-2 rounded-md border px-3 py-2.5 text-sm shadow-2xl ${notification.tone === 'error' ? 'border-nexus-red/35 bg-[#211417] text-nexus-red' : 'border-nexus-green/35 bg-[#1c1408] text-nexus-text-light'}`}
           >
             {notification.tone === 'error' ? <CircleAlert size={15} /> : <Check size={15} className="text-nexus-green" />}
             {notification.message}

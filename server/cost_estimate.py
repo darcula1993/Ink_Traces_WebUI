@@ -34,6 +34,8 @@ OUTPUT_DIMENSIONS = {
                  '3:4': (834, 1112), '9:16': (720, 1280), '21:9': (1470, 630)},
         '1080p': {'16:9': (1920, 1080), '4:3': (1664, 1248), '1:1': (1440, 1440),
                   '3:4': (1248, 1664), '9:16': (1080, 1920), '21:9': (2206, 946)},
+        '4k': {'16:9': (3840, 2160), '4:3': (3326, 2494), '1:1': (2880, 2880),
+               '3:4': (2494, 3326), '9:16': (2160, 3840), '21:9': (4398, 1886)},
     },
 }
 
@@ -44,7 +46,7 @@ FAST_UNIT_PRICE_USD = {
     '480p': (5.6, 3.3), '720p': (5.6, 3.3),
 }
 SEEDANCE_25_UNIT_PRICE_USD = {
-    '480p': (10.70, 6.40), '720p': (10.70, 6.40), '1080p': (11.70, 7.00),
+    '480p': (10.70, 6.40), '720p': (10.70, 6.40), '1080p': (11.70, 7.00), '4k': (4.70, 2.90),
 }
 SEEDANCE_25_1080P_PROMOTION_FACTOR = 0.72
 SEEDANCE_25_1080P_PROMOTION_START = datetime(2026, 8, 14, 6, tzinfo=timezone.utc)
@@ -209,9 +211,17 @@ def _tokens(seconds, width, height):
 def estimate_video_cost(model='seedance-2.0', provider='ark', resolution='720p', ratio='adaptive',
                         duration=5, fast=False, reference_video_durations=(), now=None):
     """Port of estimateBytePlusVideoCost. `reference_video_durations` is a list of
-    seconds (None for unknown, counted as 5s like the client)."""
+    seconds (None for unknown, counted as 5s like the client).
+
+    Never silently falls back to 720p for an undefined resolution: returns
+    ``{'known': False, 'reason': 'no_price_data', ...}`` instead.
+    """
+    if model not in VIDEO_MODELS:
+        return {'known': False, 'reason': 'no_price_data', 'model': model, 'resolution': resolution, 'currency': 'USD'}
     model = 'seedance-2.5' if model in ('seedance-2.5', 'seedance-2.5-moderated') else 'seedance-2.0'
-    by_ratio = OUTPUT_DIMENSIONS[model].get(resolution) or OUTPUT_DIMENSIONS[model]['720p']
+    by_ratio = OUTPUT_DIMENSIONS[model].get(resolution)
+    if not by_ratio:
+        return {'known': False, 'reason': 'no_price_data', 'model': model, 'resolution': resolution, 'currency': 'USD'}
     ratio_assumed = ratio not in by_ratio
     billed_ratio = '16:9' if ratio_assumed else ratio
     width, height = by_ratio[billed_ratio]
@@ -221,7 +231,11 @@ def estimate_video_cost(model='seedance-2.0', provider='ark', resolution='720p',
     use_fast = model == 'seedance-2.0' and bool(fast)
     table = SEEDANCE_25_UNIT_PRICE_USD if model == 'seedance-2.5' else (
         FAST_UNIT_PRICE_USD if use_fast else STANDARD_UNIT_PRICE_USD)
-    row = table.get(resolution) or table['720p']
+    row = table.get(resolution)
+    if row is None and use_fast and resolution == '1080p':
+        row = table.get('720p')
+    if row is None:
+        return {'known': False, 'reason': 'no_price_data', 'model': model, 'resolution': resolution, 'currency': 'USD'}
     list_unit_price = row[1] if has_video else row[0]
     now = now or datetime.now(timezone.utc)
     promotion = (model == 'seedance-2.5' and provider == 'ark' and resolution == '1080p'
@@ -232,6 +246,7 @@ def estimate_video_cost(model='seedance-2.0', provider='ark', resolution='720p',
     min_tokens = _tokens(input_seconds + min_out, width, height)
     max_tokens = _tokens(input_seconds + max_out, width, height)
     return {
+        'known': True,
         'model': model, 'width': width, 'height': height, 'fps': FPS,
         'billed_ratio': billed_ratio, 'ratio_assumed': ratio_assumed,
         'has_video': has_video, 'reference_video_count': len(durations),
@@ -485,7 +500,8 @@ def compute_task_estimate(task, db):
     model = params.get('model')
     resolution = params.get('resolution')
     duration = _number(params.get('duration'))
-    if model not in VIDEO_MODELS or resolution not in ('480p', '720p', '1080p') or duration is None \
+    norm_model = 'seedance-2.5' if model in ('seedance-2.5', 'seedance-2.5-moderated') else model
+    if model not in VIDEO_MODELS or resolution not in OUTPUT_DIMENSIONS.get(norm_model, {}) or duration is None \
             or (duration != -1 and duration <= 0):
         return {'status': 'unknown', 'reason': 'no_estimate_snapshot'}
     estimate = estimate_video_cost(
@@ -494,6 +510,8 @@ def compute_task_estimate(task, db):
         reference_video_durations=reference_video_durations(task, db),
         now=_parse_time(task.get('created_at')) or datetime.now(timezone.utc),
     )
+    if not estimate or not estimate.pop('known', True):
+        return {'status': 'unknown', 'reason': (estimate or {}).get('reason') or 'no_price_data'}
     return {'status': 'estimate', 'formula_version': FORMULA_VERSION, **estimate}
 
 

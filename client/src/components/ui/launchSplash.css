@@ -1,4 +1,4 @@
-/* LaunchSplash — "墨痕启幕" Obsidian & Amber darkroom launch curtain */
+/* LaunchSplash — "墨痕启幕" Pure Studio Monochrome darkroom launch curtain */
 
 .launch-splash {
   --launch-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -10,7 +10,7 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: #050507;
+  background: #08080a;
   color: #f5f5f7;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   user-select: none;
@@ -30,7 +30,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: radial-gradient(rgba(255, 240, 214, 0.035) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px);
   background-size: 24px 24px;
   -webkit-mask-image: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.45) 54%, transparent 82%);
   mask-image: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.45) 54%, transparent 82%);
@@ -41,7 +41,7 @@
   animation: launch-grid-in 380ms var(--launch-ease) both;
 }
 
-/* Layer 2: Central molten-amber radial darkroom spotlight */
+/* Layer 2: Central cool-silver radial studio spotlight */
 .launch-splash-spotlight {
   position: absolute;
   width: min(560px, 92vw);
@@ -50,8 +50,8 @@
   pointer-events: none;
   background: radial-gradient(
     circle at center,
-    rgba(245, 158, 11, 0.16) 0%,
-    rgba(180, 83, 9, 0.06) 40%,
+    rgba(255, 255, 255, 0.085) 0%,
+    rgba(228, 228, 234, 0.03) 40%,
     transparent 70%
   );
   transform: scale(1.05);
@@ -101,8 +101,8 @@
 .launch-splash-corner-tl {
   top: 0;
   left: 0;
-  border-top: 1px solid rgba(255, 240, 214, 0.14);
-  border-left: 1px solid rgba(255, 240, 214, 0.14);
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
   --corner-x: -8px;
   --corner-y: -8px;
 }
@@ -110,8 +110,8 @@
 .launch-splash-corner-tr {
   top: 0;
   right: 0;
-  border-top: 1px solid rgba(255, 240, 214, 0.14);
-  border-right: 1px solid rgba(255, 240, 214, 0.14);
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  border-right: 1px solid rgba(255, 255, 255, 0.15);
   --corner-x: 8px;
   --corner-y: -8px;
 }
@@ -119,8 +119,8 @@
 .launch-splash-corner-bl {
   bottom: 0;
   left: 0;
-  border-bottom: 1px solid rgba(255, 240, 214, 0.14);
-  border-left: 1px solid rgba(255, 240, 214, 0.14);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
   --corner-x: -8px;
   --corner-y: 8px;
 }
@@ -128,8 +128,8 @@
 .launch-splash-corner-br {
   bottom: 0;
   right: 0;
-  border-bottom: 1px solid rgba(255, 240, 214, 0.14);
-  border-right: 1px solid rgba(255, 240, 214, 0.14);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  border-right: 1px solid rgba(255, 255, 255, 0.15);
   --corner-x: 8px;
   --corner-y: 8px;
 }
@@ -168,7 +168,7 @@
   transform: scale(1.04);
 }
 
-/* Smoked-glass squircle medallion */
+/* Smoked-graphite glass squircle medallion */
 .launch-splash-medallion {
   width: 76px;
   height: 76px;
@@ -179,18 +179,18 @@
   background:
     linear-gradient(
       155deg,
-      rgba(255, 244, 224, 0.07) 0%,
-      rgba(255, 244, 224, 0.015) 45%,
-      rgba(245, 158, 11, 0.05) 100%
+      rgba(255, 255, 255, 0.065) 0%,
+      rgba(255, 255, 255, 0.015) 45%,
+      rgba(255, 255, 255, 0.03) 100%
     ),
-    rgba(10, 10, 14, 0.88);
-  border: 1px solid rgba(255, 232, 190, 0.18);
+    rgba(16, 16, 20, 0.90);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow:
-    inset 0 1px 0 rgba(255, 240, 214, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
     0 18px 44px rgba(0, 0, 0, 0.72),
     0 4px 14px rgba(0, 0, 0, 0.48),
-    0 0 36px rgba(245, 158, 11, 0.16),
-    0 0 1px rgba(245, 158, 11, 0.28);
+    0 0 36px rgba(255, 255, 255, 0.08),
+    0 0 1px rgba(255, 255, 255, 0.22);
 }
 
 .launch-splash[data-launch-phase='boot'] .launch-splash-medallion {
@@ -247,7 +247,7 @@
 }
 
 .launch-splash[data-launch-phase='boot'] .launch-splash-ripple {
-  animation: launch-amber-ripple 320ms var(--launch-ease) 490ms both;
+  animation: launch-silver-ripple 320ms var(--launch-ease) 490ms both;
 }
 
 /* Wordmark & subtitle */
@@ -291,14 +291,14 @@
   opacity: 0.78;
 }
 
-/* Molten-amber sweep hairline */
+/* Platinum-silver sweep hairline */
 .launch-splash-track {
   position: relative;
   margin-top: 22px;
   width: 132px;
   height: 1.5px;
   border-radius: 999px;
-  background: rgba(255, 240, 214, 0.08);
+  background: rgba(255, 255, 255, 0.09);
   overflow: hidden;
 }
 
@@ -309,7 +309,7 @@
   left: 0;
   width: 58%;
   border-radius: inherit;
-  background: linear-gradient(90deg, transparent, #f59e0b 46%, #fde68a 68%, transparent);
+  background: linear-gradient(90deg, transparent, #d4d4d8 42%, #ffffff 66%, transparent);
   opacity: 0;
   transform: translateX(-110%);
 }
@@ -382,20 +382,20 @@
   0%, 100% {
     opacity: 0.88;
     box-shadow:
-      inset 0 1px 0 rgba(255, 240, 214, 0.2),
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
       0 18px 44px rgba(0, 0, 0, 0.72),
       0 4px 14px rgba(0, 0, 0, 0.48),
-      0 0 28px rgba(245, 158, 11, 0.12),
-      0 0 1px rgba(245, 158, 11, 0.24);
+      0 0 24px rgba(255, 255, 255, 0.06),
+      0 0 1px rgba(255, 255, 255, 0.18);
   }
   50% {
     opacity: 1;
     box-shadow:
-      inset 0 1px 0 rgba(255, 240, 214, 0.24),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
       0 18px 44px rgba(0, 0, 0, 0.72),
       0 4px 14px rgba(0, 0, 0, 0.48),
-      0 0 40px rgba(245, 158, 11, 0.22),
-      0 0 1px rgba(245, 158, 11, 0.34);
+      0 0 36px rgba(255, 255, 255, 0.12),
+      0 0 1px rgba(255, 255, 255, 0.28);
   }
 }
 
@@ -439,7 +439,7 @@
   }
 }
 
-@keyframes launch-amber-ripple {
+@keyframes launch-silver-ripple {
   0% {
     opacity: 0.86;
     transform: scale(0.8);
@@ -504,7 +504,7 @@
   }
 }
 
-/* Reduced motion: static dignified obsidian & amber emblem, zero motion */
+/* Reduced motion: static dignified pure-monochrome emblem, zero motion */
 @media (prefers-reduced-motion: reduce) {
   .launch-splash,
   .launch-splash * {

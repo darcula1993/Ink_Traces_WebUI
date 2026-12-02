@@ -82,15 +82,20 @@ export function libraryItemToAudioToolReference(item, makeUid = () => `library-t
   const asset = item?.asset
   const url = typeof asset?.url === 'string' ? asset.url : ''
   const match = LIBRARY_MEDIA_URL_PATTERN.exec(url)
-  if (!match || !['image', 'audio'].includes(asset.kind)) return null
+  if (!match || !['image', 'audio', 'video'].includes(asset.kind)) return null
+  const duration = Number(asset.duration_seconds ?? asset.duration)
+  const fallbackName = asset.kind === 'image' ? 'image.png' : asset.kind === 'video' ? 'video.mp4' : 'audio.wav'
   return {
     uid: makeUid(),
     mediaId: item?.media_id || asset.id || match[1],
     cupsyAssetId: null,
     kind: asset.kind,
-    name: asset.name || (asset.kind === 'image' ? 'image.png' : 'audio.wav'),
+    name: asset.name || fallbackName,
     preview: url,
-    thumbnail: asset.kind === 'image' ? (item?.thumbnail_url || asset.thumbnail_url || `${url}/thumbnail`) : null,
+    thumbnail: asset.kind === 'image' || asset.kind === 'video'
+      ? (item?.thumbnail_url || asset.thumbnail_url || `${url}/thumbnail`)
+      : null,
+    ...(asset.kind === 'video' && Number.isFinite(duration) && duration > 0 ? { duration } : {}),
     status: 'local',
   }
 }
@@ -99,7 +104,12 @@ export function buildAudioReferencePayload(references = []) {
   const list = Array.isArray(references) ? references : []
   const hasLibraryDirect = list.some(ref => !ref?.cupsyAssetId && isLibraryMediaUrl(ref?.preview || ref?.url))
   if (!hasLibraryDirect) {
-    return { cupsy_assets: list.map(reference => ({ id: reference.cupsyAssetId })) }
+    return {
+      cupsy_assets: list.map(reference => ({
+        id: reference.cupsyAssetId,
+        ...(reference?.kind ? { role: `reference_${reference.kind}` } : {}),
+      })),
+    }
   }
   return {
     cupsy_assets: [],
@@ -173,11 +183,17 @@ export function buildVideoGenerateSubmission(tab, commonFields) {
     planOrderedList(tab.refAudios, 'ref_audios', 'ref_audio_urls', 'audio', 'wav')
   }
 
+  const baseFields = {
+    ...(tab?.resolution !== undefined && commonFields?.resolution === undefined ? { resolution: tab.resolution } : {}),
+    ...(tab?.outputFormat !== undefined && commonFields?.output_format === undefined ? { output_format: tab.outputFormat } : {}),
+    ...commonFields,
+  }
+
   if (uploadsToAppend.length === 0) {
     return {
       mode: 'json',
       body: {
-        ...commonFields,
+        ...baseFields,
         ...(videoUrls.length ? { ref_video_urls: videoUrls } : {}),
         ...(cupsyAssets.length ? { cupsy_assets: cupsyAssets } : {}),
         ...extraFields,
@@ -187,7 +203,7 @@ export function buildVideoGenerateSubmission(tab, commonFields) {
   return {
     mode: 'multipart',
     fields: {
-      ...commonFields,
+      ...baseFields,
       ...(videoUrls.length ? { ref_video_urls: videoUrls } : {}),
       ...(cupsyAssets.length ? { cupsy_assets: cupsyAssets } : {}),
       ...extraFields,
@@ -257,10 +273,12 @@ export function currentPromptMentionItems(appMode, imageTab, videoTab, audioForm
   if (appMode === 'audio') {
     const references = audioForm.references || []
     const imageReferences = references.filter(item => item.kind === 'image')
+    const videoReferences = references.filter(item => item.kind === 'video')
     const audioReferences = references.filter(item => item.kind === 'audio')
     const audioOffset = audioForm.speaker ? 1 : 0
     return [
       ...imageReferences.map((item, index) => promptMentionItem('image', index + 1, item, 'audio-image')),
+      ...videoReferences.map((item, index) => promptMentionItem('video', index + 1, item, 'audio-video')),
       ...audioReferences.map((item, index) => promptMentionItem('audio', index + audioOffset + 1, item, 'audio-audio')),
     ]
   }

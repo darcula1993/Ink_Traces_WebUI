@@ -1,15 +1,15 @@
-/* UNIFY-PROPS-PANEL-20261122: shared Linear-style right properties panel primitives.
+/* STUDIO-MONO-CORE-20261202: shared Linear-style right properties panel primitives.
  * Single source of truth for standalone tools (.inspector-pane), LayerStudio (.layer-studio-right),
- * and Canvas (.cv-properties). One column, 36px controls, obsidian dark surfaces, amber only for
- * focus rings, checked switches, and primary actions. */
+ * and Canvas (.cv-properties). One column, 36px controls, pure neutral graphite surfaces, titanium white
+ * for focus rings, checked switches, and primary actions. */
 :root {
   --pf-h: 36px;
   --pf-gap: 12px;
   --pf-pad: 16px;
-  --pf-rim: rgba(255, 244, 224, .11);
-  --pf-rim-hover: rgba(255, 244, 224, .20);
-  --pf-fill: rgba(5, 5, 8, .55);
-  --pf-fill-hover: rgba(17, 17, 22, .78);
+  --pf-rim: rgba(255, 255, 255, .10);
+  --pf-rim-hover: rgba(255, 255, 255, .20);
+  --pf-fill: rgba(10, 10, 14, .58);
+  --pf-fill-hover: rgba(22, 22, 28, .82);
   --pf-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a3a3ad' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
@@ -37,9 +37,9 @@
   height: 44px;
   min-height: 44px;
   padding: 0 var(--pf-pad);
-  border-bottom: 1px solid rgba(255, 244, 224, .085);
-  background: rgba(255, 244, 224, .03);
-  box-shadow: inset 0 1px 0 rgba(255, 244, 224, .12);
+  border-bottom: 1px solid rgba(255, 255, 255, .085);
+  background: rgba(255, 255, 255, .025);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
 }
 
 .pf-kind-box {
@@ -276,7 +276,7 @@
 .pf-field :is(select, input:not([type=checkbox])):focus-visible,
 .pf-panel .ip-controls.is-panel :is(select, input:not([type=checkbox])):focus-visible {
   outline: none;
-  border-color: var(--accent, #f59e0b);
+  border-color: var(--border-focus);
   box-shadow: var(--ring-focus);
 }
 
@@ -645,15 +645,15 @@
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  border-top: 1px solid rgba(255, 244, 224, .085);
-  background: rgba(6, 6, 9, .48);
-  box-shadow: 0 -10px 18px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 244, 224, .08);
+  border-top: 1px solid rgba(255, 255, 255, .085);
+  background: rgba(10, 10, 14, .56);
+  box-shadow: 0 -10px 18px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .06);
 }
 
 .pf-cost-details {
   padding: 10px var(--pf-pad);
-  border-bottom: 1px solid rgba(255, 244, 224, .08);
-  background: rgba(255, 244, 224, .025);
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+  background: rgba(255, 255, 255, .025);
   font-size: 12px;
   line-height: 18px;
   color: var(--text-2);
@@ -757,11 +757,11 @@
   }
 
   .pf-header {
-    background: #0e0e13;
+    background: #141418;
   }
 
   .pf-panel-footer {
-    background: #0a0a0e;
+    background: #101013;
   }
 }
 
@@ -814,4 +814,48 @@
 
 .pf-video-guardrail .btn {
   align-self: flex-start;
+}
+
+/* MOBILE-SHELL-TOOLS-20261202: >=44px touch targets and >=16px inputs on phone viewports */
+@media (max-width: 767px) {
+  .pf-panel {
+    --pf-h: var(--touch-target, 44px);
+  }
+
+  .pf-field select,
+  .pf-field input:not([type=checkbox]),
+  .pf-select,
+  .pf-input,
+  .pf-stepper,
+  .pf-panel .ip-controls.is-panel select,
+  .pf-panel .ip-controls.is-panel input:not([type=checkbox]) {
+    font-size: 16px;
+  }
+
+  .pf-prefix {
+    bottom: 14px;
+  }
+
+  .pf-field.has-note .pf-prefix {
+    top: 36px;
+    bottom: auto;
+  }
+
+  .pf-advanced-toggle {
+    min-height: var(--touch-target, 44px);
+  }
+
+  .pf-panel .ip-controls.is-panel button:where(:not(.btn, .pf-advanced-toggle, .cv-pf-advanced-toggle)) {
+    min-height: 40px;
+    height: 40px;
+  }
+
+  .pf-panel .ip-controls.is-panel .ip-reference-size button:where(:not(.btn)) {
+    min-height: var(--touch-target, 44px);
+    height: var(--touch-target, 44px);
+  }
+
+  .pf-video-guardrail .btn {
+    min-height: 36px;
+  }
 }

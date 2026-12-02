@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react'
-import {AlertTriangle,Check,ChevronDown,ChevronUp,Copy,Play,PanelRightClose,PanelRightOpen,Pencil,FileText,Image,Film,Music,Layers,FolderInput,UserPlus,Search,Sparkles,ChevronRight,Plug,Cpu,Clock3,Mic,Trash2,LayoutGrid} from 'lucide-react'
+import {AlertTriangle,Check,ChevronDown,ChevronUp,Copy,Download,Play,PanelRightClose,PanelRightOpen,Pencil,FileText,Image,Film,Music,Layers,FolderInput,UserPlus,Search,Sparkles,ChevronRight,Plug,Cpu,Clock3,Mic,Trash2,LayoutGrid} from 'lucide-react'
 import LibraryUploadMenu from '../library/LibraryUploadMenu'
 import ImageOutputControls from '../image-parameters/ImageOutputControls'
 import ReferenceThumbnails from './ReferenceThumbnails'
@@ -12,9 +12,9 @@ import {evaluateBudgetWarning} from '../../lib/projectBudget'
 import {isActiveRun} from '../../lib/canvasGroupRun'
 import {isBusyTaskStatus,isCancellableTask,isFailureTaskStatus,isGeneratingTaskStatus,taskStatusLabel} from '../../lib/taskStatus'
 import {imageSizeSummary} from '../../lib/imageGenerationRules'
-import {videoDurations,VIDEO_RATIOS,videoRatioLabel,videoOutputSummary,videoAdaptiveRatioGuardrail} from '../../lib/videoGenerationRules'
+import {videoDurations,VIDEO_RATIOS,videoRatioLabel,videoResolutionLabel,videoOutputFormatLabel,videoOutputSummary,videoAdaptiveRatioGuardrail} from '../../lib/videoGenerationRules'
 import {selectionOptionId,toSelection} from '../../lib/canvasProviderSelection'
-import {AUDIO_SPEAKERS,AUDIO_OUTPUT_FORMATS,AUDIO_SAMPLE_RATES} from '../../lib/generationSettings'
+import {AUDIO_SPEAKERS,AUDIO_OUTPUT_FORMATS,AUDIO_SUBTITLE_FORMATS,CUPSY_AUDIO_MODELS,SEED_AUDIO_15,audioFormatOptions,audioModelLabel,audioSampleRateOptions} from '../../lib/generationSettings'
 import {MIXED_VALUE,batchParamSummary} from '../../lib/canvasBatchParams'
 import {positionalMentionRebinds} from '../../lib/canvasReferences'
 import {FAILURE_ACTION_LABELS,formatTaskError} from '../../lib/canvasTaskEcho'
@@ -138,10 +138,17 @@ function BatchParamsSection({nodes,capabilities,disabled,onBatchChange}) {
     <Field label="分辨率">
      <select className={`cv-prop-select ${values.resolution.mixed?'is-mixed':''}`} aria-label="批量修改视频分辨率" disabled={disabled} value={values.resolution.value} onChange={e=>applyField('resolution',e.target.value)}>
       {mixedOption(values.resolution)}
-      {!values.resolution.mixed&&!summary.resolutionOptions.includes(values.resolution.value)&&<option value={values.resolution.value}>{values.resolution.value}</option>}
-      {summary.resolutionOptions.map(v=><option key={v} value={v}>{v}</option>)}
+      {!values.resolution.mixed&&!summary.resolutionOptions.includes(values.resolution.value)&&<option value={values.resolution.value}>{videoResolutionLabel(values.resolution.value)}</option>}
+      {summary.resolutionOptions.map(v=><option key={v} value={v}>{videoResolutionLabel(v)}</option>)}
      </select>
     </Field>
+    {(summary.formatOptions.length>1||(!values.output_format.mixed&&!summary.formatOptions.includes(values.output_format.value)))&&<Field label="格式">
+     <select className={`cv-prop-select ${values.output_format.mixed?'is-mixed':''}`} aria-label="批量修改视频格式" disabled={disabled} value={values.output_format.value} onChange={e=>applyField('output_format',e.target.value)}>
+      {mixedOption(values.output_format)}
+      {!values.output_format.mixed&&!summary.formatOptions.includes(values.output_format.value)&&<option value={values.output_format.value}>{videoOutputFormatLabel(values.output_format.value)}</option>}
+      {summary.formatOptions.map(v=><option key={v} value={v}>{videoOutputFormatLabel(v)}</option>)}
+     </select>
+    </Field>}
     <Field label="时长" prefix={<Clock3 size={14}/>}>
      <select className={`cv-prop-select ${values.duration.mixed?'is-mixed':''}`} aria-label="批量修改视频时长" disabled={disabled} value={values.duration.value} onChange={e=>applyField('duration',e.target.value===MIXED_VALUE?MIXED_VALUE:Number(e.target.value))}>
       {mixedOption(values.duration)}
@@ -187,6 +194,13 @@ function BatchParamsSection({nodes,capabilities,disabled,onBatchChange}) {
     </Field>
    </>}
    {kind==='audio'&&<>
+    {summary.modelOptions?.length>0&&<Field label="模型" prefix={<Cpu size={14}/>}>
+     <select className={`cv-prop-select ${values.model.mixed?'is-mixed':''}`} aria-label="批量修改音频模型" disabled={disabled} value={values.model.value} onChange={e=>applyField('model',e.target.value)}>
+      {mixedOption(values.model)}
+      {!values.model.mixed&&!summary.modelOptions.some(m=>m.id===values.model.value)&&<option value={values.model.value}>{audioModelLabel(values.model.value)||'原模型'}</option>}
+      {summary.modelOptions.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
+     </select>
+    </Field>}
     <Field label="声线" prefix={<Mic size={14}/>}>
      <select className={`cv-prop-select ${values.speaker.mixed?'is-mixed':''}`} aria-label="批量修改音频声线" disabled={disabled} value={values.speaker.value} onChange={e=>applyField('speaker',e.target.value)}>
       {mixedOption(values.speaker)}
@@ -196,12 +210,14 @@ function BatchParamsSection({nodes,capabilities,disabled,onBatchChange}) {
     <Field label="格式">
      <select className={`cv-prop-select ${values.output_format.mixed?'is-mixed':''}`} aria-label="批量修改音频格式" disabled={disabled} value={values.output_format.value} onChange={e=>applyField('output_format',e.target.value)}>
       {mixedOption(values.output_format)}
+      {!values.output_format.mixed&&!summary.formatOptions.some(item=>item.value===values.output_format.value)&&<option value={values.output_format.value}>{AUDIO_OUTPUT_FORMATS.find(item=>item.value===values.output_format.value)?.label||values.output_format.value}</option>}
       {summary.formatOptions.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}
      </select>
     </Field>
     <Field label="采样率">
      <select className={`cv-prop-select ${values.sample_rate.mixed?'is-mixed':''}`} aria-label="批量修改音频采样率" disabled={disabled} value={values.sample_rate.value} onChange={e=>applyField('sample_rate',e.target.value===MIXED_VALUE?MIXED_VALUE:Number(e.target.value))}>
       {mixedOption(values.sample_rate)}
+      {!values.sample_rate.mixed&&!summary.sampleRateOptions.includes(values.sample_rate.value)&&<option value={values.sample_rate.value}>{values.sample_rate.value} Hz</option>}
       {summary.sampleRateOptions.map(rate=><option key={rate} value={rate}>{rate} Hz</option>)}
      </select>
     </Field>
@@ -212,6 +228,13 @@ function BatchParamsSection({nodes,capabilities,disabled,onBatchChange}) {
       <option value="false">关闭</option>
      </select>
     </Field>
+    {summary.subtitleFormatOptions?.length>0&&values.enable_subtitle.value!=='false'&&<Field label="字幕格式">
+     <select className={`cv-prop-select ${values.subtitle_format.mixed?'is-mixed':''}`} aria-label="批量修改字幕格式" disabled={disabled} value={values.subtitle_format.value} onChange={e=>applyField('subtitle_format',e.target.value)}>
+      {mixedOption(values.subtitle_format)}
+      {!values.subtitle_format.mixed&&!summary.subtitleFormatOptions.some(item=>item.value===values.subtitle_format.value)&&<option value={values.subtitle_format.value}>{String(values.subtitle_format.value||'').toUpperCase()}</option>}
+      {summary.subtitleFormatOptions.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}
+     </select>
+    </Field>}
    </>}
   </div>
   <p className="cv-prop-hint">修改任一字段将同步应用到全部 {nodes.length} 个选中节点，支持一步撤销。</p>
@@ -327,9 +350,9 @@ const copyText=(text,onDone)=>{
  fallback()
 }
 
-function GenerationBody({node,provider,providerOptions=[],gen,editor,inputAssets=[],resultUnknown,errorMessage='',mentionNotice,onChange,onGenerate,onCancelTask,cancellingTaskIds,groupRunActive=false,onReorderReferences,onRemoveReference,onPreviewReference,onClearReferences,portWarnings=[],overLimitCount=0,onRemoveOverLimit,onUpload,onLibrary,onLinkTask,onOpenTask,onDismissStale,onNotice,onEditPrompt,onOrganizeGroup}) {
+function GenerationBody({node,provider,providerOptions=[],gen,editor,inputAssets=[],resultUnknown,errorMessage='',mentionNotice,subtitleMeta=null,onDownloadSubtitle=null,onChange,onGenerate,onCancelTask,cancellingTaskIds,groupRunActive=false,onReorderReferences,onRemoveReference,onPreviewReference,onClearReferences,portWarnings=[],overLimitCount=0,onRemoveOverLimit,onUpload,onLibrary,onLinkTask,onOpenTask,onDismissStale,onNotice,onEditPrompt,onOrganizeGroup}) {
  const [taskNumber,setTaskNumber]=useState(''),[copied,setCopied]=useState(false),[errorCopied,setErrorCopied]=useState(false),[errorExpanded,setErrorExpanded]=useState(false),[regenerateConfirm,setRegenerateConfirm]=useState(false),outputRef=useRef(null),rootRef=useRef(null)
- const {params,model,spec,ratio,unsupported,frames,imageAdapter,imageMetadata,imageDimensions,imageIssues,imageInvalid,audioParams,audioIssue,failure,failureClass,disabledReason}=gen
+ const {params,model,spec,ratio,unsupported,videoParamError='',frames,imageAdapter,imageMetadata,imageDimensions,imageIssues,imageInvalid,audioParams,audioIssue,audioPromptIssue=null,failure,failureClass,disabledReason}=gen
  const task=node.task,selection=node.providerSelection,selectionId=provider?provider.id:selectionOptionId(selection)
  useEffect(()=>{setErrorExpanded(false);setErrorCopied(false);setCopied(false)},[node.id,task?.id,task?.error])
  useEffect(()=>{if(!errorCopied)return;const timer=setTimeout(()=>setErrorCopied(false),2000);return()=>clearTimeout(timer)},[errorCopied])
@@ -338,14 +361,18 @@ function GenerationBody({node,provider,providerOptions=[],gen,editor,inputAssets
  const inFlight=!!task&&isGeneratingTaskStatus(task.status)
  const cancellable=isCancellableTask(task)&&!resultUnknown
  const cancelling=cancellable&&!!cancellingTaskIds?.has(Number(task.id))
- const outputSummary=node.type==='audio'?`${AUDIO_SPEAKERS.find(item=>item.value===audioParams.speaker)?.label||audioParams.speaker} · ${AUDIO_OUTPUT_FORMATS.find(item=>item.value===audioParams.output_format)?.label||audioParams.output_format} · ${audioParams.sample_rate/1000}kHz`:node.type==='image'?imageSizeSummary(imageAdapter,params):videoOutputSummary({ratio:ratio.value,resolution:params.resolution||'720p',duration:params.duration??5})
+ const videoResolution=params.resolution||'720p'
+ const videoOutputFormat=params.output_format||'mp4'
+ const videoOutputFormats=spec?.outputFormats||['mp4']
+ const outputSummary=node.type==='audio'?`${AUDIO_SPEAKERS.find(item=>item.value===audioParams.speaker)?.label||audioParams.speaker} · ${AUDIO_OUTPUT_FORMATS.find(item=>item.value===audioParams.output_format)?.label||audioParams.output_format} · ${audioParams.sample_rate/1000}kHz`:node.type==='image'?imageSizeSummary(imageAdapter,params):videoOutputSummary({ratio:ratio.value,resolution:videoResolution,duration:params.duration??5,outputFormat:videoOutputFormat})
  const showOutput=()=>{const box=outputRef.current;box?.scrollIntoView?.({block:'nearest'});box?.querySelector('select,input,button')?.focus({preventScroll:true})}
  const focusTargetField=targetField=>{
   const root=rootRef.current
   const selectors={
    ratio:'select[aria-label="视频画幅"], select[aria-label*="画幅"]',
    resolution:'select[aria-label="视频分辨率"], select[aria-label*="分辨率"]',
-   model:'select[aria-label="视频模型"]',
+   output_format:'select[aria-label="视频输出格式"], select[aria-label*="格式"]',
+   model:'select[aria-label="视频模型"], select[aria-label="音频模型"]',
    provider:'select[aria-label="节点生成接口"]',
    references:'.cv-pf-refs summary, .cv-pf-refs button',
   }
@@ -361,8 +388,17 @@ function GenerationBody({node,provider,providerOptions=[],gen,editor,inputAssets
  const videoGuardrail=node.type==='video'?videoAdaptiveRatioGuardrail({model,ratio:ratio.value,videoMode:params.video_mode,params,referenceVideos,prompt:node.text||''}):null
  const rebind=positionalMentionRebinds(node,inputAssets).map(item=>`${item.token} 已改为指向 ${item.name}`).join('；'),rebindText=mentionNotice||rebind
  const issueText=editor?.mentionError||editor?.mentionIssues.join('；')
+ const audioModelOptions=provider?.models?.length?provider.models:CUPSY_AUDIO_MODELS.map(id=>({id,name:audioModelLabel(id)}))
+ const isSeedAudio15=audioParams.model===SEED_AUDIO_15
+ const audioFormatList=audioFormatOptions(audioParams.model)
+ const audioFormatSupported=audioFormatList.some(item=>item.value===audioParams.output_format)
+ const audioSampleRates=audioSampleRateOptions(audioParams.model,audioParams.output_format)
+ const audioSampleRateSupported=audioSampleRates.includes(Number(audioParams.sample_rate))
+ const audioSubtitleSupported=AUDIO_SUBTITLE_FORMATS.some(item=>item.value===audioParams.subtitle_format)
+ const hasAudioSubtitle=node.type==='audio'&&Boolean(subtitleMeta?.has_subtitle&&subtitleMeta?.download_url)
+ const subtitleFormatText=String(subtitleMeta?.subtitle_format||'srt').trim().toUpperCase()
  return <div ref={rootRef} className="cv-generation-body" data-testid="properties-generation">
-  {(inFlight||failure||node.upstreamStale||recovery)&&<Section id={`cv-prop-status-${node.id}`} title="状态">
+  {(inFlight||failure||node.upstreamStale||recovery||hasAudioSubtitle)&&<Section id={`cv-prop-status-${node.id}`} title="状态">
    {inFlight&&<div className="cv-task-active" data-testid="panel-task-active" data-task-status={task.status}>
     <div className="cv-task-active-head">
      <span className="cv-task-active-meta">
@@ -398,6 +434,7 @@ function GenerationBody({node,provider,providerOptions=[],gen,editor,inputAssets
    </div>}
    {node.upstreamStale&&<div className="cv-stale-notice" role="status"><span>上游已更新：此节点的结果基于旧输入，重新生成成功后标记消失；不会自动生成。</span>{onDismissStale&&<button type="button" onClick={onDismissStale}>忽略标记</button>}</div>}
    {recovery&&<div className="cv-task-recovery"><span>请核查并关联已有任务，不会重新生成。</span><label>本地任务编号<input type="number" min="1" value={taskNumber} onChange={e=>setTaskNumber(e.target.value)}/></label><button type="button" disabled={!taskNumber} onClick={()=>onLinkTask(taskNumber)}>关联已有任务</button></div>}
+   {hasAudioSubtitle&&<div className="cv-pf-buttons cv-audio-subtitle-row" data-testid="panel-audio-subtitle"><a className="btn btn-secondary btn-sm" href={subtitleMeta.download_url} download data-testid="panel-download-subtitle" aria-label={`下载字幕 (${subtitleFormatText})`} title={`下载字幕 (${subtitleFormatText})`} onClick={event=>{if(onDownloadSubtitle){event.preventDefault();onDownloadSubtitle()}}}><Download size={13} aria-hidden="true"/>下载字幕 ({subtitleFormatText})</a></div>}
   </Section>}
   <Section id={`cv-prop-provider-${node.id}`} title="生成设置" className="cv-pf-section">
    <Field label="接口" prefix={<Plug size={14}/>}><select className="cv-prop-select cv-node-provider" aria-label="节点生成接口" title={provider?.name?`接口：${provider.name}`:'请选择接口'} value={selectionId} onChange={event=>{const chosen=providerOptions.find(option=>option.id===event.target.value);if(chosen)onChange({providerSelection:toSelection(chosen)})}}>{!selectionId&&<option value="" disabled>请选择接口</option>}{selectionId&&!provider&&<option value={selectionId}>原接口已停用或不可用</option>}{providerOptions.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}</select></Field>
@@ -407,25 +444,30 @@ function GenerationBody({node,provider,providerOptions=[],gen,editor,inputAssets
     <Field label="模式"><select className="cv-prop-select" aria-label="视频生成模式" title="生成模式" value={params.video_mode||'reference'} onChange={e=>setParam('video_mode',e.target.value)}><option value="reference">全能参考</option><option value="keyframe">首尾帧</option></select></Field>
     {unsupported&&<span role="status" className="cv-reference-warning">当前接口不支持原模型，请选择受支持的模型；原参数已保留。</span>}
    </>}
+   {node.type==='audio'&&<Field label="模型" prefix={<Cpu size={14}/>}><select className="cv-prop-select" aria-label="音频模型" title={audioModelLabel(audioParams.model)} value={audioParams.model} onChange={e=>setParam('model',e.target.value)}>{!audioModelOptions.some(m=>m.id===audioParams.model)&&<option value={audioParams.model}>原模型不支持，请选择</option>}{audioModelOptions.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></Field>}
   </Section>
   <section ref={outputRef} className="cv-prop-section cv-pf-section cv-output-parameters" role="group" aria-label="输出参数设置" aria-describedby={`cv-prop-output-summary-${node.id}`}><div className="cv-prop-section-head"><h3>输出参数 <small id={`cv-prop-output-summary-${node.id}`} className="cv-output-summary">{outputSummary}</small></h3></div>
    {node.type==='audio'?<div className="cv-pf-fields cv-audio-output">
     <Field label="声线" prefix={<Mic size={14}/>}><select aria-label="音频预设声线" value={audioParams.speaker} onChange={e=>setParam('speaker',e.target.value)}>{!AUDIO_SPEAKERS.some(item=>item.value===audioParams.speaker)&&<option value={audioParams.speaker}>原声线不支持，请选择</option>}{AUDIO_SPEAKERS.map(item=><option key={item.value||'auto'} value={item.value}>{item.label}</option>)}</select></Field>
-    <Field label="格式"><select aria-label="音频格式" value={audioParams.output_format} onChange={e=>setParam('output_format',e.target.value)}>{AUDIO_OUTPUT_FORMATS.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></Field>
-    <Field label="采样率"><select aria-label="音频采样率" value={audioParams.sample_rate} onChange={e=>setParam('sample_rate',Number(e.target.value))}>{AUDIO_SAMPLE_RATES.map(rate=><option key={rate} value={rate}>{rate} Hz</option>)}</select></Field>
+    <Field label="格式"><select aria-label="音频格式" value={audioParams.output_format} onChange={e=>{const nextFormat=e.target.value;onChange({params:{...params,output_format:nextFormat,...(isSeedAudio15&&nextFormat==='ogg_opus'?{sample_rate:48000}:{})}})}}>{!audioFormatSupported&&<option value={audioParams.output_format}>原格式不支持，请选择</option>}{audioFormatList.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></Field>
+    <Field label="采样率" hint={isSeedAudio15&&audioParams.output_format==='ogg_opus'?'固定 48000 Hz':undefined}><select aria-label="音频采样率" value={audioParams.sample_rate} onChange={e=>setParam('sample_rate',Number(e.target.value))}>{!audioSampleRateSupported&&<option value={audioParams.sample_rate}>原采样率不支持（{audioParams.sample_rate} Hz），请选择</option>}{audioSampleRates.map(rate=><option key={rate} value={rate}>{rate} Hz</option>)}</select></Field>
+    {isSeedAudio15&&audioParams.output_format==='ogg_opus'&&<small className="cv-audio-note" data-testid="audio-ogg-rate-note">Seed Audio 1.5 的 OGG Opus 固定使用 48000 Hz</small>}
     <Toggle label="生成字幕"><input type="checkbox" className="cv-pf-switch" aria-label="生成字幕" checked={audioParams.enable_subtitle===true} onChange={e=>setParam('enable_subtitle',e.target.checked)}/></Toggle>
-    <small className="cv-audio-note">时长由内容决定，最长 120 秒。预设声线不能与图片参考同时使用。</small>
+    {isSeedAudio15&&audioParams.enable_subtitle===true&&<Field label="字幕格式"><select aria-label="字幕格式" value={audioParams.subtitle_format} onChange={e=>setParam('subtitle_format',e.target.value)}>{!audioSubtitleSupported&&<option value={audioParams.subtitle_format}>原字幕格式不支持，请选择</option>}{AUDIO_SUBTITLE_FORMATS.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></Field>}
+    <small className="cv-audio-note" data-testid="audio-model-note">{isSeedAudio15?'时长由内容决定，最长 360 秒。支持 1 张图片，或最多 6 段音频/声线 + 1 段视频对轨。':'时长由内容决定，最长 120 秒。预设声线不能与图片参考同时使用。'}</small>
    </div>
    :node.type==='image'?<div className="cv-image-parameters"><ImageOutputControls variant="panel" fieldPrefix={imagePrefix} Advanced={PropAdvanced} provider={imageAdapter} params={params} model={provider?.capability_model||provider?.model} references={imageMetadata.references} dimensions={imageDimensions} issues={imageIssues} metadataError={imageMetadata.error} onChange={patch=>onChange({params:{...params,...patch}})}/></div>
    :<div className="cv-pf-fields">
     <Field label="画幅" prefix={<RatioGlyph value={ratio.value}/>}><select aria-label="视频画幅" disabled={ratio.locked} title={ratio.locked?'Seedance 2.5 首尾帧自动保持首帧比例':undefined} value={ratio.value} onChange={e=>setParam('ratio',e.target.value)}>{VIDEO_RATIOS.map(v=><option key={v} value={v}>{videoRatioLabel(v)}</option>)}</select></Field>
     {videoGuardrail&&<div className={`cv-video-guardrail ${videoGuardrail.required?'is-required':''}`} role="status" data-testid="video-adaptive-guardrail" data-severity={videoGuardrail.required?'required':'advisory'} data-reason={videoGuardrail.reason}><div className="cv-video-guardrail-head"><AlertTriangle size={14} aria-hidden="true"/><span>{videoGuardrail.message}</span></div><div className="cv-video-guardrail-actions"><button type="button" className="btn btn-secondary btn-sm" data-testid="video-switch-adaptive" onClick={()=>setParam('ratio','adaptive')}>{videoGuardrail.actionLabel}</button></div></div>}
-    <Field label="分辨率"><select aria-label="视频分辨率" value={params.resolution||'720p'} onChange={e=>setParam('resolution',e.target.value)}>{(spec?.resolutions||[params.resolution||'720p']).map(v=><option key={v}>{v}</option>)}</select></Field>
+    <Field label="分辨率"><select aria-label="视频分辨率" value={videoResolution} onChange={e=>setParam('resolution',e.target.value)}>{spec&&!spec.resolutions.includes(videoResolution)&&<option value={videoResolution}>{`${videoResolutionLabel(videoResolution)}（当前接口不支持，请选择）`}</option>}{(spec?.resolutions||[videoResolution]).map(v=><option key={v} value={v}>{videoResolutionLabel(v)}</option>)}</select></Field>
     <Field label="时长" prefix={<Clock3 size={14}/>}><select aria-label="视频时长" value={params.duration??5} onChange={e=>setParam('duration',Number(e.target.value))}>{!videoDurations(model).includes(Number(params.duration??5))&&<option value={params.duration??5}>原时长不支持，请选择</option>}{videoDurations(model).map(v=><option key={v} value={v}>{v===-1?'Auto':`${v}s`}</option>)}</select></Field>
+    {(videoOutputFormats.length>1||!videoOutputFormats.includes(videoOutputFormat))&&<Field label="格式"><select aria-label="视频输出格式" value={videoOutputFormat} onChange={e=>setParam('output_format',e.target.value)}>{!videoOutputFormats.includes(videoOutputFormat)&&<option value={videoOutputFormat}>{`${videoOutputFormatLabel(videoOutputFormat)}（当前模型不支持，请选择）`}</option>}{videoOutputFormats.map(v=><option key={v} value={v}>{videoOutputFormatLabel(v)}</option>)}</select></Field>}
     {provider?.provider==='cupsy'&&<Field label="任务类型"><select aria-label="任务类型" disabled={params.video_mode==='keyframe'} title={params.video_mode==='keyframe'?'仅全能参考模式使用任务类型':'选择生成任务类型'} value={params.omni_reference_task_type||'auto'} onChange={e=>{const nextType=e.target.value;onChange({params:{...params,omni_reference_task_type:nextType,...(nextType==='extend'?{ratio:'adaptive'}:{})}})}}><option value="auto">自动</option><option value="reference">参考生成</option><option value="edit">视频编辑</option><option value="extend">视频延长</option></select></Field>}
     <Toggle label="输出音频"><input type="checkbox" className="cv-pf-switch" aria-label="输出音频" checked={params.generate_audio===undefined||params.generate_audio===true} onChange={e=>setParam('generate_audio',e.target.checked)}/></Toggle>{params.generate_audio!==undefined&&typeof params.generate_audio!=='boolean'&&<span role="alert">输出音频设置无效，请重新勾选或关闭。</span>}
    </div>}
-  {audioIssue&&<div className="cv-reference-warning" role="status" data-testid="audio-param-issue">{audioIssue}</div>}{imageInvalid&&<div className="cv-reference-warning" role="status">图片参数不适用于当前接口。<button type="button" onClick={showOutput}>处理输出参数</button></div>}
+  {videoParamError&&<div className="cv-reference-warning" role="status" data-testid="video-param-issue">{videoParamError}；原参数已保留，请重新选择受支持的参数。</div>}
+  {(audioIssue||audioPromptIssue)&&<div className="cv-reference-warning" role="status" data-testid="audio-param-issue">{audioIssue||audioPromptIssue}</div>}{imageInvalid&&<div className="cv-reference-warning" role="status">图片参数不适用于当前接口。<button type="button" onClick={showOutput}>处理输出参数</button></div>}
   </section>
   <Section id={`cv-prop-refs-${node.id}`} title={`参考${inputAssets.length?`（${inputAssets.length}）`:''}`} className="cv-pf-section cv-pf-refs" actions={<LibraryUploadMenu onLibrary={onLibrary} onUpload={onUpload}/>}>
    {inputAssets.length>0?<ReferenceThumbnails assets={inputAssets} frames={frames} onReorder={onReorderReferences} onRemove={onRemoveReference} onPreview={onPreviewReference}/>:<p className="cv-prop-hint">连线或添加素材作为参考</p>}

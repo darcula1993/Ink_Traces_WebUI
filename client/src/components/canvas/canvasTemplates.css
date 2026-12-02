@@ -1,5 +1,5 @@
-/* V24-W2-TEMPLATES-API: Obsidian & Amber overlays for group structural templates.
- * Glass blur stays on the modal overlay only; amber accent reserved for focus/primary CTA. */
+/* V24-W2-TEMPLATES-API / STUDIO-MONO-CANVAS-20261202: Pure Studio Monochrome overlays for group structural templates.
+ * Glass blur stays on the modal overlay only; titanium white reserved for focus/primary CTA. */
 
 .cv-tpl-overlay {
   position: fixed;
@@ -52,7 +52,7 @@
 }
 
 .cv-tpl-title-group svg {
-  color: var(--accent, #f59e0b);
+  color: #f4f4f6;
   flex-shrink: 0;
 }
 
@@ -83,7 +83,7 @@
 }
 
 .cv-tpl-icon-btn:focus-visible {
-  outline: 2px solid var(--border-focus, rgba(var(--accent-rgb, 245, 158, 11), .72));
+  outline: 2px solid var(--cv-focus, #f4f4f6);
   outline-offset: 1px;
 }
 
@@ -138,9 +138,9 @@
 }
 
 .cv-tpl-field input[type="text"]:focus-visible {
-  outline: 2px solid var(--border-focus, rgba(var(--accent-rgb, 245, 158, 11), .72));
+  outline: 2px solid rgba(255, 255, 255, .42);
   outline-offset: 1px;
-  border-color: var(--accent, #f59e0b);
+  border-color: #f4f4f6;
 }
 
 .cv-tpl-checkbox {
@@ -157,7 +157,7 @@
 .cv-tpl-checkbox input[type="checkbox"] {
   margin-top: 3px;
   flex-shrink: 0;
-  accent-color: var(--accent, #f59e0b);
+  accent-color: #f4f4f6;
 }
 
 .cv-tpl-checkbox span {
@@ -280,8 +280,8 @@
   height: 9px;
   border-radius: 999px;
   flex-shrink: 0;
-  background: rgba(var(--cv-group-rgb, 245, 158, 11), .88);
-  border: 1px solid rgba(var(--cv-group-rgb, 245, 158, 11), 1);
+  background: rgba(var(--cv-group-rgb, 228, 228, 234), .88);
+  border: 1px solid rgba(var(--cv-group-rgb, 228, 228, 234), 1);
 }
 
 .cv-tpl-color-dot[data-color="green"] { --cv-group-rgb: 52, 211, 153; }
@@ -303,9 +303,9 @@
 }
 
 .cv-tpl-badge.is-prompt {
-  border-color: rgba(var(--accent-rgb, 245, 158, 11), .42);
-  color: var(--btn-active-text, #fcd34d);
-  background: rgba(var(--accent-rgb, 245, 158, 11), .12);
+  border-color: rgba(255, 255, 255, .30);
+  color: #ffffff;
+  background: rgba(255, 255, 255, .12);
 }
 
 .cv-tpl-item-meta {

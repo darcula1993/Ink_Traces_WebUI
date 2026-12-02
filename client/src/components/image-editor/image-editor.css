@@ -132,7 +132,7 @@
 
 .ie-dialog input[type=number]:focus-visible {
   outline: none;
-  border-color: var(--accent, #f59e0b);
+  border-color: var(--border-focus);
   box-shadow: var(--ring-focus);
 }
 

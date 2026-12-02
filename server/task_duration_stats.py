@@ -102,6 +102,8 @@ def normalize_model_family(task_type, params=None, provider=None):
             return None
 
     elif task_type == 'audio':
+        if 'seed-audio-1.5' in lower or 'audio-1.5' in lower or 'audio-1-5' in lower:
+            return 'seed-audio-1.5'
         if 'seed-audio' in lower or 'audio-1.0' in lower or 'audio-1-0' in lower or (
             not raw_model and str(provider or '').lower() == 'cupsy'
         ):

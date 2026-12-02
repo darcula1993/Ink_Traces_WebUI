@@ -66,7 +66,21 @@ def test_capabilities_port_matches_browser_shape():
     assert [o['id'] for o in CAPABILITIES['video']] == ['ark', 'cupsy']
     assert CAPABILITIES['video'][1]['models'] == [{'id': 'seedance-2.5', 'name': 'Seedance 2.5'},
                                                   {'id': 'seedance-2.5-moderated', 'name': 'Seedance 2.5 Enhanced Moderation'}]
-    assert CAPABILITIES['audio'] == [{'id': 'cupsy', 'provider': 'cupsy', 'name': 'Cupsy（原配置）', 'model': 'seed-audio-1.0'}]
+    assert CAPABILITIES['audio'] == [{
+        'id': 'cupsy', 'provider': 'cupsy', 'name': 'Cupsy（原配置）', 'model': 'seed-audio-1.0',
+        'models': [
+            {'id': 'seed-audio-1.0', 'name': 'Seed Audio 1.0'},
+            {'id': 'seed-audio-1.5', 'name': 'Seed Audio 1.5'},
+        ],
+    }]
+    audio_profile = capabilities_from_sources({}, {}, {}, [
+        {'id': 'a' * 32, 'kind': 'audio', 'adapter': 'cupsy', 'name': 'A', 'enabled': True, 'has_api_key': True, 'is_default': False,
+         'revision': 1, 'settings': {}}])['audio'][0]
+    assert audio_profile['model'] == 'seed-audio-1.0'
+    assert audio_profile['models'] == [
+        {'id': 'seed-audio-1.0', 'name': 'Seed Audio 1.0'},
+        {'id': 'seed-audio-1.5', 'name': 'Seed Audio 1.5'},
+    ]
     video_profile = capabilities_from_sources({}, {}, {}, [
         {'id': 'v' * 32, 'kind': 'video', 'adapter': 'cupsy', 'name': 'V', 'enabled': True, 'has_api_key': True, 'is_default': True,
          'revision': 2, 'settings': {}}])['video'][0]

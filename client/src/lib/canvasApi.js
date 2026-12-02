@@ -3,7 +3,7 @@ import axios from 'axios'
 import {normalizeSavedWorkflow} from './canvasTaskPolling.js'
 import {resolveNodeInputs} from './canvasReferences.js'
 import {isSeedream55,imageParameterIssues,imageRequestFields} from './imageGenerationRules.js'
-import { CUPSY_AUDIO_MODEL, canvasAudioParams, canvasAudioIssue, videoModelLabel } from './generationSettings.js'
+import { CUPSY_AUDIO_MODEL, CUPSY_AUDIO_MODELS, SEED_AUDIO_15, audioCapabilities, audioModelLabel, canvasAudioParams, canvasAudioIssue, videoModelLabel } from './generationSettings.js'
 import {nodeProvider,selectionKey,normalizeProviderPreferences} from './canvasProviderSelection.js'
 import {isMediaAsset,markDeletedMedia,markTrashedMedia} from './canvasMediaStatus.js'
 import {assertMediaAvailable} from './canvasMedia.js'
@@ -16,6 +16,24 @@ const projectUrl = id => `${base}/projects/${encodeURIComponent(id)}`
 const data = async promise => (await promise).data
 // LIBRARY-GLOBAL S5 (aligned with S2/S1b): the same route also accepts a library media id.
 export const getCanvasImageMetadata=async(workflowId,asset,signal)=>{const id=typeof asset==='string'?asset:asset?.id;return (await data(axios.get(`${workflowUrl(workflowId)}/assets/${encodeURIComponent(id)}/metadata`,{signal}))).metadata}
+const NO_SUBTITLE_META = Object.freeze({ has_subtitle: false, subtitle_format: null, download_url: null })
+export async function getCanvasMediaSubtitleMeta(mediaId, signal) {
+  if (!mediaId) return { ...NO_SUBTITLE_META }
+  const url = `${base}/media/${encodeURIComponent(mediaId)}/subtitle?meta=1`
+  try {
+    const result = await data(signal ? axios.get(url, { signal }) : axios.get(url))
+    if (result && result.has_subtitle) {
+      return {
+        has_subtitle: true,
+        subtitle_format: result.subtitle_format || null,
+        download_url: result.download_url || `${base}/media/${encodeURIComponent(mediaId)}/subtitle?download=1`,
+      }
+    }
+    return { ...NO_SUBTITLE_META }
+  } catch {
+    return { ...NO_SUBTITLE_META }
+  }
+}
 export const listCanvasProjects = async () => (await data(axios.get(`${base}/projects`))).projects
 export const createCanvasProject = async title => (await data(axios.post(`${base}/projects`, { title }))).project
 export const renameCanvasProject = async (id, title) => (await data(axios.patch(projectUrl(id), { title }))).project
@@ -107,7 +125,7 @@ export function buildCapabilities(image, video, audio, saved) {
   const legacy = {
     image: available(image).map(([id, p]) => ({ id, provider: id, name: `${p.name || id}（原配置）`, model: p.model, capability_model: p.capability_model })),
     video: available(video).map(([id, p]) => ({ id, provider: id, name: `${id === 'ark' ? 'BytePlus Ark' : 'Cupsy'}（原配置）`, models: (p.models || []).map(model => ({ id: model, name: videoModelLabel(model) })) })),
-    audio: available(audio).map(([id, p]) => ({ id, provider: id, name: 'Cupsy（原配置）', model: p.models?.[0] || CUPSY_AUDIO_MODEL })),
+    audio: available(audio).map(([id, p]) => ({ id, provider: id, name: 'Cupsy（原配置）', model: p.model || p.models?.[0] || CUPSY_AUDIO_MODEL, models: (p.models?.length ? p.models : CUPSY_AUDIO_MODELS).map(model => ({ id: model, name: audioModelLabel(model) })) })),
   }
   const profiles = (saved?.profiles || []).filter(p => p.enabled && p.has_api_key).sort((a, b) => Number(b.is_default) - Number(a.is_default))
   return Object.fromEntries(['image', 'video', 'audio'].map(kind => {
@@ -131,6 +149,7 @@ export function buildCapabilities(image, video, audio, saved) {
         capability_model: capabilityModel,
         model: kind === 'video' ? (p.adapter === 'cupsy' ? settings.model || 'seedance-2.5' : 'seedance-2.0') : (settings.model || (kind === 'audio' ? CUPSY_AUDIO_MODEL : imageDefault)),
         ...(kind === 'video' ? { models: (video?.providers?.[p.adapter]?.models || (p.adapter === 'cupsy' ? ['seedance-2.5', 'seedance-2.5-moderated'] : ['seedance-2.0', 'seedance-2.5'])).map(id => ({ id, name: videoModelLabel(id) })) } : {}),
+        ...(kind === 'audio' ? { models: (audio?.providers?.[p.adapter]?.models?.length ? audio.providers[p.adapter].models : CUPSY_AUDIO_MODELS).map(id => ({ id, name: audioModelLabel(id) })) } : {}),
       }
     })
     const importedAdapters = new Set(kindProfiles.filter(p => p.source_key === `config:${kind}:${p.provider}`).map(p => p.provider))
@@ -217,14 +236,15 @@ export async function submitCanvasGeneration(workflowId, node, nodes, edges) {
     if(params.generate_audio!==undefined&&typeof params.generate_audio!=='boolean')invalid('输出音频必须是布尔值，请重新设置')
     const model = effectiveVideoModel(params.model,provider.models)
     if (!provider.models?.some(m => m.id === model)) invalid('当前服务不支持所选视频模型')
-    const spec = videoCapabilities(model)
+    const spec = videoCapabilities(model, adapter)
     const ratio=videoRatio(model,params.video_mode,images.length>0,params.ratio||'16:9').value
-    const parameterError=videoParameterError({model,duration:params.duration??5,resolution:params.resolution||'720p',ratio})
+    const outputFormat = params.output_format || 'mp4'
+    const parameterError=videoParameterError({model,provider:adapter,duration:params.duration??5,resolution:params.resolution||'720p',ratio,outputFormat})
     if(parameterError)invalid(parameterError)
     const duration = Number(params.duration ?? 5)
     if (images.length > spec.maxRefImages || videos.length > spec.maxRefVideos || audios.length > spec.maxRefAudios) invalid('参考素材数量超过所选视频模型上限')
     if (model === 'seedance-2.0' && audios.length && !images.length && !videos.length) invalid('Seedance 2.0 使用音频参考时还需要图片或视频')
-    Object.assign(fields, { model, ratio, resolution: params.resolution || '720p', duration, video_mode: params.video_mode || 'reference', generate_audio: params.generate_audio ?? true, output_format: 'mp4' })
+    Object.assign(fields, { model, ratio, resolution: params.resolution || '720p', duration, video_mode: params.video_mode || 'reference', generate_audio: params.generate_audio ?? true, output_format: outputFormat })
     if (!['reference', 'keyframe'].includes(fields.video_mode)) invalid('不支持的视频模式')
     if (adapter === 'cupsy' && fields.video_mode === 'reference') {
       fields.omni_reference_task_type = params.omni_reference_task_type || 'auto'
@@ -232,12 +252,22 @@ export async function submitCanvasGeneration(workflowId, node, nodes, edges) {
     }
     path = '/api/video/generate'
   } else if (node.type === 'audio') {
-    if (videos.length || (images.length && audios.length) || images.length > 1 || audios.length > 3) invalid('音频参考支持 1 张图片或最多 3 段音频，不能混用；请调整素材组')
-    if (prompt.length > 3000) invalid('音频提示词不能超过 3000 个字符')
-    // V140 #13: output parameters come from node.params (defaults: model-chosen voice, mp3, 48000, subtitles on).
-    const audio = canvasAudioParams(params), issue = canvasAudioIssue(params, { image: images.length, audio: audios.length })
+    // V140 #13 / CUPSY-AUDIO-15: model & output parameters come from node.params with provider fallback.
+    const audio = canvasAudioParams(params, provider)
+    if (provider.models?.length && !provider.models.some(m => m.id === audio.model)) invalid('当前服务不支持所选音频模型')
+    const issue = canvasAudioIssue(params, { image: images.length, video: videos.length, audio: audios.length }, provider)
     if (issue) invalid(issue)
-    Object.assign(fields, { model: provider.model, output_format: audio.output_format, sample_rate: audio.sample_rate, enable_subtitle: audio.enable_subtitle, reference_mode: images.length ? 'image' : audios.length || audio.speaker ? 'audio' : 'none', ...(audio.speaker ? { speaker: audio.speaker } : {}) })
+    const spec = audioCapabilities(audio.model)
+    if (prompt.length > spec.maxPromptChars) invalid(`音频提示词不能超过 ${spec.maxPromptChars} 个字符`)
+    Object.assign(fields, {
+      model: audio.model,
+      output_format: audio.output_format,
+      sample_rate: audio.sample_rate,
+      enable_subtitle: audio.enable_subtitle,
+      reference_mode: images.length ? 'image' : (audios.length || audio.speaker) ? 'audio' : videos.length ? 'video' : 'none',
+      ...(audio.speaker ? { speaker: audio.speaker } : {}),
+      ...(audio.model === SEED_AUDIO_15 && audio.enable_subtitle ? { subtitle_format: audio.subtitle_format } : {}),
+    })
     path = '/api/audio/generate'
   } else invalid('该节点不支持生成')
 

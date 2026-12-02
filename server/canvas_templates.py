@@ -30,7 +30,7 @@ GROUP_COLORS = {'green', 'cyan', 'blue', 'purple', 'amber', 'rose'}
 TARGETS = {
     'text': {'image', 'video', 'audio'},
     'image': {'image', 'video', 'audio'},
-    'video': {'video'},
+    'video': {'video', 'audio'},
     'audio': {'video', 'audio'},
 }
 
@@ -135,6 +135,9 @@ def _validate_params(node_type, params):
     for key, value in params.items():
         if node_type == 'audio' and key in store.AUDIO_FIELDS:
             store._validate_audio_field(key, value)
+        elif node_type == 'video' and key == 'output_format':
+            if not isinstance(value, str) or value not in store.VIDEO_FORMATS:
+                raise store.CanvasError('视频格式仅支持 MP4 或 MOV')
         elif key in store.AUDIO_FIELDS - IMAGE_FIELDS:
             raise store.CanvasError('此参数仅适用于音频生成节点')
         elif key in IMAGE_FIELDS:

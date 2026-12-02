@@ -219,12 +219,18 @@ def test_validation_rejects_invalid_version_snapshots(env):
         with pytest.raises(store.CanvasError):
             _save_nodes(wf_id, {'id': 'n1', 'type': 'image', 'title': 'img', 'x': 0, 'y': 0, 'versionSnapshots': bad})
 
-    # Video snapshot rejects image-only params (e.g. output_format='mp4')
-    with pytest.raises(store.CanvasError):
-        _save_nodes(wf_id, {
-            'id': 'v1', 'type': 'video', 'title': 'vid', 'x': 0, 'y': 0,
-            'versionSnapshots': {valid_id: {'params': {'output_format': 'mp4'}}},
-        })
+    # Video snapshot rejects image-only params (e.g. watermark=False) and invalid video output_format
+    for bad_video_params in ({'watermark': False}, {'output_format': 'png'}, {'output_format': 'avi'}):
+        with pytest.raises(store.CanvasError):
+            _save_nodes(wf_id, {
+                'id': 'v1', 'type': 'video', 'title': 'vid', 'x': 0, 'y': 0,
+                'versionSnapshots': {valid_id: {'params': bad_video_params}},
+            })
+    # Video snapshot accepts valid video output_format ('mp4' / 'mov')
+    _save_nodes(wf_id, {
+        'id': 'v1', 'type': 'video', 'title': 'vid', 'x': 0, 'y': 0,
+        'versionSnapshots': {valid_id: {'params': {'output_format': 'mov', 'resolution': '4k'}}},
+    })
     # Audio snapshot rejects image-only params (e.g. watermark=False)
     with pytest.raises(store.CanvasError):
         _save_nodes(wf_id, {
@@ -684,12 +690,13 @@ def test_version_snapshots_endpoint_reconstructs_legacy_tasks_and_sanitizes(env)
     assert 'resolution' not in s_custom['params']
     assert s_custom['providerSelection'] == {'provider': 'cupsy', 'profile_id': None}
 
-    # Legacy video: output_format/fast/return_last_frame stripped
+    # Legacy video: fast/return_last_frame stripped, valid output_format preserved
     s_vid = snaps[vid_media_id]
     assert s_vid['text'] == '镜头环绕特写'
     assert s_vid['params'] == {
         'model': 'seedance-2.5', 'ratio': '16:9', 'resolution': '720p', 'duration': -1,
         'video_mode': 'reference', 'omni_reference_task_type': 'extend', 'generate_audio': True,
+        'output_format': 'mp4',
     }
     assert s_vid['providerSelection'] == {'provider': 'cupsy', 'profile_id': profile_b}
 

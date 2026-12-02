@@ -4,6 +4,7 @@
 // old canvases are read from referenceOrder (or the resolveNodeInputs fallback) as is.
 import {resolveNodeInputs,mediaKind,canConnect} from './canvasReferences.js'
 import {ACCEPTED_REFERENCE_KINDS,referenceLimits} from './canvasReferenceDrop.js'
+import {audioCapabilities,effectiveAudioModel} from './generationSettings.js'
 
 export const PORT_KINDS = ['image','video','audio']
 const KIND = {image:'图片',video:'视频',audio:'音频'}
@@ -19,11 +20,21 @@ export function pendingReferenceEdges(node, nodes, edges) {
     .map(({edge,source}) => ({edgeId:edge.id,sourceId:source.id,kind:mediaKind(source),title:source.title||''}))
 }
 
-function overReason(node, kind, limits) {
+function overReason(node, kind, limits, provider = null) {
   if (!(ACCEPTED_REFERENCE_KINDS[node.type] || []).includes(kind)) return `${NODE[node.type]}生成节点不接受${KIND[kind]}参考`
   if (node.type === 'video' && node.params?.video_mode === 'keyframe') return kind === 'image' ? '首尾帧最多两张图片' : '首尾帧模式只接受图片'
+  if (node.type === 'audio') {
+    const spec = audioCapabilities(effectiveAudioModel(node.params?.model, provider))
+    if (!limits[kind]) {
+      return kind === 'video'
+        ? `${spec.label} 不支持视频参考，请切换为 Seed Audio 1.5`
+        : `当前设置不接受${KIND[kind]}参考`
+    }
+    const unit = kind === 'image' ? '张图片' : kind === 'video' ? '段视频' : '段音频'
+    return `音频参考最多 ${limits[kind]} ${unit}`
+  }
   if (!limits[kind]) return `当前设置不接受${KIND[kind]}参考`
-  return node.type === 'video' ? `所选视频模型最多 ${limits[kind]} 个${KIND[kind]}参考` : node.type === 'audio' ? `音频参考最多 ${limits[kind]} ${kind==='image'?'张图片':'段音频'}` : `图像节点最多 ${limits[kind]} 张参考图`
+  return node.type === 'video' ? `所选视频模型最多 ${limits[kind]} 个${KIND[kind]}参考` : `图像节点最多 ${limits[kind]} 张参考图`
 }
 
 /**
@@ -41,12 +52,19 @@ export function deriveNodePorts(node, nodes, edges, {provider=null,inputs=null}=
   const incoming = edges.filter(edge => edge.target === node.id), byId = new Map(nodes.map(item => [item.id,item]))
   const edgeFor = assetId => incoming.find(edge => byId.get(edge.source)?.asset?.id === assetId)?.id || null
   const pending = pendingReferenceEdges(node,nodes,edges)
-  const shown = PORT_KINDS.filter(kind => (accepted.includes(kind) && !(keyframe && kind !== 'image')) || resolved.assets.some(asset => asset.kind === kind) || pending.some(item => item.kind === kind))
+  const shown = PORT_KINDS.filter(kind => {
+    const occupied = resolved.assets.some(asset => asset.kind === kind) || pending.some(item => item.kind === kind)
+    if (occupied) return true
+    if (!accepted.includes(kind)) return false
+    if (keyframe && kind !== 'image') return false
+    if (node.type === 'audio' && limits && !(limits[kind] > 0)) return false
+    return true
+  })
   const occupiedKinds = new Set([...resolved.assets.map(asset => asset.kind),...pending.map(item => item.kind)])
-  const audioConflict = node.type === 'audio' && occupiedKinds.has('image') && occupiedKinds.has('audio')
+  const audioConflict = node.type === 'audio' && occupiedKinds.has('image') && (occupiedKinds.has('audio') || occupiedKinds.has('video'))
   const groups = shown.map(kind => {
     const limit = limits ? limits[kind] ?? 0 : (accepted.includes(kind) ? null : 0)
-    const reason = overReason(node,kind,limits || {})
+    const reason = overReason(node,kind,limits || {},provider)
     const ports = []
     resolved.assets.filter(asset => asset.kind === kind).forEach((asset,i) => {
       const edgeId = edgeFor(asset.id), index = i+1
@@ -56,8 +74,12 @@ export function deriveNodePorts(node, nodes, edges, {provider=null,inputs=null}=
     for (const item of pending.filter(item => item.kind === kind)) ports.push({kind,index:null,assetId:null,edgeId:item.edgeId,sourceId:item.sourceId,source:'pending',name:item.title,role:null,label:'待生成'})
     ports.forEach((port,i) => { port.overLimit = limit !== null && i+1 > limit; port.reason = port.overLimit ? reason : '' })
     const count = ports.length
-    // Audio node: image and audio are exclusive, so an occupied kind blocks the other's empty port.
-    const blockedByOther = node.type === 'audio' && PORT_KINDS.some(other => other !== kind && occupiedKinds.has(other))
+    // Audio node: image is exclusive with audio/video; audio and video can coexist (1.5 supports up to 6 audio + 1 video).
+    const blockedByOther = node.type === 'audio' && (
+      kind === 'image'
+        ? (occupiedKinds.has('audio') || occupiedKinds.has('video'))
+        : occupiedKinds.has('image')
+    )
     if ((limit === null || count < limit) && !blockedByOther) ports.push({kind,index:null,assetId:null,edgeId:null,source:'empty',name:'',role:null,label:`添加${KIND[kind]}参考`,overLimit:false,reason:limit===null?UNKNOWN_LIMIT_HINT:''})
     return {kind,limit,count,overLimit:ports.filter(port => port.overLimit).length,conflict:audioConflict&&occupiedKinds.has(kind),ports}
   })
@@ -89,8 +111,18 @@ export function portAddError(node, nodes, edges, kind, options={}) {
   const keyframe = node.type === 'video' && node.params?.video_mode === 'keyframe'
   if (!accepted.includes(kind)) return `${NODE[node.type]}生成节点不接受${KIND[kind] || '该类型'}参考`
   if (keyframe && kind !== 'image') return '首尾帧模式只接受图片'
+  const limits = referenceLimits(node, options.provider)
+  if (node.type === 'audio' && limits && limits[kind] <= 0) {
+    return overReason(node, kind, limits, options.provider)
+  }
   const {groups} = deriveNodePorts(node,nodes,edges,options), group = groups.find(item => item.kind === kind)
-  if (node.type === 'audio' && groups.some(other => other.kind !== kind && other.count)) return '音频参考不能混用图片和音频'
-  if (group && group.limit !== null && group.count >= group.limit) return keyframe ? `首尾帧最多两张图片，当前已有 ${group.count} 张` : overReason(node,kind,referenceLimits(node,options.provider))
+  if (node.type === 'audio') {
+    const hasImage = groups.some(item => item.kind === 'image' && item.count > 0)
+    const hasAV = groups.some(item => (item.kind === 'audio' || item.kind === 'video') && item.count > 0)
+    if ((kind === 'image' && hasAV) || ((kind === 'audio' || kind === 'video') && hasImage)) {
+      return '音频参考不能混用图片和音视频'
+    }
+  }
+  if (group && group.limit !== null && group.count >= group.limit) return keyframe ? `首尾帧最多两张图片，当前已有 ${group.count} 张` : overReason(node,kind,limits || {},options.provider)
   return null
 }

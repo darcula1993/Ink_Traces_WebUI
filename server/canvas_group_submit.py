@@ -308,6 +308,8 @@ def _video_estimate(fields, durations):
         model=fields['model'], provider=fields['provider'], resolution=fields.get('resolution'),
         ratio=fields.get('ratio') or 'adaptive', duration=fields.get('duration'), fast=bool(fields.get('fast')),
         reference_video_durations=[] if fields.get('video_mode') == 'keyframe' else durations)
+    if not result or not result.get('known', True):
+        return {'known': False, 'usd': None, 'reason': (result or {}).get('reason') or 'no_price_data'}
     # A range (Auto duration) is compared by its maximum, so the confirmation never under-states it.
     return {'known': True, 'usd': result['maximum_cost'], 'reason': None}
 
