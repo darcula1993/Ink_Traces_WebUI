@@ -2,9 +2,10 @@ import {resolveNodeInputs} from './canvasReferences.js'
 import {nodeGeometry} from '../components/canvas/canvasGeometry.js'
 import {cleanGroups,groupBounds,nextNodeGroupTitle} from './canvasGroups.js'
 // Group layout never changes reference edges. Shared/generation sources remain live external references.
-export function syncKeyframeGroups(before,document,uid){
+// `only` (Set of video ids, optional): limit the pass to those videos (UI-W1: a keyframe group's own 上传/素材库 slot).
+export function syncKeyframeGroups(before,document,uid,only=null){
  let next=cleanGroups(document)
- for(const video of document.nodes.filter(node=>node.type==='video')){
+ for(const video of document.nodes.filter(node=>node.type==='video'&&(!only||only.has(node.id)))){
   let group=next.groups?.find(item=>item.keyframeNodeId===video.id)
   if(video.params?.video_mode!=='keyframe'){if(group)next={...next,groups:next.groups.map(item=>item.id===group.id?(({keyframeNodeId,...plain})=>plain)(item):item)};continue}
   const old=before.nodes.find(node=>node.id===video.id),inputs=resolveNodeInputs(video,next.nodes,next.edges).assets
@@ -41,4 +42,19 @@ export function syncKeyframeGroups(before,document,uid){
   next={...next,nodes,groups:[...groups,updated]}
  }
  return next
+}
+// UI-W1-CANVAS-20261203 #5 (user 12-03): edits no longer build or extend keyframe groups (syncKeyframeGroups is only
+// the explicit 整理首尾帧组 action). A video that leaves keyframe mode still turns its dedicated group into a plain
+// group (marker only; members and positions untouched), as before.
+export function releaseKeyframeGroups(document){
+ if(!document.groups?.some(group=>group.keyframeNodeId))return document
+ let changed=false
+ const groups=document.groups.map(group=>{
+  if(!group.keyframeNodeId)return group
+  const owner=document.nodes.find(node=>node.id===group.keyframeNodeId)
+  if(owner&&owner.type==='video'&&owner.params?.video_mode==='keyframe')return group
+  if(!owner)return group
+  changed=true;const {keyframeNodeId,...plain}=group;return plain
+ })
+ return changed?{...document,groups}:document
 }

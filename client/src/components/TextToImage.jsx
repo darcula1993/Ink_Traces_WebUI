@@ -88,7 +88,7 @@ function TextToImage({
   return (
     <div className="flex-grow flex flex-col min-h-0 relative bg-transparent">
       <div className="prompt-pane-header flex h-11 shrink-0 items-center justify-between px-4">
-        <span className="text-xs font-medium text-nexus-text-light">图片提示词</span>
+        <span className="text-xs font-medium text-fg-1">图片提示词</span>
         <div className="flex items-center gap-2">
           {onTriggerCharacterMention && (
             <button
@@ -105,7 +105,7 @@ function TextToImage({
               <span>角色卡</span>
             </button>
           )}
-          <span className="font-mono text-xs text-nexus-muted">{prompt.length}</span>
+          <span className="tabular-nums text-xs text-fg-3">{prompt.length}</span>
         </div>
       </div>
       
@@ -122,7 +122,7 @@ function TextToImage({
           onKeyDown={onMentionKeyDown}
           disabled={isGenerating}
           wrapperClassName="absolute inset-0"
-          className="absolute inset-0 resize-none overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-4 py-4 text-sm leading-6 text-nexus-text-light outline-none custom-scrollbar placeholder:text-nexus-muted"
+          className="absolute inset-0 resize-none overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-4 py-4 text-sm leading-6 text-fg-1 outline-none custom-scrollbar placeholder:text-fg-3"
           spellCheck="true"
           placeholder="描述主体、场景、构图、光线与风格...（输入 @ 可引用参考图与角色卡）"
         />

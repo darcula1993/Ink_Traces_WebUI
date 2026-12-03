@@ -12,7 +12,7 @@ export default function SegmentedControl({ value, options, onChange, label, clas
             aria-pressed={active}
             onClick={() => onChange(optionValue)}
             className={`segment-button inline-flex min-h-8 items-center gap-1.5 px-2.5 text-xs font-medium transition-colors ${
-              active ? 'segment-button-active text-nexus-text-light' : 'text-nexus-text hover:text-nexus-text-light'
+              active ? 'segment-button-active text-fg-1' : 'text-fg-2 hover:text-fg-1'
             }`}
           >
             {Icon && <Icon size={13} />}

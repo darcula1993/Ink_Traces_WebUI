@@ -4,6 +4,46 @@ import { computeTooltipPosition } from './tooltipPosition.js'
 
 export { computeTooltipPosition }
 
+// UI-W1-MOBILE-20261203 (#7): on touch devices (hover:none or pointer:coarse) a tooltip may only
+// follow real keyboard focus (:focus-visible after a key press). Programmatic focus (dialogs that
+// autofocus their close/nav button) and taps must not leave a tooltip that cannot be hovered away.
+const TOUCH_DEVICE_QUERY = '(hover: none), (pointer: coarse)'
+const modality = { keyboard: false, pointerType: '' }
+let modalityTracking = false
+
+function trackInputModality() {
+  if (modalityTracking || typeof document === 'undefined') return
+  modalityTracking = true
+  document.addEventListener('keydown', event => {
+    if (event.metaKey || event.altKey || event.ctrlKey) return
+    modality.keyboard = true
+  }, true)
+  document.addEventListener('pointerdown', event => {
+    modality.keyboard = false
+    modality.pointerType = event.pointerType || ''
+  }, true)
+}
+
+export function isTouchTooltipDevice() {
+  if (typeof window === 'undefined' || !window.matchMedia) return false
+  return window.matchMedia(TOUCH_DEVICE_QUERY).matches
+}
+
+export function shouldShowTooltipOnFocus(element, { touchDevice = isTouchTooltipDevice(), keyboard = modality.keyboard } = {}) {
+  if (!touchDevice) return true
+  if (!keyboard) return false
+  try {
+    return Boolean(element?.matches?.(':focus-visible'))
+  } catch {
+    return false
+  }
+}
+
+function shouldShowTooltipOnHover(pointerType = modality.pointerType) {
+  // Taps on touch screens emit compatibility mouseenter events; ignore them (a real mouse resets this).
+  return pointerType !== 'touch'
+}
+
 function cleanTooltipClassName(className) {
   return String(className || '')
     .split(/\s+/)
@@ -33,6 +73,8 @@ export default function IconButton({
   const tooltipId = useId()
   const [open, setOpen] = useState(false)
   const [coords, setCoords] = useState(null)
+
+  useEffect(() => { trackInputModality() }, [])
 
   const expanded = props['aria-expanded'] === true || props['aria-expanded'] === 'true'
   const disabled = Boolean(props.disabled || props['aria-disabled'] === true || props['aria-disabled'] === 'true')
@@ -133,7 +175,7 @@ export default function IconButton({
         aria-describedby={open ? tooltipId : undefined}
         className={`btn btn-icon ${className}`}
         onMouseEnter={event => {
-          show()
+          if (shouldShowTooltipOnHover()) show()
           onMouseEnter?.(event)
         }}
         onMouseLeave={event => {
@@ -142,7 +184,7 @@ export default function IconButton({
           onMouseLeave?.(event)
         }}
         onFocus={event => {
-          if (!suppressedRef.current) show()
+          if (!suppressedRef.current && shouldShowTooltipOnFocus(event.currentTarget)) show()
           onFocus?.(event)
         }}
         onBlur={event => {

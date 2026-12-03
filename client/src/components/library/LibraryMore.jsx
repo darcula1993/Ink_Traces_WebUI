@@ -1,5 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {MoreHorizontal} from 'lucide-react'
+import {useLibraryLayer} from './libraryLayers'
 // The menu is position:fixed so the grid's scroll container cannot clip it. It opens below
 // the trigger when there is room, otherwise above, and is clamped inside the dialog (or viewport).
 // Scrolling re-places it next to its trigger (a scroll-into-view right after opening must not close it,
@@ -30,6 +31,7 @@ function placeMenu(trigger,menu){
 export default function LibraryMore({name,editKey,menu:asMenu=false,children}){
  const [open,setOpen]=useState(false),root=useRef(null),trigger=useRef(null),menu=useRef(null)
  const close=()=>{setOpen(false);trigger.current?.focus({preventScroll:true})}
+ useLibraryLayer(open,menu,close)
  useLayoutEffect(()=>{if(open&&trigger.current&&menu.current)placeMenu(trigger.current,menu.current)},[open])
  useEffect(()=>{if(!open)return;menu.current?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});const outside=e=>{if(!root.current?.contains(e.target))setOpen(false)},dismiss=e=>{if(menu.current?.contains(e.target))return;if(trigger.current&&menu.current&&triggerVisible(trigger.current))placeMenu(trigger.current,menu.current);else setOpen(false)},resize=()=>setOpen(false);document.addEventListener('pointerdown',outside);document.addEventListener('scroll',dismiss,true);window.addEventListener('resize',resize);return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('scroll',dismiss,true);window.removeEventListener('resize',resize)}},[open])
  return <span className="ul-more" ref={root} onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setOpen(false)}}><button data-library-edit={editKey} ref={trigger} aria-label={`更多操作 ${name}`} title={`更多操作 ${name}`} aria-haspopup={asMenu?'menu':'true'} aria-expanded={open} onClick={()=>setOpen(!open)}><MoreHorizontal size={16}/></button>{open&&<div ref={menu} className="ul-more-menu" role={asMenu?'menu':'group'} aria-label={`${name}操作`} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();const buttons=[...menu.current.querySelectorAll('button:not(:disabled)')],i=buttons.indexOf(document.activeElement);buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus()}}} onClick={e=>{if(e.target.closest('button')&&!e.target.closest('button').disabled)close()}}>{asMenu?React.Children.map(children,child=>React.isValidElement(child)?React.cloneElement(child,{role:'menuitem'}):child):children}</div>}</span>

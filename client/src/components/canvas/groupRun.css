@@ -1,43 +1,43 @@
 /* GROUP-RUN-20261115 B5 / STUDIO-MONO-CANVAS-20261202: group run dialog, header badge, member marks and awaiting-confirm banner.
    Pure Studio Monochrome base: neutral graphite surfaces, 1px low-alpha borders, titanium white for focus/primary/running; semantic warning/danger preserved. */
 /* Explicit backdrop-filter:none neutralizes any legacy .ink-confirm-backdrop blur so only the dialog blurs once. */
-.cv-group-run-confirm.ink-confirm-backdrop{background:var(--glass-backdrop,rgba(5,5,7,.56));-webkit-backdrop-filter:none;backdrop-filter:none}
-.cv-group-run-confirm .ink-confirm-dialog{width:min(600px,100%);background:var(--glass-modal-bg,rgba(14,14,18,.66));-webkit-backdrop-filter:var(--glass-blur,blur(26px) saturate(190%));backdrop-filter:var(--glass-blur,blur(26px) saturate(190%));border:1px solid var(--glass-rim,rgba(255,255,255,.14));border-radius:var(--glass-radius,14px);box-shadow:var(--glass-float-shadow,0 18px 44px rgba(0,0,0,.54),inset 0 1px 0 rgba(255,255,255,.14))}
-.cv-group-run-list{list-style:none;margin:0 0 10px;padding:0;max-height:min(44vh,360px);overflow:auto;background:rgba(10,10,14,.36);border:1px solid rgba(255,255,255,.08);border-radius:8px}
-.cv-group-run-list li{display:flex;align-items:center;gap:8px;min-height:36px;padding:6px 10px;border-top:1px solid rgba(255,255,255,.06)}
+.cv-group-run-confirm.ink-confirm-backdrop{background:var(--glass-backdrop);-webkit-backdrop-filter:none;backdrop-filter:none}
+.cv-group-run-confirm .ink-confirm-dialog{width:min(600px,100%);background:var(--glass-float-modal-bg);-webkit-backdrop-filter:var(--glass-float-blur);backdrop-filter:var(--glass-float-blur);border:1px solid var(--glass-rim);border-radius:var(--glass-radius);box-shadow:var(--glass-float-shadow)}
+.cv-group-run-list{list-style:none;margin:0 0 10px;padding:0;max-height:min(44vh,360px);overflow:auto;background:rgba(10,10,14,.36);border:1px solid var(--border);border-radius:var(--r-md)}
+.cv-group-run-list li{display:flex;align-items:center;gap:8px;min-height:36px;padding:6px 10px;border-top:1px solid var(--border-subtle)}
 .cv-group-run-list li:first-child{border-top:0}
-.cv-group-run-level{flex:none;font-size:12px;color:var(--text-2,#a3a3ad);min-width:44px}
-.cv-group-run-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text,#f5f5f7)}
-.cv-group-run-name small{margin-left:6px;font-size:12px;color:var(--text-2,#a3a3ad)}
-.cv-group-run-tag{flex:none;font-size:12px;padding:1px 6px;border:1px solid rgba(251,191,36,.42);border-radius:6px;color:var(--warning,#fbbf24)}
-.cv-group-run-cost{flex:none;font-variant-numeric:tabular-nums;color:var(--text,#f5f5f7)}
-.cv-group-run-cost.is-unknown,.cv-group-run-banner .is-unknown{color:var(--warning,#fbbf24)}
-.cv-group-run-list.is-skipped li{color:var(--text-2,#a3a3ad);font-size:12px;min-height:28px}
-.cv-group-run-sub{font-size:12px;color:var(--text-2,#a3a3ad)}
+.cv-group-run-level{flex:none;font-size:var(--fs-caption);color:var(--text-2);min-width:44px}
+.cv-group-run-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.cv-group-run-name small{margin-left:6px;font-size:var(--fs-caption);color:var(--text-2)}
+.cv-group-run-tag{flex:none;font-size:var(--fs-caption);padding:1px 6px;border:1px solid rgba(251,191,36,.42);border-radius:var(--r-sm);color:var(--warning)}
+.cv-group-run-cost{flex:none;font-variant-numeric:tabular-nums;color:var(--text)}
+.cv-group-run-cost.is-unknown,.cv-group-run-banner .is-unknown{color:var(--warning)}
+.cv-group-run-list.is-skipped li{color:var(--text-2);font-size:var(--fs-caption);min-height:28px}
+.cv-group-run-sub{font-size:var(--fs-caption);color:var(--text-2)}
 
-.canvas-studio .cv-node-group header .cv-group-run-status{flex:none;font-size:12px;padding:2px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:rgba(17,17,22,.92);color:var(--cv-secondary,#a3a3ad);white-space:nowrap;max-width:420px;overflow:hidden;text-overflow:ellipsis}
-.canvas-studio .cv-node-group header .cv-group-run-status[data-run-status=running]{border-color:rgba(255,255,255,.34);background:rgba(255,255,255,.10);color:#ffffff}
-.canvas-studio .cv-node-group header .cv-group-run-status[data-run-status=awaiting_confirm]{border-color:rgba(251,191,36,.52);color:var(--warning,#fbbf24)}
-.canvas-studio .cv-node-group header .cv-group-run-status[data-run-status=stopped]{border-color:rgba(248,113,113,.52);color:var(--danger,#f87171)}
-.canvas-studio .cv-node-group header button.cv-group-run-button{border-color:rgba(255,255,255,.30)}
-.canvas-studio .cv-node-group header button.cv-group-run-cancel{border-color:rgba(248,113,113,.58);color:var(--danger,#f87171)}
+.canvas-studio .cv-node-group header .cv-group-run-status{flex:none;font-size:var(--fs-caption);padding:2px 8px;border-radius:var(--r-sm);border:1px solid var(--border-strong);background:rgba(17,17,22,.92);color:var(--cv-secondary,var(--text-3));white-space:nowrap;max-width:420px;overflow:hidden;text-overflow:ellipsis}
+.canvas-studio .cv-node-group header .cv-group-run-status[data-run-status=running]{border-color:var(--white-a30);background:var(--white-a10);color:var(--text-1)}
+.canvas-studio .cv-node-group header .cv-group-run-status[data-run-status=awaiting_confirm]{border-color:rgba(251,191,36,.52);color:var(--warning)}
+.canvas-studio .cv-node-group header .cv-group-run-status[data-run-status=stopped]{border-color:rgba(248,113,113,.52);color:var(--danger)}
+.canvas-studio .cv-node-group header button.cv-group-run-button{border-color:var(--white-a30)}
+.canvas-studio .cv-node-group header button.cv-group-run-cancel{border-color:rgba(248,113,113,.58);color:var(--danger)}
 .canvas-studio .cv-node-group header button.cv-group-run-button:disabled{opacity:.5;cursor:default}
 
 /* Counter-scaled like the group header (canvasFeedback.css) so the rendered text stays >=12px at any zoom <=100%. */
-.canvas-studio .cv-node-run-mark{--cv-mark-ui:clamp(1,calc(1 / var(--cv-zoom,1)),5);position:absolute;top:40px;left:10px;z-index:3;transform:scale(var(--cv-mark-ui));transform-origin:left top;max-width:calc((100% - 20px) / var(--cv-mark-ui));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.14);background:rgba(11,11,14,.94);color:var(--cv-secondary,#a3a3ad);font-size:12px;line-height:16px}
-.canvas-studio .cv-node-run-mark[data-run-status=submitting]{border-color:rgba(255,255,255,.36);color:#ffffff}
-.canvas-studio .cv-node-run-mark[data-run-status=blocked]{border-color:rgba(251,191,36,.52);color:var(--warning,#fbbf24)}
+.canvas-studio .cv-node-run-mark{--cv-mark-ui:clamp(1,calc(1 / var(--cv-zoom,1)),5);position:absolute;top:40px;left:10px;z-index:3;transform:scale(var(--cv-mark-ui));transform-origin:left top;max-width:calc((100% - 20px) / var(--cv-mark-ui));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 8px;border-radius:var(--r-sm);border:1px solid var(--border-strong);background:rgba(11,11,14,.94);color:var(--cv-secondary,var(--text-3));font-size:var(--fs-caption);line-height:16px}
+.canvas-studio .cv-node-run-mark[data-run-status=submitting]{border-color:var(--white-a40);color:var(--text-1)}
+.canvas-studio .cv-node-run-mark[data-run-status=blocked]{border-color:rgba(251,191,36,.52);color:var(--warning)}
 
 /* Docked bottom-right above the canvas toolbar so it never covers group headers/badges near the top (艾达 B5 必修1). */
 .canvas-studio .cv-group-run-banners{position:absolute;right:16px;bottom:88px;z-index:40;display:flex;flex-direction:column;gap:8px;width:min(440px,calc(100% - 32px));max-height:calc(100% - 120px);overflow:auto}
-.cv-group-run-banner{padding:12px 14px;border:1px solid rgba(251,191,36,.48);border-radius:var(--glass-radius,14px);background:var(--glass-float-bg,rgba(14,14,18,.62));-webkit-backdrop-filter:var(--glass-blur,blur(26px) saturate(190%));backdrop-filter:var(--glass-blur,blur(26px) saturate(190%));color:var(--text,#f5f5f7);font-size:13px;box-shadow:var(--glass-float-shadow,0 18px 44px rgba(0,0,0,.54),inset 0 1px 0 rgba(255,255,255,.14))}
+.cv-group-run-banner{padding:12px 14px;border:1px solid rgba(251,191,36,.48);border-radius:var(--glass-radius);background:var(--glass-float-bg);-webkit-backdrop-filter:var(--glass-float-blur);backdrop-filter:var(--glass-float-blur);color:var(--text);font-size:var(--fs-control);box-shadow:var(--glass-float-shadow)}
 .cv-group-run-banner header strong{font-weight:600}
 .cv-group-run-banner ul{list-style:none;margin:8px 0;padding:0;max-height:160px;overflow:auto}
-.cv-group-run-banner li{display:flex;flex-wrap:wrap;gap:4px 12px;padding:4px 0;border-top:1px solid rgba(255,255,255,.06);font-variant-numeric:tabular-nums}
+.cv-group-run-banner li{display:flex;flex-wrap:wrap;gap:4px 12px;padding:4px 0;border-top:1px solid var(--border-subtle);font-variant-numeric:tabular-nums}
 .cv-group-run-banner li:first-child{border-top:0}
 .cv-group-run-banner li .cv-group-run-name{flex:1 1 140px}
-.cv-group-run-delta{color:var(--warning,#fbbf24)}
-.cv-group-run-error{margin:4px 0;color:var(--danger,#f87171)}
+.cv-group-run-delta{color:var(--warning)}
+.cv-group-run-error{margin:4px 0;color:var(--danger)}
 .cv-group-run-banner footer{display:flex;justify-content:flex-end;gap:8px}
 @media (prefers-reduced-transparency: reduce) {
   .cv-group-run-confirm.ink-confirm-backdrop {
@@ -46,14 +46,14 @@
   .cv-group-run-confirm .ink-confirm-dialog {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: var(--surface-solid, #111116);
+    background: var(--surface-1);
   }
   .cv-group-run-banner {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: var(--surface-2, #111116);
+    background: var(--surface-2);
   }
   .cv-group-run-list {
-    background: var(--surface-1, #0b0b0e);
+    background: var(--surface-1);
   }
 }

@@ -51,3 +51,41 @@ export function withProviderSelection(node, selectionFor) {
   const selection = selectionFor?.(node.type)
   return selection ? { ...node, providerSelection: selection } : node
 }
+
+// UI-W1-CANVAS-20261203 (user 2026-12-03): within one canvas a new generation node first follows the provider
+// used most recently on that canvas (when that provider serves the node's type), else the type's remembered choice.
+// "Most recent" = the latest explicit choice this session (entry) unless a newer task was submitted since, else the
+// provider of the canvas node with the newest task. Existing nodes are never changed.
+const taskNumber = node => { const id = Number(node?.task?.id); return Number.isFinite(id) && id > 0 ? id : 0 }
+export function latestCanvasTaskSelection(document) {
+  let best = null
+  for (const node of document?.nodes || []) {
+    if (!GENERATION_KINDS.includes(node?.type) || !node.providerSelection?.provider) continue
+    const id = taskNumber(node)
+    if (id && (!best || id > best.taskId)) best = { taskId: id, selection: node.providerSelection }
+  }
+  return best
+}
+export const canvasRecentEntry = (document, selection) => selection?.provider ? { selection: { provider: selection.provider, profile_id: selection.profile_id || null }, afterTaskId: latestCanvasTaskSelection(document)?.taskId || 0 } : null
+export function recentCanvasSelection(document, entry) {
+  const latest = latestCanvasTaskSelection(document)
+  if (entry?.selection?.provider && (!latest || latest.taskId <= (entry.afterTaskId || 0))) return entry.selection
+  return latest?.selection || null
+}
+// The recent provider resolved for `kind`: exact option, else the type's remembered option of the same provider,
+// else that provider's default / config option for the type; null when the provider does not serve the type.
+export function recentProviderSelection(capabilities, kind, recent, preferences) {
+  if (!GENERATION_KINDS.includes(kind) || !recent?.provider) return null
+  const exact = selectedProvider(capabilities, recent, kind)
+  if (exact) return toSelection(exact)
+  const remembered = selectedProvider(capabilities, preferences?.[kind], kind)
+  if (remembered && remembered.provider === recent.provider) return toSelection(remembered)
+  const options = (capabilities?.[kind] || []).filter(p => p.provider === recent.provider)
+  return toSelection(options.find(p => p.is_default && p.profile_id) || options.find(p => p.source_key === `config:${kind}:${recent.provider}`) || options[0])
+}
+// Preferences for preselection on this canvas: the recent provider overrides each type it serves.
+export function canvasProviderPreferences(capabilities, preferences, recent) {
+  const result = { ...(preferences || {}) }
+  for (const kind of GENERATION_KINDS) { const chosen = recentProviderSelection(capabilities, kind, recent, preferences); if (chosen) result[kind] = chosen }
+  return result
+}

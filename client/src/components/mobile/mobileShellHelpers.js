@@ -47,8 +47,10 @@ export function normalizeMobileToolTab(tab) {
   return tab === 'results' ? 'results' : 'create'
 }
 
-export function resolveMobileToolTabAfterSubmit(isMobile) {
-  return isMobile ? 'results' : null
+// MOB-M2-STREAM-20261203: results and the input dock share one screen, so a submit never switches
+// views; the new in-flight card appears on top of the stream instead.
+export function resolveMobileToolTabAfterSubmit() {
+  return null
 }
 
 export function resolveMobileToolTabAfterReuse(isMobile) {
@@ -100,6 +102,13 @@ export function getMobileMoreMenuItems(appMode) {
   ]
 }
 
+// UI-W1-MOBILE-20261203: mobile generate button wording per tool ("生成图片/生成视频/生成音频").
+export const MOBILE_GENERATE_LABELS = { image: '生成图片', video: '生成视频', audio: '生成音频' }
+
+export function getMobileGenerateLabel(kind) {
+  return MOBILE_GENERATE_LABELS[kind] || '开始生成'
+}
+
 export function buildImageMobileSummary({ providerName = '', modelLabel = '', sizeSummary = '', refCount = 0 } = {}) {
   const chips = []
   const primary = modelLabel || providerName || '图片模型'
@@ -107,6 +116,7 @@ export function buildImageMobileSummary({ providerName = '', modelLabel = '', si
   if (sizeSummary) chips.push(sizeSummary)
   if (refCount > 0) chips.push(`参考 ${refCount} 张`)
   return {
+    kind: 'image',
     primary,
     chips,
     fullText: chips.join(' · '),
@@ -143,6 +153,7 @@ export function buildVideoMobileSummary({
   }
   if (refCount > 0) chips.push(`参考 ${refCount}`)
   return {
+    kind: 'video',
     primary: modelLabel,
     chips,
     fullText: chips.join(' · '),
@@ -179,6 +190,7 @@ export function buildAudioMobileSummary({
     if (videoRefCount > 0) chips.push('视频对轨')
   }
   return {
+    kind: 'audio',
     primary,
     chips,
     fullText: chips.join(' · '),

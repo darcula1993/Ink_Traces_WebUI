@@ -1,38 +1,58 @@
 import React from 'react'
-import { AudioLines, Film, Grid3X3, Image as ImageIcon, ListTodo } from 'lucide-react'
-import { MOBILE_NAV_ITEMS } from './mobileShellHelpers.js'
+import { Grid3X3, Images, ListTodo, PanelLeftClose, PanelLeftOpen, Sparkles, UserRound } from 'lucide-react'
+import { SHELL_TABS, shellTabForMode } from './mobileShellTabs.js'
 
 const NAV_ICONS = {
+  create: Sparkles,
   canvas: Grid3X3,
-  image: ImageIcon,
-  video: Film,
-  audio: AudioLines,
+  library: Images,
   tasks: ListTodo,
+  me: UserRound,
 }
 
-export default function MobileBottomNav({ appMode, onSelect }) {
+// MOB-M1-SHELL-20261203: the shell navigation (scheme A). variant="bar" is the phone bottom tab bar;
+// variant="rail" is the tablet left rail (80px; expandable to a labelled side bar on wide touch layouts).
+export default function MobileBottomNav({ appMode, onSelect, variant = 'bar', expanded = false, canExpand = false, onToggleExpanded }) {
+  const current = shellTabForMode(appMode)
+  const rail = variant === 'rail'
   return (
     <nav
-      className="mobile-bottom-nav"
+      className={rail ? `shell-rail ${expanded ? 'is-expanded' : ''}` : 'mobile-bottom-nav'}
       aria-label="主导航"
-      data-testid="mobile-bottom-nav"
+      data-testid={rail ? 'shell-rail' : 'mobile-bottom-nav'}
+      data-expanded={rail ? String(Boolean(expanded)) : undefined}
+      data-mobile-tabbar={rail ? undefined : ''}
     >
-      {MOBILE_NAV_ITEMS.map(item => {
+      {rail && canExpand && (
+        <button
+          type="button"
+          className="shell-rail-toggle"
+          data-testid="shell-rail-toggle"
+          aria-label={expanded ? '收起侧栏' : '展开侧栏'}
+          title={expanded ? '收起侧栏' : '展开侧栏'}
+          aria-expanded={expanded}
+          onClick={() => onToggleExpanded?.(!expanded)}
+        >
+          {expanded ? <PanelLeftClose size={18} aria-hidden="true" /> : <PanelLeftOpen size={18} aria-hidden="true" />}
+        </button>
+      )}
+      {SHELL_TABS.map(item => {
         const Icon = NAV_ICONS[item.value]
-        const active = appMode === item.value
+        const active = current === item.value
         return (
           <button
             key={item.value}
             type="button"
-            data-testid={item.testId}
+            data-testid={rail ? `shell-rail-${item.value}` : item.testId}
             aria-current={active ? 'page' : undefined}
-            className={`mobile-bottom-nav-item ${active ? 'is-active' : ''}`}
+            title={rail && !expanded ? item.label : undefined}
+            className={`${rail ? 'shell-rail-item' : 'mobile-bottom-nav-item'} ${active ? 'is-active' : ''}`}
             onClick={() => onSelect?.(item.value)}
           >
-            <span className="mobile-bottom-nav-icon" aria-hidden="true">
+            <span className={rail ? 'shell-rail-icon' : 'mobile-bottom-nav-icon'} aria-hidden="true">
               {Icon && <Icon size={20} strokeWidth={active ? 2.1 : 1.75} />}
             </span>
-            <span className="mobile-bottom-nav-label">{item.label}</span>
+            <span className={rail ? 'shell-rail-label' : 'mobile-bottom-nav-label'}>{item.label}</span>
           </button>
         )
       })}

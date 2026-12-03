@@ -1728,7 +1728,7 @@ export function MobileVideoRefsStrip({
                     ) : vid.thumbnail ? (
                       <img src={vid.thumbnail} alt={`参考视频 ${i + 1}`} />
                     ) : (
-                      <Film size={16} className="text-nexus-green" aria-hidden="true" />
+                      <Film size={16} className="text-accent" aria-hidden="true" />
                     )}
                   </button>
                   <button
@@ -1780,7 +1780,7 @@ export function MobileVideoRefsStrip({
                       name: aud.file?.name || aud.name || `参考音频 ${i + 1}`,
                     })}
                   >
-                    <AudioLines size={16} className="text-nexus-green" aria-hidden="true" />
+                    <AudioLines size={16} className="text-accent" aria-hidden="true" />
                     <span className="mobile-omni-caption">{(aud.file?.name || aud.name || 'audio').slice(0, 6)}</span>
                   </button>
                   <button
@@ -1933,7 +1933,7 @@ export function MobileAudioRefsStrip({
                   className="mobile-ref-thumb-btn is-audio-tile"
                   onClick={() => onPreview?.({ type: 'audio', src: reference.preview, name: reference.name })}
                 >
-                  <AudioLines size={18} className="text-nexus-green" aria-hidden="true" />
+                  <AudioLines size={18} className="text-accent" aria-hidden="true" />
                   <span className="mobile-omni-caption">[Audio{audioIdx + (speaker ? 2 : 1)}]</span>
                 </button>
                 <button

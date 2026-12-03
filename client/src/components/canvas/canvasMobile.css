@@ -22,7 +22,7 @@
   width: 100%;
   min-height: 0;
   height: auto;
-  background: var(--glass-modal-bg, #111116);
+  background: var(--glass-float-modal-bg);
   isolation: isolate;
 }
 .ink-sheet.cv-mobile-sheet.canvas-studio.is-half {
@@ -32,11 +32,11 @@
   height: min(86dvh, 780px);
 }
 .ink-sheet.cv-mobile-sheet.canvas-studio.is-full {
-  height: calc(100dvh - max(8px, var(--safe-top, 0px)));
+  height: calc(100dvh - max(8px, var(--safe-top)));
 }
 .ink-sheet.cv-mobile-sheet.canvas-studio.is-auto {
   height: auto;
-  max-height: min(88dvh, calc(100dvh - max(20px, var(--safe-top, 0px))));
+  max-height: min(88dvh, calc(100dvh - max(20px, var(--safe-top))));
 }
 
 /* Reuse CanvasPropertiesPanel form & section styles inside BottomSheet without double glass/frame */
@@ -71,7 +71,7 @@
   bottom: 14px;
 }
 .ink-sheet.cv-mobile-sheet .ink-sheet-footer {
-  padding: 10px 16px calc(12px + var(--safe-bottom, 0px));
+  padding: 10px 16px calc(12px + var(--safe-bottom));
 }
 .ink-sheet.cv-mobile-sheet .cv-mobile-sheet-footer-inner.cv-properties-footer {
   width: 100%;
@@ -90,7 +90,7 @@
   width: 100%;
   min-height: 44px;
   height: 44px;
-  font-size: 15px;
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 
@@ -100,28 +100,28 @@
   flex-direction: column;
   gap: 10px;
   padding: 2px 0 14px;
-  border-bottom: 1px solid var(--cv-border, rgba(255, 255, 255, .10));
+  border-bottom: 1px solid var(--cv-border, var(--border));
 }
 .cv-mobile-review-strip {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 8px;
-  border-radius: 10px;
-  border: 1px solid var(--cv-border, rgba(255, 255, 255, .10));
+  border-radius: var(--r-md);
+  border: 1px solid var(--cv-border, var(--border));
   background: rgba(6, 6, 8, .78);
 }
-.cv-mobile-review-thumb {
+:is(.canvas-studio, .ink-sheet) .cv-mobile-review-thumb {
   position: relative;
   flex: 0 0 56px;
   width: 56px;
   height: 56px;
   padding: 0 !important;
   min-height: 0 !important;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   overflow: hidden;
   border: 1px solid var(--cv-border);
-  background: #060608;
+  background: var(--stage);
   display: grid;
   place-items: center;
 }
@@ -141,12 +141,12 @@
 }
 .cv-mobile-review-actions .btn {
   min-height: 36px;
-  font-size: 13px;
+  font-size: var(--fs-control);
 }
 .cv-mobile-review-actions .btn.is-finalized {
-  border-color: rgba(255, 255, 255, .30);
-  background: rgba(255, 255, 255, .12);
-  color: #ffffff;
+  border-color: var(--white-a30);
+  background: var(--white-a12);
+  color: var(--text-1);
 }
 .cv-mobile-field-row {
   display: flex;
@@ -157,36 +157,36 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 600;
-  color: var(--text-2, #a3a3ad);
+  color: var(--text-2);
 }
 .cv-mobile-title-input {
   width: 100%;
   min-height: 42px;
   padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, .12);
-  background: var(--field, rgba(255, 255, 255, .04));
-  color: var(--text, #f5f5f7);
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-strong);
+  background: var(--field);
+  color: var(--text);
 }
 .cv-mobile-prompt-textarea {
   width: 100%;
   min-height: 104px;
   max-height: 240px;
   padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, .14);
-  background: var(--field, rgba(255, 255, 255, .04));
-  color: var(--text, #f5f5f7);
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-strong);
+  background: var(--field);
+  color: var(--text);
   font-size: 16px !important;
   line-height: 1.5;
   resize: vertical;
 }
 .cv-mobile-prompt-textarea:focus {
   outline: none;
-  border-color: var(--cv-focus, #f4f4f6);
-  box-shadow: var(--cv-ring-focus, 0 0 0 2px rgba(255, 255, 255, .30));
+  border-color: var(--cv-focus, var(--text-1));
+  box-shadow: var(--cv-ring-focus, 0 0 0 2px var(--white-a30));
 }
 .cv-mobile-prompt-quickbar {
   display: flex;
@@ -198,28 +198,33 @@
   height: 38px;
   min-height: 38px;
   padding: 0 13px;
-  border-radius: 999px;
-  border: 1px solid var(--btn-rim, rgba(255, 255, 255, .12));
-  background: var(--btn-fill, rgba(255, 255, 255, .04));
-  box-shadow: var(--btn-highlight, inset 0 1px 0 rgba(255, 255, 255, .065));
-  color: var(--btn-text, #f5f5f7);
-  font-size: 13px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--btn-rim, var(--border-strong));
+  background: var(--btn-fill, var(--white-a04));
+  box-shadow: var(--btn-highlight, inset 0 1px 0 var(--white-a06));
+  color: var(--btn-text, var(--text-1));
+  font-size: var(--fs-control);
   font-weight: 500;
 }
 .cv-mobile-prompt-quickbar .btn:hover:not(:disabled),
 .cv-mobile-prompt-quickbar .btn:active:not(:disabled) {
-  border-color: var(--btn-rim-hover, rgba(255, 255, 255, .18));
-  background: var(--btn-fill-hover, rgba(255, 255, 255, .085));
-  color: #fff;
+  border-color: var(--btn-rim-hover, var(--border-strong));
+  background: var(--btn-fill-hover, var(--white-a08));
+  color: var(--text-1);
 }
 
-/* Action sheets (+ Add, More, Mobile Node Menu) */
+/* Action sheets (+ Add, More, Mobile Node Menu)
+ * UI-W1-MOBILE-20261203 (#1): these buttons sit inside `.canvas-studio`, whose generic
+ * `.canvas-studio button:where(:not(.btn))` (0,1,1) used to beat single-class rules here (28px, centred).
+ * Every rule is scoped with :is(.canvas-studio, .ink-sheet) => (0,2,0) so the touch sizes apply. */
 .cv-mobile-action-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
-.cv-mobile-action-tile {
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-tile {
+  height: auto;
+  white-space: normal;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -227,98 +232,102 @@
   gap: 6px;
   min-height: 72px;
   padding: 12px;
-  border-radius: 12px;
-  border: 1px solid var(--cv-border, rgba(255, 255, 255, .10));
-  background: rgba(255, 255, 255, .035);
-  color: var(--text, #f5f5f7);
+  border-radius: var(--r-xl);
+  border: 1px solid var(--cv-border, var(--border));
+  background: var(--white-a04);
+  color: var(--text);
   text-align: left;
   cursor: pointer;
 }
-.cv-mobile-action-tile:active:not(:disabled) {
-  background: rgba(255, 255, 255, .08);
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-tile:active:not(:disabled) {
+  background: var(--white-a08);
 }
-.cv-mobile-action-tile:disabled {
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-tile:disabled {
   opacity: .42;
   cursor: not-allowed;
 }
-.cv-mobile-action-tile-icon {
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-tile-icon {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   display: inline-grid;
   place-items: center;
-  background: rgba(255, 255, 255, .07);
-  color: #f4f4f6;
+  background: var(--white-a08);
+  color: var(--text-1);
 }
-.cv-mobile-action-tile.is-kind-image .cv-mobile-action-tile-icon {
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-tile.is-kind-image .cv-mobile-action-tile-icon {
   color: var(--cv-port-image, #34d399);
   background: rgba(52, 211, 153, .14);
 }
-.cv-mobile-action-tile.is-kind-video .cv-mobile-action-tile-icon {
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-tile.is-kind-video .cv-mobile-action-tile-icon {
   color: var(--cv-port-video, #7dd3f5);
   background: rgba(125, 211, 245, .14);
 }
-.cv-mobile-action-tile.is-kind-audio .cv-mobile-action-tile-icon {
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-tile.is-kind-audio .cv-mobile-action-tile-icon {
   color: var(--cv-port-audio, #a47cf3);
   background: rgba(164, 124, 243, .14);
 }
-.cv-mobile-action-tile strong {
-  font-size: 14px;
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-tile strong {
+  font-size: var(--fs-body);
   font-weight: 600;
   line-height: 1.25;
 }
-.cv-mobile-action-tile small {
-  font-size: 12px;
-  color: var(--text-2, #a3a3ad);
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-tile small {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
   line-height: 1.3;
 }
-.cv-mobile-action-list {
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.cv-mobile-action-row {
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 2px 12px;
   width: 100%;
-  min-height: 46px;
+  height: auto;
+  min-height: 48px;
+  white-space: normal;
   padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, .08);
-  background: rgba(255, 255, 255, .03);
-  color: var(--text, #f5f5f7);
-  font-size: 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--white-a03);
+  color: var(--text);
+  font-size: var(--fs-body);
   font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
-.cv-mobile-action-row:active:not(:disabled) {
-  background: rgba(255, 255, 255, .08);
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-row:active:not(:disabled) {
+  background: var(--white-a08);
 }
-.cv-mobile-action-row:disabled {
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-row:disabled {
   opacity: .42;
   cursor: not-allowed;
 }
-.cv-mobile-action-row.is-danger {
-  color: var(--danger, #f87171);
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-row.is-danger {
+  color: var(--danger);
   border-color: rgba(248, 113, 113, .24);
 }
-.cv-mobile-action-row-meta {
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-row-meta {
   margin-left: auto;
-  font-size: 12px;
-  color: var(--text-2, #a3a3ad);
+  font-size: var(--fs-caption);
+  color: var(--text-2);
   white-space: nowrap;
 }
-.cv-mobile-action-row-badge {
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-row-badge {
   margin-left: auto;
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
-  border-radius: 999px;
-  background: #f4f4f6;
-  color: #09090b;
-  font-size: 11px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--fs-micro);
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -326,8 +335,23 @@
 }
 .cv-mobile-action-sep {
   border: 0;
-  border-top: 1px solid var(--cv-border, rgba(255, 255, 255, .08));
+  border-top: 1px solid var(--cv-border, var(--border));
   margin: 4px 0;
+}
+
+/* UI-W1-MOBILE-20261203 (#18): a disabled item's reason sits on its own line under the label */
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-row > .cv-menu-note {
+  display: block;
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: var(--fs-caption);
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+  color: var(--text-2);
+}
+:is(.canvas-studio, .ink-sheet) .cv-mobile-action-row:disabled > .cv-menu-note {
+  opacity: 1;
 }
 
 /* Reused CanvasProjectPanel & CanvasTaskPanel inside BottomSheet */
@@ -347,7 +371,7 @@
 }
 .ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-workflow-item-main {
   height: 44px;
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
 .ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-workflow-item-actions {
   opacity: 1;
@@ -371,21 +395,21 @@
   gap: 6px;
   padding: 6px;
   border: 1px solid var(--cv-border);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, .03);
+  border-radius: var(--r-md);
+  background: var(--white-a03);
   color: var(--cv-text);
   text-align: left;
   cursor: pointer;
 }
 .cv-mobile-version-sheet .cv-version-item[aria-pressed=true] {
-  border-color: rgba(255, 255, 255, .45);
-  background: rgba(255, 255, 255, .12);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, .26);
+  border-color: var(--white-a40);
+  background: var(--white-a12);
+  box-shadow: 0 0 0 1px var(--white-a30);
 }
 .cv-mobile-version-sheet .cv-version-thumb {
   height: 104px;
-  border-radius: 6px;
-  background: #060608;
+  border-radius: var(--r-sm);
+  background: var(--stage);
 }
 .cv-mobile-version-sheet .cv-version-final-bar {
   padding: 0 0 10px;
@@ -406,8 +430,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 13px;
-  color: var(--text-2, #a3a3ad);
+  font-size: var(--fs-control);
+  color: var(--text-2);
 }
 .cv-mobile-title-sheet-actions {
   display: flex;
@@ -447,54 +471,54 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-width: 40px;
-  height: 40px;
-  min-height: 40px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 8px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, .10);
-  background: rgba(255, 255, 255, .04);
-  color: var(--cv-text, #f5f5f7);
-  font-size: 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--white-a04);
+  color: var(--cv-text, var(--text-1));
+  font-size: var(--fs-caption);
   font-weight: 500;
   flex: 0 0 auto;
 }
 .canvas-studio.is-mobile-layout .cv-mobile-top-btn.is-primary {
-  border-color: rgba(255, 255, 255, .85);
-  background: #f4f4f6;
-  color: #09090b;
+  border-color: var(--white-a80);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
 .canvas-studio.is-mobile-layout .cv-mobile-top-btn.is-primary:active:not(:disabled) {
-  background: #e4e4e7;
-  color: #09090b;
+  background: var(--accent-deep);
+  color: var(--on-accent);
 }
 .canvas-studio.is-mobile-layout .cv-mobile-top-btn[aria-pressed="true"] {
-  border-color: rgba(255, 255, 255, .30);
-  background: rgba(255, 255, 255, .12);
-  color: #ffffff;
+  border-color: var(--white-a30);
+  background: var(--white-a12);
+  color: var(--text-1);
 }
 .canvas-studio.is-mobile-layout .cv-mobile-top-btn .cv-mobile-top-badge {
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
-  border-radius: 999px;
-  background: #f4f4f6;
-  color: #09090b;
-  font-size: 10px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--fs-micro);
   font-weight: 700;
   line-height: 16px;
 }
 .canvas-studio.is-mobile-layout .cv-mobile-title-btn {
   flex: 1 1 auto;
   min-width: 0;
-  height: 40px;
-  min-height: 40px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: transparent;
-  color: var(--cv-text, #f5f5f7);
+  color: var(--cv-text, var(--text-1));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -506,7 +530,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--fs-control);
   font-weight: 600;
 }
 .canvas-studio.is-mobile-layout .cv-mobile-save-dot {
@@ -514,10 +538,10 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #f4f4f6;
+  background: var(--accent);
 }
 .canvas-studio.is-mobile-layout .cv-mobile-save-dot.is-error {
-  background: var(--danger, #f87171);
+  background: var(--danger);
 }
 .canvas-studio.is-mobile-layout .cv-surface {
   min-height: 0;
@@ -555,7 +579,7 @@
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100% - 20px);
-  bottom: calc(124px + var(--safe-bottom, 0px));
+  bottom: calc(max(124px, var(--cv-mobile-cover, 0px) + 64px) + var(--safe-bottom));
   box-sizing: border-box;
 }
 .canvas-studio.is-mobile-layout .cv-surface > .cv-alert > span {
@@ -564,7 +588,7 @@
 }
 .canvas-studio.is-mobile-layout .cv-surface > .cv-done-notices {
   right: 10px;
-  bottom: calc(124px + var(--safe-bottom, 0px));
+  bottom: calc(max(124px, var(--cv-mobile-cover, 0px) + 64px) + var(--safe-bottom));
   max-width: calc(100% - 20px);
 }
 .canvas-studio.is-mobile-layout .cv-empty {
@@ -577,20 +601,20 @@
   left: 10px;
   right: 10px;
   max-width: calc(100% - 20px);
-  bottom: calc(10px + var(--safe-bottom, 0px));
+  bottom: calc(10px + var(--safe-bottom));
   z-index: 18;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: var(--glass-radius, 14px);
-  border: 1px solid var(--glass-rim-strong, rgba(255, 255, 255, .20));
-  background: var(--glass-float-bg, rgba(14, 14, 18, .86));
-  -webkit-backdrop-filter: var(--glass-blur-soft, blur(14px) saturate(145%));
-  backdrop-filter: var(--glass-blur-soft, blur(14px) saturate(145%));
-  box-shadow: var(--glass-float-shadow, 0 14px 36px rgba(0, 0, 0, .62));
-  color: var(--cv-text, #f5f5f7);
+  border-radius: var(--glass-radius);
+  border: 1px solid var(--glass-rim-strong);
+  background: var(--glass-float-bg);
+  -webkit-backdrop-filter: var(--glass-float-blur-soft);
+  backdrop-filter: var(--glass-float-blur-soft);
+  box-shadow: var(--glass-float-shadow);
+  color: var(--cv-text, var(--text-1));
 }
 .cv-mobile-selected-head {
   display: flex;
@@ -602,10 +626,10 @@
   flex: 0 0 38px;
   width: 38px;
   height: 38px;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   overflow: hidden;
   border: 1px solid var(--cv-border);
-  background: #060608;
+  background: var(--stage);
   display: grid;
   place-items: center;
   color: var(--cv-secondary);
@@ -626,7 +650,7 @@
   cursor: pointer;
 }
 .cv-mobile-selected-title {
-  font-size: 14px;
+  font-size: var(--fs-body);
   font-weight: 600;
   line-height: 1.25;
   overflow: hidden;
@@ -634,8 +658,8 @@
   white-space: nowrap;
 }
 .cv-mobile-selected-sub {
-  font-size: 12px;
-  color: var(--text-2, #a3a3ad);
+  font-size: var(--fs-caption);
+  color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -651,7 +675,7 @@
   min-height: 36px;
   height: 36px;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   justify-content: center;
 }
 .cv-mobile-selected-actions .btn.cv-mobile-selected-more {
@@ -670,8 +694,8 @@
   z-index: 25;
   display: flex;
   flex-direction: column;
-  background: var(--bg, #08080a);
-  color: var(--text, #f5f5f7);
+  background: var(--bg);
+  color: var(--text);
   overflow: hidden;
 }
 .cv-mobile-list-filters {
@@ -680,7 +704,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 8px 10px;
-  border-bottom: 1px solid var(--cv-border, rgba(255, 255, 255, .09));
+  border-bottom: 1px solid var(--cv-border, var(--border));
   background: rgba(10, 10, 14, .92);
 }
 .cv-mobile-filter-row {
@@ -702,26 +726,26 @@
   min-height: 40px;
   height: 40px;
   padding: 0 13px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, .10);
-  background: rgba(255, 255, 255, .035);
-  color: var(--text-2, #a3a3ad);
-  font-size: 13px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--white-a04);
+  color: var(--text-2);
+  font-size: var(--fs-control);
   font-weight: 500;
 }
 .canvas-studio .cv-mobile-filter-chip.is-status {
   min-height: 36px;
   height: 36px;
   padding: 0 12px;
-  font-size: 12px;
+  font-size: var(--fs-caption);
 }
 .canvas-studio .cv-mobile-filter-chip.is-active {
-  border-color: rgba(255, 255, 255, .30);
-  background: rgba(255, 255, 255, .12);
-  color: #ffffff;
+  border-color: var(--white-a30);
+  background: var(--white-a12);
+  color: var(--text-1);
 }
 .cv-mobile-filter-count {
-  font-size: 11px;
+  font-size: var(--fs-micro);
   opacity: .78;
   font-variant-numeric: tabular-nums;
 }
@@ -731,7 +755,7 @@
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  padding: 10px 10px calc(20px + var(--safe-bottom, 0px));
+  padding: 10px 10px calc(20px + var(--safe-bottom));
 }
 .cv-mobile-list-cards {
   list-style: none;
@@ -744,14 +768,14 @@
 .cv-mobile-node-card {
   display: flex;
   flex-direction: column;
-  border-radius: 12px;
-  border: 1px solid var(--cv-border, rgba(255, 255, 255, .10));
-  background: #111115;
+  border-radius: var(--r-xl);
+  border: 1px solid var(--cv-border, var(--border));
+  background: var(--surface-1);
   overflow: hidden;
 }
 .cv-mobile-node-card.is-selected {
-  border-color: #f4f4f6;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, .30);
+  border-color: var(--text-1);
+  box-shadow: 0 0 0 1px var(--white-a30);
 }
 .cv-mobile-node-card-main {
   display: flex !important;
@@ -772,13 +796,13 @@
   flex: 0 0 68px;
   width: 68px;
   height: 68px;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, .10);
-  background: #060608;
+  border: 1px solid var(--border);
+  background: var(--stage);
   display: grid;
   place-items: center;
-  color: var(--text-2, #a3a3ad);
+  color: var(--text-2);
 }
 .cv-mobile-node-thumb img,
 .cv-mobile-node-thumb video {
@@ -795,13 +819,13 @@
   height: 20px;
   border-radius: 50%;
   background: rgba(0, 0, 0, .72);
-  color: #fff;
+  color: var(--text-1);
   display: grid;
   place-items: center;
 }
-.cv-mobile-thumb-active { color: #f4f4f6; }
-.cv-mobile-thumb-danger { color: var(--danger, #f87171); }
-.cv-mobile-thumb-muted { color: var(--text-2, #a3a3ad); }
+.cv-mobile-thumb-active { color: var(--text-1); }
+.cv-mobile-thumb-danger { color: var(--danger); }
+.cv-mobile-thumb-muted { color: var(--text-2); }
 .cv-mobile-node-info {
   flex: 1 1 auto;
   min-width: 0;
@@ -818,10 +842,10 @@
 .cv-mobile-node-title {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--fs-body);
   font-weight: 600;
   line-height: 1.3;
-  color: var(--text, #f5f5f7);
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -837,15 +861,15 @@
   align-items: center;
   gap: 3px;
   padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 11px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-micro);
   line-height: 16px;
   font-weight: 500;
   white-space: nowrap;
 }
 .cv-mobile-badge.is-type {
-  background: rgba(255, 255, 255, .07);
-  color: var(--text-2, #a3a3ad);
+  background: var(--white-a08);
+  color: var(--text-2);
 }
 .cv-mobile-badge.is-type.is-kind-image {
   background: rgba(52, 211, 153, .14);
@@ -860,9 +884,9 @@
   color: #c4b5fd;
 }
 .cv-mobile-badge.is-status.is-tone-active {
-  border: 1px solid rgba(255, 255, 255, .24);
-  background: rgba(255, 255, 255, .12);
-  color: #ffffff;
+  border: 1px solid var(--white-a20);
+  background: var(--white-a12);
+  color: var(--text-1);
 }
 .cv-mobile-badge.is-status.is-tone-done {
   background: rgba(52, 211, 153, .12);
@@ -877,23 +901,23 @@
   color: #fca5a5;
 }
 .cv-mobile-badge.is-status.is-tone-neutral {
-  background: rgba(255, 255, 255, .06);
-  color: var(--text-2, #a3a3ad);
+  background: var(--white-a06);
+  color: var(--text-2);
 }
 .cv-mobile-badge.is-finalized {
-  border: 1px solid rgba(255, 255, 255, .30);
-  background: rgba(255, 255, 255, .12);
-  color: #ffffff;
+  border: 1px solid var(--white-a30);
+  background: var(--white-a12);
+  color: var(--text-1);
 }
 .cv-mobile-badge.is-version {
-  background: rgba(255, 255, 255, .08);
-  color: var(--text, #f5f5f7);
+  background: var(--white-a08);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 .cv-mobile-node-summary {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   line-height: 1.45;
-  color: var(--text-2, #a3a3ad);
+  color: var(--text-2);
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -909,12 +933,12 @@
   align-items: center;
   gap: 6px;
   padding: 6px 10px 8px;
-  border-top: 1px solid rgba(255, 255, 255, .07);
+  border-top: 1px solid var(--border);
 }
 .cv-mobile-node-actions .btn {
   min-height: 34px;
   height: 34px;
-  font-size: 12px;
+  font-size: var(--fs-caption);
 }
 .cv-mobile-node-actions .btn:last-child {
   margin-left: auto;
@@ -927,8 +951,8 @@
   gap: 12px;
   padding: 56px 16px;
   text-align: center;
-  color: var(--text-2, #a3a3ad);
-  font-size: 13px;
+  color: var(--text-2);
+  font-size: var(--fs-control);
 }
 .cv-mobile-list-empty p {
   margin: 0;
@@ -940,6 +964,105 @@
   gap: 8px;
 }
 
+/* ---- UI-W1-MOBILE-20261203 (#17): phone node cards are view + select targets only ----
+ * Editing/generating goes through the selected bar and the bottom sheet, so the 11-22px in-card buttons
+ * are hidden and ports stay visual (no accidental drag-to-connect with a finger). */
+.canvas-studio.is-mobile-layout .cv-node :is(.cv-card-prompt-expand, .cv-card-generate, .cv-card-prompt-library,
+  .cv-card-mention, .cv-reference-add, .cv-node-resize) {
+  display: none;
+}
+.canvas-studio.is-mobile-layout .cv-node .cv-port {
+  pointer-events: none;
+}
+
+/* ---- UI-W1-MOBILE-20261203 (#3): 项目与画布 drawer on phones ----
+ * The desktop rail panel (26-28px controls) is reused inside the bottom sheet; restate it at touch size:
+ * 48px rows, 44px icon buttons, whole node row tappable, secondary node actions live in the row's "…" menu
+ * (节点操作 already contains 标为定稿 / 定位到节点). */
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-project-name {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 10px;
+  font-size: var(--fs-body);
+  line-height: 48px;
+}
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project :is(.cv-project-switch, .cv-sidebar-more, .cv-section-btn),
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-workflow-item-actions button,
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-sidebar-tools > button:not(.cv-rating-filter):not(.cv-clear-filter),
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-sidebar-search button,
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-sidebar-node-actions button,
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-group-row > button:first-child {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  flex: 0 0 44px;
+  padding: 0;
+  border-radius: var(--r-md);
+}
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project :is(.cv-project-switch, .cv-sidebar-more, .cv-section-btn, .cv-sidebar-tools, .cv-sidebar-node-actions, .cv-workflow-item-actions) svg {
+  width: 18px;
+  height: 18px;
+}
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project :is(.cv-rating-filter, .cv-clear-filter, .cv-final-filter-btn) {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: var(--fs-control);
+}
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-section-head {
+  min-height: 48px;
+  padding: 2px 4px 2px 14px;
+}
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-section-title {
+  font-size: var(--fs-body);
+}
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-sidebar-tools {
+  min-height: 48px;
+  gap: 4px;
+}
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-workflow-item {
+  min-height: 48px;
+  height: 48px;
+}
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-workflow-item-main {
+  height: 48px;
+  min-height: 48px;
+  font-size: var(--fs-body);
+}
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-sidebar-node {
+  height: 52px;
+  min-height: 52px;
+  padding-left: 12px;
+  padding-right: 4px;
+  gap: 4px;
+}
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-sidebar-node-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 48px;
+  min-height: 48px;
+  font-size: var(--fs-body);
+}
+/* actions always reachable by touch (no hover); only the "…" menu stays in the row */
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-sidebar-node-actions {
+  display: flex;
+  visibility: visible;
+  opacity: 1;
+  gap: 0;
+}
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-sidebar-node-actions > .cv-sidebar-node-final-btn,
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-sidebar-node-actions > button[aria-label^="定位到节点"] {
+  display: none;
+}
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-group-row {
+  min-height: 48px;
+}
+.ink-sheet.cv-mobile-sheet .cv-mobile-panel-body .cv-panel-project .cv-group-label {
+  min-height: 44px;
+  font-size: var(--fs-body);
+}
+
 /* ---- Tablet (768-1023px) Floating Panels ---- */
 .canvas-studio.is-tablet-layout .cv-rail-panel-shell.is-floating {
   max-width: min(320px, calc(100vw - 80px));
@@ -948,26 +1071,26 @@
   height: 28px;
   min-height: 28px;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   gap: 5px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   border: 1px solid var(--cv-border);
-  background: rgba(255, 255, 255, .05);
+  background: var(--white-a06);
   color: var(--cv-text);
   flex: 0 0 auto;
 }
 .canvas-studio.is-tablet-layout .cv-tablet-props-btn[aria-expanded="true"],
 .canvas-studio.is-tablet-layout .cv-tablet-props-btn.has-selection {
-  border-color: rgba(255, 255, 255, .30);
-  background: rgba(255, 255, 255, .12);
-  color: #ffffff;
+  border-color: var(--white-a30);
+  background: var(--white-a12);
+  color: var(--text-1);
 }
 .canvas-studio.is-tablet-layout .cv-tablet-props-drawer {
   position: absolute;
-  top: 60px;
+  top: 68px;
   right: 8px;
-  bottom: 8px;
-  width: min(360px, calc(100% - 72px));
+  bottom: var(--cv-tablet-dock-clear);
+  width: min(320px, calc(100% - 72px));
   z-index: 32;
   display: flex;
 }
@@ -977,40 +1100,672 @@
   box-shadow: var(--glass-float-shadow);
   border-color: var(--glass-rim-strong);
 }
-.canvas-studio.is-tablet-layout .cv-main.is-tablet-props-open .cv-bottom-dock {
-  right: 372px;
-  column-gap: 8px;
+/* ---- UI-W1-MOBILE-20261203 (#8/#9/#19/#20, Q1): tablet touch density (768-1024 incl. coarse 1024x768) ---- */
+.canvas-studio.is-tablet-layout .cv-tablet-props-btn {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: var(--fs-control);
+  border-radius: var(--r-md);
 }
+.canvas-studio.is-tablet-layout .cv-topbar :is(.cv-topbar-btn, .btn.btn-icon) {
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+}
+.canvas-studio.is-tablet-layout .cv-topbar .btn.btn-icon {
+  width: 40px;
+}
+.canvas-studio.is-tablet-layout .cv-topbar .cv-project-name {
+  height: 40px;
+  min-height: 40px;
+}
+.canvas-studio.is-tablet-layout .cv-rail .cv-rail-button {
+  min-height: 44px;
+}
+/* Rail panel (floating on tablet) */
+.canvas-studio.is-tablet-layout .cv-rail-panel-shell :is(.cv-rail-panel-head .btn.btn-icon, .cv-project-switch, .cv-sidebar-more, .cv-section-btn),
+.canvas-studio.is-tablet-layout .cv-rail-panel-shell .cv-workflow-item-actions button,
+.canvas-studio.is-tablet-layout .cv-rail-panel-shell .cv-sidebar-tools > button:not(.cv-rating-filter):not(.cv-clear-filter),
+.canvas-studio.is-tablet-layout .cv-rail-panel-shell .cv-sidebar-node-actions button {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  flex: 0 0 40px;
+  padding: 0;
+}
+.canvas-studio.is-tablet-layout .cv-rail-panel-shell :is(.cv-project-name, .cv-workflow-item-main, .cv-sidebar-node-main, .cv-rating-filter, .cv-final-filter-btn) {
+  height: 40px;
+  min-height: 40px;
+}
+.canvas-studio.is-tablet-layout .cv-rail-panel-shell :is(.cv-workflow-item, .cv-sidebar-node) {
+  height: 44px;
+  min-height: 44px;
+}
+.canvas-studio.is-tablet-layout .cv-rail-panel-shell .cv-sidebar-node-actions {
+  display: flex;
+  visibility: visible;
+}
+.canvas-studio.is-tablet-layout .cv-rail-panel-shell .cv-workflow-item-actions {
+  opacity: 1;
+}
+/* ---- MOB-M3-TABLET-CANVAS-20261203 (scheme A §4.1/§5): tablet canvas chrome ----
+ * No canvas rail (the shell rail owns the left edge): the topbar 「项目与画布」 button opens the floating panel,
+ * whose head carries the former rail entries as a horizontal tab strip. Properties: right 320px floating
+ * panel. One centred bottom dock with 44px buttons; both floating panels stop above it. Full editing
+ * (drag-to-connect, marquee) is unchanged; the output port gets a ~44px screen-size touch hit area. */
+.canvas-studio.is-tablet-layout {
+  --cv-tablet-dock-clear: 84px;
+}
+.canvas-studio.is-tablet-layout .cv-rail-panel-shell.is-floating {
+  left: 16px;
+  top: 68px;
+  bottom: var(--cv-tablet-dock-clear);
+}
+.canvas-studio.is-tablet-layout .cv-tablet-panels-btn {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  margin-left: -8px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--cv-secondary);
+}
+.canvas-studio.is-tablet-layout .cv-tablet-panels-btn:hover,
+.canvas-studio.is-tablet-layout .cv-tablet-panels-btn.is-active {
+  background: var(--white-a12);
+  color: var(--text-1);
+}
+.canvas-studio.is-tablet-layout .cv-tablet-panels-btn:focus-visible {
+  outline: 2px solid var(--cv-focus);
+  outline-offset: 0;
+}
+.canvas-studio.is-tablet-layout .cv-topbar {
+  height: 52px;
+  min-height: 52px;
+}
+.canvas-studio.is-tablet-layout .cv-topbar :is(.cv-topbar-btn, .btn.btn-icon),
+.canvas-studio.is-tablet-layout .cv-tablet-props-btn {
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+}
+.canvas-studio.is-tablet-layout .cv-topbar .btn.btn-icon {
+  width: 44px;
+}
+/* tab strip (former rail entries) at the top of the floating panel */
+.canvas-studio .cv-rail.is-horizontal {
+  flex: 0 0 auto;
+  width: auto;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.canvas-studio .cv-rail.is-horizontal .cv-rail-group {
+  flex-direction: row;
+  width: auto;
+  gap: 2px;
+}
+.canvas-studio .cv-rail.is-horizontal .cv-rail-group.is-bottom {
+  margin-left: auto;
+}
+.canvas-studio .cv-rail.is-horizontal .cv-rail-button {
+  width: 48px;
+  min-width: 44px;
+  height: 48px;
+  min-height: 44px;
+}
+.canvas-studio .cv-rail.is-horizontal .cv-rail-button:not(.has-label) {
+  width: 44px;
+  height: 44px;
+}
+.canvas-studio .cv-rail.is-horizontal .cv-rail-button.is-active::before {
+  left: 12px;
+  right: 12px;
+  top: auto;
+  bottom: 0;
+  width: auto;
+  height: 2px;
+}
+/* properties: 320px floating panel stopping above the dock */
 .canvas-studio.is-tablet-layout .cv-main.is-tablet-props-open .cv-surface > .cv-done-notices {
-  right: 372px;
+  right: 340px;
 }
 .canvas-studio.is-tablet-layout .cv-main.is-tablet-props-open .cv-surface > .cv-overlap-notice {
   left: 16px;
-  right: 372px;
+  right: 340px;
   transform: none;
   max-width: none;
 }
-@container cv-bottom-dock (max-width: 500px) {
-  .canvas-studio.is-tablet-layout .cv-main.is-tablet-props-open .cv-bottom-dock .cv-tools {
-    display: none;
+/* bottom dock */
+.canvas-studio.is-tablet-layout .cv-bottom-dock.cv-tablet-dock {
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  container-type: normal;
+}
+.canvas-studio.is-tablet-layout .cv-tablet-dock .cv-tablet-minimap {
+  align-self: flex-start;
+  pointer-events: auto;
+}
+.canvas-studio.is-tablet-layout .cv-tablet-dock .cv-tools.cv-tablet-dock-bar {
+  position: static;
+  align-self: center;
+  justify-self: auto;
+  transform: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  pointer-events: auto;
+  border-radius: var(--glass-radius);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--dock-shadow);
+}
+.canvas-studio.is-tablet-layout .cv-tablet-dock .cv-tablet-dock-bar::-webkit-scrollbar {
+  display: none;
+}
+.canvas-studio.is-tablet-layout .cv-tablet-dock .cv-tablet-dock-bar button:where(:not(.btn)) {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-md);
+  color: var(--text-2);
+}
+.canvas-studio.is-tablet-layout .cv-tablet-dock .cv-tablet-dock-bar button:where(:not(.btn)) svg {
+  width: 20px;
+  height: 20px;
+}
+.canvas-studio.is-tablet-layout .cv-tablet-dock .cv-tablet-dock-bar button:where(:not(.btn))[aria-pressed=true] {
+  background: var(--white-a12);
+  color: var(--text-1);
+}
+.canvas-studio.is-tablet-layout .cv-tablet-dock .cv-tablet-dock-bar button:disabled {
+  opacity: .4;
+}
+.canvas-studio.is-tablet-layout .cv-tablet-dock .cv-tablet-dock-bar button:focus-visible {
+  outline: 2px solid var(--cv-focus);
+  outline-offset: -2px;
+}
+.canvas-studio.is-tablet-layout .cv-tablet-dock-sep {
+  flex: 0 0 1px;
+  width: 1px;
+  height: 24px;
+  margin: 0 4px;
+  background: var(--border);
+}
+.canvas-studio.is-tablet-layout .cv-tablet-dock-zoom {
+  flex: 0 0 auto;
+  min-width: 48px;
+  padding: 0 4px;
+  text-align: center;
+  font-size: var(--fs-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+.cv-sidebar-menu.cv-tablet-dock-menu {
+  width: 224px;
+}
+.canvas-studio .cv-sidebar-menu.cv-tablet-dock-menu button:where(:not(.btn)) {
+  height: 44px;
+  justify-content: flex-start;
+  gap: 10px;
+}
+/* touch hit area for the drag-to-connect output port: ~44 screen px at any zoom. The port is already scaled by
+ * clamp(1, .8/zoom, 3) (canvasFeedback.css), so its on-screen factor is clamp(zoom, .8, 3*zoom). */
+.canvas-studio.is-tablet-layout .cv-node .cv-port-out::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  /* 44px / clamp(z, .8, 3z) written as clamp(44/(3z), 55, 44/z) */
+  width: clamp(calc(14.67px / var(--cv-zoom, 1)), 55px, calc(44px / var(--cv-zoom, 1)));
+  height: clamp(calc(14.67px / var(--cv-zoom, 1)), 55px, calc(44px / var(--cv-zoom, 1)));
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .canvas-studio.is-tablet-layout .cv-rail-panel-shell.is-floating .cv-rail-panel {
+    background: var(--surface-2);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
-@container cv-bottom-dock (max-width: 230px) {
-  .canvas-studio.is-tablet-layout .cv-main.is-tablet-props-open .cv-bottom-dock .cv-viewport-tools {
-    display: none;
+
+/* #19: the long-press menu sheet on tablets stays a compact centred sheet */
+.ink-sheet[data-testid="mobile-node-menu-sheet"] {
+  max-width: 560px;
+}
+@media (min-width: 768px) {
+  .ink-sheet[data-testid="mobile-node-menu-sheet"] {
+    border-bottom: 1px solid var(--glass-rim-strong);
+    border-radius: var(--r-xl);
+    margin-bottom: max(16px, var(--safe-bottom));
+  }
+}
+
+/* Touch screens wider than the tablet form (pointer: coarse desktop shell) keep 40px canvas tools too. */
+@media (pointer: coarse) {
+  .canvas-studio:not(.is-mobile-layout):not(.is-tablet-layout) .cv-bottom-dock .cv-tools button:where(:not(.btn)) {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+  .canvas-studio:not(.is-mobile-layout):not(.is-tablet-layout) .cv-bottom-dock .cv-viewport-bar button {
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+  .canvas-studio:not(.is-mobile-layout):not(.is-tablet-layout) .cv-bottom-dock .cv-viewport-bar {
+    height: 48px;
   }
 }
 
 /* Reduced transparency & fallback support */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .cv-mobile-selected-bar {
-    background: var(--surface-solid, #111116);
+    background: var(--surface-1);
   }
 }
 @media (prefers-reduced-transparency: reduce) {
   .cv-mobile-selected-bar {
-    background: var(--surface-solid, #111116);
+    background: var(--surface-1);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
+
+/* ---- MOB-M4-CANVAS-20261203: phone canvas light edit (scheme A §5) ----
+ * Title bar: 项目 · canvas name + "project · save state" caption · 画布|列表 segment · more.
+ * Stage: persistent 适应 + zoom % and the ＋ FAB (bottom right, lifted above the edit card).
+ * Selected generation node: solid bottom edit card (prompt, chips, cost, 生成, 添加参考, 全部参数). */
+.canvas-studio.is-mobile-layout .cv-mobile-title-btn {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  text-align: left;
+}
+.canvas-studio.is-mobile-layout .cv-mobile-title-text {
+  max-width: 100%;
+  line-height: 1.2;
+}
+.canvas-studio.is-mobile-layout .cv-mobile-title-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: var(--fs-micro);
+  line-height: 1.2;
+}
+.canvas-studio.is-mobile-layout .cv-mobile-title-caption.is-error {
+  color: var(--danger);
+}
+.canvas-studio.is-mobile-layout .cv-mobile-title-caption-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.canvas-studio.is-mobile-layout .cv-mobile-title-caption-state {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.canvas-studio.is-mobile-layout .cv-mobile-top-btn.is-icon {
+  position: relative;
+  padding: 0;
+  width: 44px;
+}
+.canvas-studio.is-mobile-layout .cv-mobile-top-btn.is-icon .cv-mobile-top-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+.canvas-studio.is-mobile-layout .cv-mobile-view-seg {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  min-height: 44px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+  color: var(--text-3);
+}
+.canvas-studio.is-mobile-layout .cv-mobile-view-seg > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: var(--r-md);
+  font-size: var(--fs-caption);
+  font-weight: 500;
+}
+.canvas-studio.is-mobile-layout .cv-mobile-view-seg > span.is-active {
+  background: var(--white-a12);
+  box-shadow: inset 0 1px 0 var(--white-a30);
+  color: var(--text-1);
+}
+
+/* FABs: 缩放比例 · 适应 · ＋ */
+.canvas-studio.is-mobile-layout .cv-mobile-fabs {
+  position: absolute;
+  right: 12px;
+  z-index: 19;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.canvas-studio.is-mobile-layout .cv-mobile-fabs > * {
+  pointer-events: auto;
+}
+.canvas-studio.is-mobile-layout .cv-mobile-zoom-tag {
+  min-width: 48px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: 26px;
+  text-align: center;
+}
+.canvas-studio.is-mobile-layout .cv-mobile-fab {
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-1);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .5);
+}
+.canvas-studio.is-mobile-layout .cv-mobile-fab.is-primary {
+  width: 52px;
+  height: 52px;
+  border-color: var(--white-a80);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.canvas-studio.is-mobile-layout .cv-mobile-fab:disabled {
+  opacity: .5;
+}
+
+/* Bottom edit card (solid sheet surface; no backdrop blur on the stage) */
+.canvas-studio.is-mobile-layout .cv-mobile-edit-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  max-height: 55%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 12px calc(10px + var(--safe-bottom, 0px));
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  box-shadow: inset 0 1px 0 var(--white-a12), 0 -10px 30px rgba(0, 0, 0, .6);
+  color: var(--text-1);
+}
+.cv-mobile-edit-grab {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 5px;
+  margin: 0 auto;
+  border-radius: var(--r-pill);
+  background: var(--surface-4);
+}
+.cv-mobile-edit-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cv-mobile-edit-kind {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-md);
+  background: var(--surface-3);
+}
+.cv-mobile-edit-kind.is-kind-image { color: var(--cv-port-image, #34d399); }
+.cv-mobile-edit-kind.is-kind-video { color: var(--cv-port-video, #7dd3f5); }
+.cv-mobile-edit-kind.is-kind-audio { color: var(--cv-port-audio, #a47cf3); }
+.canvas-studio.is-mobile-layout .cv-mobile-edit-title {
+  flex: 1 1 auto;
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.cv-mobile-edit-title strong,
+.cv-mobile-edit-title span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-mobile-edit-title strong {
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.cv-mobile-edit-title span {
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+}
+.canvas-studio.is-mobile-layout .cv-mobile-edit-icon {
+  flex: 0 0 44px;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-2);
+}
+.canvas-studio.is-mobile-layout .cv-mobile-edit-textarea {
+  min-height: 64px;
+  max-height: 128px;
+  resize: none;
+}
+.cv-mobile-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cv-mobile-edit-chips {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cv-mobile-edit-chips::-webkit-scrollbar { display: none; }
+.cv-mobile-edit-chip {
+  flex: 0 0 auto;
+  height: 36px;
+  max-width: 132px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  color: var(--text-1);
+  font-size: var(--fs-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-mobile-edit-cost {
+  flex: 0 0 auto;
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+}
+.cv-mobile-edit-cost .cv-video-estimate {
+  color: var(--text-2);
+}
+.canvas-studio.is-mobile-layout .cv-mobile-edit-generate {
+  flex: 0 0 auto;
+  min-width: 84px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  gap: 6px;
+  border-radius: var(--r-pill);
+}
+.cv-mobile-edit-actions {
+  display: flex;
+  gap: 6px;
+}
+.canvas-studio.is-mobile-layout .cv-mobile-edit-actions .btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+  height: 44px;
+  gap: 6px;
+  justify-content: center;
+  font-size: var(--fs-caption);
+}
+.canvas-studio.is-mobile-layout .cv-mobile-edit-actions .btn.cv-mobile-edit-more {
+  flex: 0 0 44px;
+  width: 44px;
+  padding: 0;
+}
+
+/* 添加参考 sheet */
+.cv-mobile-ref-note {
+  margin: 0 0 10px;
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+}
+.cv-mobile-ref-heading {
+  margin: 14px 0 6px;
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+}
+.cv-mobile-ref-empty {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+}
+.cv-mobile-ref-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cv-mobile-ref-row {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text-1);
+  text-align: left;
+}
+.cv-mobile-ref-row:disabled {
+  opacity: .55;
+}
+.cv-mobile-ref-row.is-linked {
+  opacity: .75;
+}
+.cv-mobile-ref-kind {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-md);
+  background: var(--surface-3);
+}
+.cv-mobile-ref-kind.is-kind-image { color: var(--cv-port-image, #34d399); }
+.cv-mobile-ref-kind.is-kind-video { color: var(--cv-port-video, #7dd3f5); }
+.cv-mobile-ref-kind.is-kind-audio { color: var(--cv-port-audio, #a47cf3); }
+.cv-mobile-ref-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cv-mobile-ref-text strong,
+.cv-mobile-ref-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-mobile-ref-text strong { font-size: var(--fs-body); font-weight: 500; }
+.cv-mobile-ref-text small { color: var(--text-3); font-size: var(--fs-caption); }
+
+/* Phone node groups are read-only: only the locate (title) button stays in the group header. */
+.canvas-studio.is-mobile-layout .cv-node-group header > :is(button, details):not(:first-child) {
+  display: none;
 }

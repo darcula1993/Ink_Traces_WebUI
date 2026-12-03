@@ -15,7 +15,7 @@ import uuid
 import zlib
 from datetime import datetime, timedelta, timezone
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 import tasks as task_db
 
@@ -138,6 +138,46 @@ def atomic_write(path, data):
             os.remove(temp_path)
 
 
+_EXIF_TRANSFORM_ORIENTATIONS = frozenset({2, 3, 4, 5, 6, 7, 8})
+_EXIF_SWAP_ORIENTATIONS = frozenset({5, 6, 7, 8})
+
+
+def exif_orientation(image):
+    """Return EXIF Orientation tag (274) as int, or None when absent/unreadable."""
+    try:
+        value = image.getexif().get(274)
+        return int(value) if value is not None else None
+    except Exception:
+        return None
+
+
+def oriented_size(image):
+    """Return display (width, height) accounting for EXIF Orientation."""
+    width, height = int(image.width), int(image.height)
+    if exif_orientation(image) in _EXIF_SWAP_ORIENTATIONS:
+        return height, width
+    return width, height
+
+
+def needs_exif_transpose(path):
+    """Return whether an image file carries a non-identity EXIF Orientation (2..8)."""
+    try:
+        with Image.open(path) as image:
+            return exif_orientation(image) in _EXIF_TRANSFORM_ORIENTATIONS
+    except Exception:
+        return False
+
+
+def apply_exif_orientation(image):
+    """Apply EXIF Orientation (2..8) so encoded/saved pixels stand upright."""
+    if exif_orientation(image) not in _EXIF_TRANSFORM_ORIENTATIONS:
+        return image
+    try:
+        return ImageOps.exif_transpose(image)
+    except Exception:
+        return image
+
+
 def image_has_alpha(image):
     """Return whether the source image carries an alpha/transparency channel."""
     return 'A' in image.getbands() or 'transparency' in image.info
@@ -147,11 +187,12 @@ def inspect_image(source):
     """Return provider-relevant image metadata without changing the source."""
     with Image.open(source) as image:
         image.load()
+        width, height = oriented_size(image)
         return {
             'format': str(image.format or '').lower(),
-            'width': int(image.width),
-            'height': int(image.height),
-            'pixels': int(image.width * image.height),
+            'width': width,
+            'height': height,
+            'pixels': int(width * height),
             'has_alpha': bool(image_has_alpha(image)),
         }
 
@@ -168,11 +209,78 @@ def save_normalized_image(image, path, output_format='PNG'):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     temp_path = f'{path}.{uuid.uuid4().hex}.tmp'
     normalized_format = str(output_format or 'PNG').upper()
+    oriented = apply_exif_orientation(image)
     try:
         supports_alpha = normalized_format in {'PNG', 'WEBP', 'TIFF'}
-        target_mode = 'RGBA' if supports_alpha and image_has_alpha(image) else 'RGB'
-        image.convert(target_mode).save(temp_path, format=normalized_format)
+        target_mode = 'RGBA' if supports_alpha and image_has_alpha(oriented) else 'RGB'
+        converted = oriented.convert(target_mode)
+        try:
+            converted.save(temp_path, format=normalized_format)
+        finally:
+            if converted is not oriented:
+                converted.close()
         os.replace(temp_path, path)
+    finally:
+        if oriented is not image:
+            oriented.close()
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+
+
+def save_exif_oriented_image(source_path, target_path):
+    """Write an upright copy of an EXIF-oriented image, keeping JPEG/WebP compact.
+
+    Returns (mime_type, extension) of the written file.
+    """
+    os.makedirs(os.path.dirname(target_path), exist_ok=True)
+    temp_path = f'{target_path}.{uuid.uuid4().hex}.tmp'
+    try:
+        with Image.open(source_path) as raw_image:
+            source_format = str(raw_image.format or '').upper()
+            icc_profile = raw_image.info.get('icc_profile') if raw_image.mode in {'RGB', 'RGBA'} else None
+            raw_image.load()
+            oriented = apply_exif_orientation(raw_image)
+            try:
+                if source_format in {'JPEG', 'MPO'}:
+                    converted = oriented.convert('RGB')
+                    try:
+                        save_kwargs = {'format': 'JPEG', 'quality': 95}
+                        if icc_profile:
+                            save_kwargs['icc_profile'] = icc_profile
+                        converted.save(temp_path, **save_kwargs)
+                    finally:
+                        if converted is not oriented:
+                            converted.close()
+                    mime_type, extension = 'image/jpeg', '.jpg'
+                elif source_format == 'WEBP':
+                    target_mode = 'RGBA' if image_has_alpha(oriented) else 'RGB'
+                    converted = oriented.convert(target_mode)
+                    try:
+                        save_kwargs = {'format': 'WEBP', 'quality': 95}
+                        if icc_profile:
+                            save_kwargs['icc_profile'] = icc_profile
+                        converted.save(temp_path, **save_kwargs)
+                    finally:
+                        if converted is not oriented:
+                            converted.close()
+                    mime_type, extension = 'image/webp', '.webp'
+                else:
+                    target_mode = 'RGBA' if image_has_alpha(oriented) else 'RGB'
+                    converted = oriented.convert(target_mode)
+                    try:
+                        save_kwargs = {'format': 'PNG'}
+                        if icc_profile:
+                            save_kwargs['icc_profile'] = icc_profile
+                        converted.save(temp_path, **save_kwargs)
+                    finally:
+                        if converted is not oriented:
+                            converted.close()
+                    mime_type, extension = 'image/png', '.png'
+            finally:
+                if oriented is not raw_image:
+                    oriented.close()
+        os.replace(temp_path, target_path)
+        return mime_type, extension
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
@@ -197,12 +305,22 @@ def create_image_thumbnail(source_path, target_path, max_size=512):
     os.makedirs(os.path.dirname(target_path), exist_ok=True)
     temp_path = f'{target_path}.{uuid.uuid4().hex}.tmp'
     try:
-        with Image.open(source_path) as image:
-            image.load()
-            image.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
-            if image.mode not in ('RGB', 'RGBA'):
-                image = image.convert('RGBA' if 'transparency' in image.info else 'RGB')
-            image.save(temp_path, format='WEBP', quality=82, method=4)
+        with Image.open(source_path) as raw_image:
+            raw_image.load()
+            image = apply_exif_orientation(raw_image)
+            try:
+                image.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+                if image.mode not in ('RGB', 'RGBA'):
+                    converted = image.convert('RGBA' if image_has_alpha(image) else 'RGB')
+                    try:
+                        converted.save(temp_path, format='WEBP', quality=82, method=4)
+                    finally:
+                        converted.close()
+                else:
+                    image.save(temp_path, format='WEBP', quality=82, method=4)
+            finally:
+                if image is not raw_image:
+                    image.close()
         os.replace(temp_path, target_path)
     finally:
         if os.path.exists(temp_path):
@@ -210,10 +328,29 @@ def create_image_thumbnail(source_path, target_path, max_size=512):
     return target_path
 
 
+def _thumbnail_orientation_stale(source_path, target_path):
+    """Detect cached thumbnails written before EXIF orientation was applied."""
+    if not needs_exif_transpose(source_path):
+        return False
+    try:
+        with Image.open(source_path) as src, Image.open(target_path) as thumb:
+            sw, sh = oriented_size(src)
+            tw, th = thumb.size
+        if sw == sh:
+            return False
+        return (sw > sh) != (tw > th)
+    except Exception:
+        return True
+
+
 def cached_image_thumbnail(source_path):
     target_path = source_path + '.thumb.webp'
     with _THUMBNAIL_LOCKS[hash(source_path) % len(_THUMBNAIL_LOCKS)]:
-        if not os.path.isfile(target_path) or os.path.getmtime(target_path) < os.path.getmtime(source_path):
+        if (
+            not os.path.isfile(target_path)
+            or os.path.getmtime(target_path) < os.path.getmtime(source_path)
+            or _thumbnail_orientation_stale(source_path, target_path)
+        ):
             create_image_thumbnail(source_path, target_path, max_size=320)
     return target_path
 
@@ -223,7 +360,7 @@ def _workspace_asset_extension(mime_type):
     return '.jpg' if extension in ('.jpe', '.jpeg') else extension
 
 
-def persist_workspace_upload(key, file_storage, chunk_size=1024 * 1024, normalize_image=False):
+def persist_workspace_upload(key, file_storage, chunk_size=1024 * 1024, normalize_image=False, bake_exif=False):
     """Stream one browser asset to content-addressed workspace storage."""
     directory = os.path.join(WORKSPACE_ASSET_DIR, key)
     os.makedirs(directory, exist_ok=True)
@@ -248,13 +385,18 @@ def persist_workspace_upload(key, file_storage, chunk_size=1024 * 1024, normaliz
         if normalize_image:
             normalized_path = os.path.join(directory, f'.{uuid.uuid4().hex}.normalized')
             try:
-                with Image.open(temp_path) as image:
-                    image.load()
-                    image_metadata = {
-                        'format': 'png', 'width': image.width, 'height': image.height,
-                        'pixels': image.width * image.height, 'has_alpha': image_has_alpha(image),
-                    }
-                    save_normalized_image(image, normalized_path)
+                with Image.open(temp_path) as raw_image:
+                    raw_image.load()
+                    image = apply_exif_orientation(raw_image)
+                    try:
+                        image_metadata = {
+                            'format': 'png', 'width': int(image.width), 'height': int(image.height),
+                            'pixels': int(image.width * image.height), 'has_alpha': bool(image_has_alpha(image)),
+                        }
+                        save_normalized_image(image, normalized_path)
+                    finally:
+                        if image is not raw_image:
+                            image.close()
                 os.remove(temp_path)
                 temp_path = normalized_path
                 mime_type = 'image/png'
@@ -266,6 +408,20 @@ def persist_workspace_upload(key, file_storage, chunk_size=1024 * 1024, normaliz
             finally:
                 if os.path.exists(normalized_path) and normalized_path != temp_path:
                     os.remove(normalized_path)
+        elif bake_exif and mime_type.startswith('image/') and needs_exif_transpose(temp_path):
+            oriented_path = os.path.join(directory, f'.{uuid.uuid4().hex}.oriented')
+            try:
+                mime_type, _extension = save_exif_oriented_image(temp_path, oriented_path)
+                os.remove(temp_path)
+                temp_path = oriented_path
+                size_bytes = os.path.getsize(temp_path)
+                digest = hashlib.sha256()
+                with open(temp_path, 'rb') as handle:
+                    for chunk in iter(lambda: handle.read(chunk_size), b''):
+                        digest.update(chunk)
+            finally:
+                if os.path.exists(oriented_path) and oriented_path != temp_path:
+                    os.remove(oriented_path)
         filename = f'{digest.hexdigest()}{_workspace_asset_extension(mime_type)}'
         path = os.path.join(directory, filename)
         if os.path.isfile(path):
@@ -413,7 +569,7 @@ def save_image_file(source_path, target_path):
 
 
 def clone_workspace_image(source_path, target_path):
-    if os.path.splitext(source_path)[1].lower() != '.png':
+    if os.path.splitext(source_path)[1].lower() != '.png' or needs_exif_transpose(source_path):
         return save_image_file(source_path, target_path)
     os.makedirs(os.path.dirname(target_path), exist_ok=True)
     try:

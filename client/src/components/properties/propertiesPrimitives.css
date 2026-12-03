@@ -6,8 +6,8 @@
   --pf-h: 36px;
   --pf-gap: 12px;
   --pf-pad: 16px;
-  --pf-rim: rgba(255, 255, 255, .10);
-  --pf-rim-hover: rgba(255, 255, 255, .20);
+  --pf-rim: var(--border);
+  --pf-rim-hover: var(--border-strong);
   --pf-fill: rgba(10, 10, 14, .58);
   --pf-fill-hover: rgba(22, 22, 28, .82);
   --pf-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a3a3ad' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -20,12 +20,12 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--glass-panel-bg);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: var(--surface-dock);
+  -webkit-backdrop-filter: var(--dock-filter);
+  backdrop-filter: var(--dock-filter);
   box-shadow: var(--glass-panel-shadow);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-control);
   line-height: 1.45;
 }
 
@@ -37,9 +37,9 @@
   height: 44px;
   min-height: 44px;
   padding: 0 var(--pf-pad);
-  border-bottom: 1px solid rgba(255, 255, 255, .085);
-  background: rgba(255, 255, 255, .025);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+  border-bottom: 1px solid var(--border);
+  background: var(--white-a03);
+  box-shadow: inset 0 1px 0 var(--white-a08);
 }
 
 .pf-kind-box {
@@ -49,9 +49,9 @@
   width: 24px;
   height: 24px;
   border: 1px solid var(--pf-rim);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--pf-fill);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+  box-shadow: inset 0 1px 0 var(--white-a08);
   color: var(--text-2);
 }
 
@@ -64,7 +64,7 @@
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-body);
   font-weight: 600;
   line-height: 20px;
   color: var(--text);
@@ -76,7 +76,7 @@
 .pf-header-summary {
   flex: 0 1 auto;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 400;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
@@ -93,7 +93,7 @@
   padding: 0 var(--pf-pad) 20px;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, .18) transparent;
+  scrollbar-color: var(--white-a20) transparent;
 }
 
 .pf-panel-body::-webkit-scrollbar {
@@ -106,12 +106,12 @@
 }
 
 .pf-panel-body::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: rgba(255, 255, 255, .16);
+  border-radius: var(--r-pill);
+  background: var(--white-a16);
 }
 
 .pf-panel-body::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, .28);
+  background: var(--white-a30);
 }
 
 /* ---- sections */
@@ -146,7 +146,7 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   line-height: 16px;
   color: var(--text);
@@ -158,7 +158,7 @@
 
 .pf-section-summary {
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 400;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
@@ -195,7 +195,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 500;
   line-height: 16px;
   color: var(--text-2);
@@ -203,7 +203,7 @@
 
 .pf-label small {
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 400;
   color: var(--text-3);
   overflow: hidden;
@@ -212,7 +212,7 @@
 }
 
 .pf-field-note {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 400;
   line-height: 16px;
   color: var(--text-3);
@@ -232,15 +232,15 @@
   margin: 0;
   padding: 0 32px 0 12px;
   border: 1px solid var(--pf-rim);
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background-color: var(--pf-fill);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-control);
   line-height: 20px;
   text-overflow: ellipsis;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07);
+  box-shadow: inset 0 1px 0 var(--white-a08);
   transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 
@@ -325,7 +325,7 @@
   display: block;
   box-sizing: border-box;
   border: 1.5px solid currentColor;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
 }
 
 .pf-ratio.is-free {
@@ -343,10 +343,10 @@
   min-height: var(--pf-h);
   padding: 0 12px;
   border: 1px solid var(--pf-rim);
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--pf-fill);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07);
-  font-size: 13px;
+  box-shadow: inset 0 1px 0 var(--white-a08);
+  font-size: var(--fs-control);
   color: var(--text);
   cursor: pointer;
   transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
@@ -371,7 +371,7 @@
 }
 
 .pf-toggle-label small {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--text-3);
 }
 
@@ -391,8 +391,8 @@
   margin: 0;
   padding: 0;
   border: 1px solid var(--pf-rim-hover);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, .08);
+  border-radius: var(--r-pill);
+  background: var(--white-a08);
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
@@ -460,11 +460,11 @@
   min-height: 32px;
   padding: 0 10px;
   border: 1px solid var(--pf-rim);
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--pf-fill);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07);
+  box-shadow: inset 0 1px 0 var(--white-a08);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -495,7 +495,7 @@
 .pf-advanced-toggle small {
   margin-left: auto;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 400;
   color: var(--text-3);
   overflow: hidden;
@@ -517,13 +517,13 @@
 /* ---- notes & alerts */
 .pf-note {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   line-height: 18px;
   color: var(--text-2);
 }
 
 .pf-alert {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   line-height: 18px;
   color: var(--danger);
 }
@@ -532,7 +532,7 @@
 .pf-panel .ip-controls.is-panel {
   padding: 0;
   gap: var(--pf-gap);
-  font-size: 12px;
+  font-size: var(--fs-caption);
 }
 
 .pf-panel .ip-controls.is-panel .ip-prefixed {
@@ -542,7 +542,7 @@
 
 .pf-panel .ip-controls.is-panel .ip-field {
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 500;
   line-height: 16px;
   color: var(--text-2);
@@ -550,7 +550,7 @@
 
 .pf-panel .ip-controls.is-panel .ip-field > small,
 .pf-panel .ip-controls.is-panel small {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 400;
   color: var(--text-3);
 }
@@ -560,12 +560,12 @@
   padding: 12px;
   gap: var(--pf-gap);
   border: 1px solid var(--pf-rim);
-  border-radius: 8px;
+  border-radius: var(--r-md);
 }
 
 .pf-panel .ip-controls.is-panel .ip-size legend {
   padding: 0 4px;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 500;
   color: var(--text-2);
 }
@@ -583,7 +583,7 @@
 
 .pf-panel .ip-controls.is-panel .ip-size-tools button:where(:not(.btn, .pf-advanced-toggle, .cv-pf-advanced-toggle)) {
   padding: 0 4px;
-  font-size: 12px;
+  font-size: var(--fs-caption);
 }
 
 .pf-panel .ip-controls.is-panel .ip-reference-size {
@@ -601,9 +601,9 @@
   height: 32px;
   padding: 0 8px;
   border: 1px solid var(--btn-rim);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--btn-fill);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 500;
   color: var(--btn-text);
   white-space: nowrap;
@@ -626,7 +626,7 @@
 .pf-panel .ip-controls.is-panel .ip-reference-size button:where(:not(.btn)) {
   height: var(--pf-h);
   min-height: var(--pf-h);
-  border-radius: 8px;
+  border-radius: var(--r-md);
   padding: 0 12px;
 }
 
@@ -645,16 +645,16 @@
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  border-top: 1px solid rgba(255, 255, 255, .085);
+  border-top: 1px solid var(--border);
   background: rgba(10, 10, 14, .56);
-  box-shadow: 0 -10px 18px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .06);
+  box-shadow: 0 -10px 18px rgba(0, 0, 0, .42), inset 0 1px 0 var(--white-a06);
 }
 
 .pf-cost-details {
   padding: 10px var(--pf-pad);
-  border-bottom: 1px solid rgba(255, 255, 255, .08);
-  background: rgba(255, 255, 255, .025);
-  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--white-a03);
+  font-size: var(--fs-caption);
   line-height: 18px;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
@@ -681,7 +681,7 @@
   border: 0;
   background: transparent;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   text-align: left;
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out);
@@ -698,7 +698,7 @@
 
 .pf-cost-label {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -711,7 +711,7 @@
 }
 
 .pf-cost-value {
-  font-size: 13px;
+  font-size: var(--fs-control);
   font-weight: 600;
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -721,7 +721,7 @@
 }
 
 .pf-cost-value.is-warn {
-  color: var(--warning, #fbbf24);
+  color: var(--warning);
 }
 
 .pf-cost-value.is-muted {
@@ -751,24 +751,24 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .pf-panel {
-    background: var(--glass-panel-bg);
+    background: var(--surface-dock);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 
   .pf-header {
-    background: #141418;
+    background: var(--surface-1);
   }
 
   .pf-panel-footer {
-    background: #101013;
+    background: var(--surface-1);
   }
 }
 
 @media (prefers-contrast: more) {
   :root {
-    --pf-rim: rgba(255, 255, 255, .36);
-    --pf-rim-hover: rgba(255, 255, 255, .56);
+    --pf-rim: var(--white-a40);
+    --pf-rim-hover: var(--white-a60);
   }
 }
 
@@ -778,10 +778,10 @@
   gap: 8px;
   padding: 8px 10px;
   border: 1px solid rgba(251, 191, 36, .45);
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: rgba(44, 30, 8, .42);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   line-height: 1.45;
 }
 
@@ -799,11 +799,11 @@
 .pf-video-guardrail-head svg {
   flex: 0 0 auto;
   margin-top: 2px;
-  color: var(--warning, #fbbf24);
+  color: var(--warning);
 }
 
 .pf-video-guardrail.is-required .pf-video-guardrail-head svg {
-  color: var(--danger, #f87171);
+  color: var(--danger);
 }
 
 .pf-video-guardrail-actions {
@@ -819,7 +819,7 @@
 /* MOBILE-SHELL-TOOLS-20261202: >=44px touch targets and >=16px inputs on phone viewports */
 @media (max-width: 767px) {
   .pf-panel {
-    --pf-h: var(--touch-target, 44px);
+    --pf-h: var(--touch-target);
   }
 
   .pf-field select,
@@ -842,7 +842,7 @@
   }
 
   .pf-advanced-toggle {
-    min-height: var(--touch-target, 44px);
+    min-height: var(--touch-target);
   }
 
   .pf-panel .ip-controls.is-panel button:where(:not(.btn, .pf-advanced-toggle, .cv-pf-advanced-toggle)) {
@@ -851,8 +851,8 @@
   }
 
   .pf-panel .ip-controls.is-panel .ip-reference-size button:where(:not(.btn)) {
-    min-height: var(--touch-target, 44px);
-    height: var(--touch-target, 44px);
+    min-height: var(--touch-target);
+    height: var(--touch-target);
   }
 
   .pf-video-guardrail .btn {

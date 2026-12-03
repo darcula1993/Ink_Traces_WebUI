@@ -2,7 +2,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square" alt="License: MIT" />
-  <img src="https://img.shields.io/badge/version-2.6.1-1f6feb?style=flat-square" alt="Version 2.6.1" />
+  <img src="https://img.shields.io/badge/version-2.7.0-1f6feb?style=flat-square" alt="Version 2.7.0" />
   <img src="https://img.shields.io/badge/stack-React%2018%20%2B%20Flask%20%2B%20SQLite-24292f?style=flat-square" alt="Tech Stack: React 18 + Flask + SQLite" />
   <img src="https://img.shields.io/badge/python-3.10%2B-3776ab?style=flat-square" alt="Python 3.10+" />
   <img src="https://img.shields.io/badge/node-18%2B-339933?style=flat-square" alt="Node.js 18+" />
@@ -37,8 +37,8 @@ Built for solo creators and developers producing multi-shot visual stories with 
 
 ### Project → Multi-Canvas → Node Workflow
 - **Pure Studio Monochrome smoked Liquid Glass studio, mobile/tablet PWA & URL persistence**: Unified 14px rounded smoked-charcoal Liquid Glass panels on a `#08080a` studio ground with frosted titanium-white active states, porcelain-silver primary CTAs, 100% neutral `#060608` media review stages, Ink-Trace launch reveal, 48px icon rail, pinnable drawers (Canvas, Library, Character Cards, Prompt Vault, Canvas Tasks), browser URL route persistence (`?project=…&canvas=…`), bottom-left minimap, undo/redo, and responsive mobile (`<768px`, touch canvas gestures, zero-`<select>` parameter sheets, interactive mobile Layer Studio, PWA manifest) & tablet (`768–1023px`) layouts.
-- **Unified right properties panel & reliability guardrails**: Shared single-column properties panel across Canvas and standalone Image, Video, and Audio tools (44px neutral icon header, 36px controls with prefix icons, collapsible Advanced drawer, sticky 3-decimal USD cost estimate footer), with Seedance video-reference/extend `ratio=adaptive` guardrails, expandable/copyable sanitized errors with allowlisted fix hints, and multi-select **Run Selected**.
-- **In-card prompt editing, collapsed `@` character badges & typed ports**: Edit prompts directly inside generation cards (with leading `@character` blocks collapsed to a compact 1-line badge while keeping submitted plaintext byte-exact), atomic `@图片N` / `@视频N` / `@音频N` mentions, and color-coded dynamic reference ports whose order determines video first/last frames.
+- **Unified right properties panel & reliability guardrails**: Shared single-column properties panel across Canvas and standalone Image, Video, and Audio tools (44px neutral icon header, 36px controls with prefix icons, collapsible Advanced drawer, sticky 3-decimal USD cost estimate footer), with scene-aware Seedance guardrails (`ratio=adaptive` for references/extend; `ratio=adaptive` + `duration=Auto` for Seedance 2.5 video edit), expandable/copyable sanitized errors with allowlisted fix hints, and multi-select **Run Selected**.
+- **In-card prompt editing, nested `@角色卡` submenu & typed ports**: Edit prompts directly inside generation cards (with leading `@character` blocks collapsed to a compact 1-line badge while keeping submitted plaintext byte-exact), atomic `@图片N` / `@视频N` / `@音频N` mentions, a collapsible **「角色卡」** submenu synced across Canvas and standalone Image, Video, and Audio tools (zero-copy `/api/canvas/media/<id>` refs), and color-coded dynamic reference ports whose order determines video first/last frames.
 - **Short-drama iteration & reuse**: Compare 2–4 node versions side-by-side (linked image zoom; muted-by-default synced video playback), mark finalized 「定稿」 versions with sidebar filtering, spawn downstream video **Extend / Edit** nodes in one click (never auto-submitting paid tasks), save reusable **Node Group Structural Templates** (`/api/canvas/templates`, zero bundled presets), and execute **Run Node Group** server-side.
 - **Delivery packaging & read-only sequence preview**: Export an entire canvas as a streaming `ZIP_STORED` **Scene Export Pack** with shot-numbered media plus sanitized `shotlist.csv` / `shotlist.json` (zero credentials, signed URLs, `ep-` IDs, or host paths), or preview finalized/selected shots sequentially in the read-only in-browser **Shot Sequence Preview** modal (optional single audio track; no editing or video export).
 - **Node toolbars, non-destructive video splitting & upload progress HUD**: Floating actions above image, video generation, audio, and video asset nodes—including a built-in **Video Split** modal (`ffmpeg` frame-accurate timeline cut points or equal-duration splitting into independent library segments), image edit/rotate/annotate, current/last-frame capture, preview, download, and version history popover; plus a real-time floating upload progress HUD when dropping, pasting, or uploading media onto the canvas, bulk project deletion, and automatic completed-deletion compaction + orphan disk GC.
@@ -87,7 +87,7 @@ cp config.json.example config.json
 
 `config.json` uses the v2 schema (`"config_version": 2`, git-ignored—never commit it). You only need to configure runtime and deployment settings here (ports, optional login under `auth`, and `deployment.public_base_url` / `deployment.cupsy_source.base_url` if needed):
 - **Configure keys in the Web UI**: Leave `providers.*.api_key` empty if you prefer—after startup, open **Interface Management** in the browser to add or edit API keys and models without restarting.
-- **Or seed via `config.json`**: Any provider keys filled before first launch are imported into SQLite automatically as editable system defaults.
+- **Or seed via `config.json`**: Any provider keys filled before first launch are imported into SQLite automatically as equalized editable profiles.
 
 Validate your configuration anytime with `python3 server/config_v2.py check`.
 

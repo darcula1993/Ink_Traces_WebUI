@@ -162,8 +162,12 @@ Observed lifecycle:
 
 The source URL must be publicly reachable over HTTP or HTTPS and the create
 body must include both `type` and `source_url`. This deployment uses HTTPS on
-the public IP. Generated video results remain task outputs: they are downloaded
-to local storage and are never imported into Cupsy Assets.
+the public IP. Reference images carrying a non-identity EXIF Orientation tag
+(2..8) are baked upright into the staged Cupsy asset copy before import (keeping
+JPEG/WebP compact and stripping non-RGB ICC profiles on RGB conversion), while
+plain images keep zero-copy hard links and global library originals remain
+untouched. Generated video results remain task outputs: they are downloaded to
+local storage and are never imported into Cupsy Assets.
 
 ## Seedream 5.0 Pro images (2026-10-27)
 

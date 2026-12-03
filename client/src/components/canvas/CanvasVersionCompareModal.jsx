@@ -177,6 +177,7 @@ export default function CanvasVersionCompareModal({
   onChoose,
   onToggleFinalized,
   onClose,
+  readOnly = false, // MOB-M4-CANVAS-20261203: phones view the comparison only (no adopt / finalize)
 }) {
   const dialogRef = useRef(null)
   const fallbackKind = node.asset?.kind || (node.type === 'asset' ? 'image' : node.type)
@@ -426,7 +427,7 @@ export default function CanvasVersionCompareModal({
             )}
           </div>
           <div className="cv-compare-header-actions">
-            {onToggleFinalized && (
+            {onToggleFinalized && !readOnly && (
               <button
                 type="button"
                 className={`btn btn-sm ${finalized ? 'cv-compare-final-active' : 'btn-secondary'}`}
@@ -701,7 +702,7 @@ export default function CanvasVersionCompareModal({
                     </div>
                   )}
 
-                  <footer className="cv-compare-col-actions">
+                  {!readOnly && <footer className="cv-compare-col-actions">
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
@@ -735,7 +736,7 @@ export default function CanvasVersionCompareModal({
                       <Check size={13} aria-hidden="true" />
                       采用并标为定稿
                     </button>
-                  </footer>
+                  </footer>}
                 </article>
               )
             })}

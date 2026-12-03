@@ -33,6 +33,7 @@ from PIL import Image
 
 import canvas_store as store
 import media_library as media
+import storage
 import tasks
 
 LOG = logging.getLogger(__name__)
@@ -257,7 +258,7 @@ def _media_facts(row, role):
             raise store.CanvasError('角色图须为图片素材')
         try:
             with Image.open(path) as picture:
-                width, height = picture.size
+                width, height = storage.oriented_size(picture)
         except (OSError, Image.DecompressionBombError) as error:
             raise store.CanvasError('角色图无法读取', 409) from error
         return width, height, None

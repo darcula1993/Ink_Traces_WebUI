@@ -38,7 +38,12 @@ export default function CostLedgerPanel({projectId,projectTitle,workflowId,workf
  const ref=useRef(null),[scope,setScope]=useState(projectId?'project':'all'),[from,setFrom]=useState(''),[to,setTo]=useState(''),[view,setView]=useState('canvas'),[state,setState]=useState({loading:true,data:null,error:''}),[reload,setReload]=useState(0)
  const [budgetInput,setBudgetInput]=useState(''),[budgetSaving,setBudgetSaving]=useState(false),[budgetError,setBudgetError]=useState(''),[budgetNotice,setBudgetNotice]=useState('')
  useEffect(()=>{const previous=document.activeElement;ref.current?.focus({preventScroll:true});return()=>{if(previous?.isConnected)previous.focus({preventScroll:true})}},[])
- useEffect(()=>{const onKey=event=>{if(event.defaultPrevented||event.key!=='Escape')return;if(!ref.current?.contains(document.activeElement)){event.preventDefault();onClose()}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)},[onClose])
+ // FIX-D1-LEDGER-ESC-20261203: keep one window listener for the panel's lifetime. With [onClose] deps, the canvas's own
+ // window keydown (registered earlier) clears the selection on Esc; for a trusted key React re-renders in the microtask
+ // between listeners, the parent passes a new onClose and this effect re-subscribes mid-dispatch, so the removed listener
+ // never ran and Esc with focus on <body> (e.g. after 保存/清除阈值) did nothing. Read onClose through a ref instead.
+ const closeRef=useRef(onClose);closeRef.current=onClose
+ useEffect(()=>{const onKey=event=>{if(event.defaultPrevented||event.key!=='Escape')return;if(!ref.current?.contains(document.activeElement)){event.preventDefault();closeRef.current?.()}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)},[])
  useEffect(()=>{
   const controller=new AbortController()
   const query={from,to,projectId:scope==='project'?projectId:scope==='unassigned'?UNASSIGNED_PROJECT:undefined,workflowId:scope==='workflow'?workflowId:undefined}

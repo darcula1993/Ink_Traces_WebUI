@@ -140,11 +140,11 @@ export default function PngInfoModal({ open, onClose, onApply, onApplyCanvas, pr
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98, y: 8 }}
           >
-            <header className="col-span-2 flex h-12 items-center border-b border-white/10 px-3">
-              <FileImage size={16} className="text-nexus-green" />
-              <span className="ml-2 text-sm font-semibold text-nexus-text-light">PNG Info</span>
+            <header className="col-span-2 flex h-12 items-center border-b border-line px-3">
+              <FileImage size={16} className="text-accent" />
+              <span className="ml-2 text-sm font-semibold text-fg-1">PNG Info</span>
               {file && (
-                <span className="ml-3 min-w-0 truncate font-mono text-xs text-nexus-muted">
+                <span className="ml-3 min-w-0 truncate font-mono text-xs text-fg-3">
                   {file.name} · {payload?.image ? `${payload.image.width}×${payload.image.height}` : ''} · {formatBytes(file.size)}
                 </span>
               )}
@@ -193,8 +193,8 @@ export default function PngInfoModal({ open, onClose, onApply, onApplyCanvas, pr
                   className="png-info-drop-trigger"
                 >
                   <PngInfoDropArt />
-                  <span className="text-sm font-medium text-nexus-text-light">选择 PNG</span>
-                  <span className="text-xs text-nexus-muted">拖入或点击读取提示词与生成参数</span>
+                  <span className="text-sm font-medium text-fg-1">选择 PNG</span>
+                  <span className="text-xs text-fg-3">拖入或点击读取提示词与生成参数</span>
                 </button>
               )}
               {dragging && (
@@ -214,41 +214,41 @@ export default function PngInfoModal({ open, onClose, onApply, onApplyCanvas, pr
               )}
             </div>
 
-            <aside className="png-info-data custom-scrollbar min-h-0 overflow-y-auto border-l border-white/10">
+            <aside className="png-info-data custom-scrollbar min-h-0 overflow-y-auto border-l border-line">
               {loading && (
-                <div className="flex h-full items-center justify-center font-mono text-xs text-nexus-green">READING PNG CHUNKS...</div>
+                <div className="flex h-full items-center justify-center font-mono text-xs text-accent">READING PNG CHUNKS...</div>
               )}
-              {!loading && error && <div role="alert" className="m-4 rounded border border-nexus-red/30 bg-nexus-red/10 p-3 text-sm text-nexus-red">{error}</div>}
+              {!loading && error && <div role="alert" className="m-4 rounded border border-danger/30 bg-danger/10 p-3 text-sm text-danger">{error}</div>}
               {!loading && !payload && !error && (
-                <div className="flex h-full items-center justify-center text-sm text-nexus-muted">未载入 PNG</div>
+                <div className="flex h-full items-center justify-center text-sm text-fg-3">未载入 PNG</div>
               )}
               {!loading && payload && (
                 <>
-                  <section className="border-b border-white/8 p-4">
-                    <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-nexus-text-light"><Braces size={14} className="text-nexus-green" /> Prompt</div>
-                    <p className="whitespace-pre-wrap break-words text-sm leading-6 text-nexus-text">{metadata.prompt || '未找到 Prompt'}</p>
+                  <section className="border-b border-line p-4">
+                    <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-fg-1"><Braces size={14} className="text-accent" /> Prompt</div>
+                    <p className="whitespace-pre-wrap break-words text-sm leading-6 text-fg-2">{metadata.prompt || '未找到 Prompt'}</p>
                   </section>
-                  <section className="border-b border-white/8 p-4">
-                    <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-nexus-text-light"><SlidersHorizontal size={14} className="text-nexus-cyan" />生成参数</div>
+                  <section className="border-b border-line p-4">
+                    <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-fg-1"><SlidersHorizontal size={14} className="text-fg-2" />生成参数</div>
                     {Object.keys(params).length ? (
                       <dl className="space-y-3">
                         {Object.entries(params).map(([key, value]) => (
                           <div key={key} className="flex items-center justify-between gap-4 text-xs">
-                            <dt className="text-nexus-muted">{PARAM_LABELS[key] || key}</dt>
-                            <dd className="font-mono text-right text-nexus-text-light">{formatValue(key, value)}</dd>
+                            <dt className="text-fg-3">{PARAM_LABELS[key] || key}</dt>
+                            <dd className="font-mono text-right text-fg-1">{formatValue(key, value)}</dd>
                           </div>
                         ))}
                       </dl>
-                    ) : <p className="text-xs text-nexus-muted">未找到可复用参数</p>}
+                    ) : <p className="text-xs text-fg-3">未找到可复用参数</p>}
                   </section>
                   {Object.keys(metadata.chunks || {}).length > 0 && (
                     <section className="p-4">
-                      <div className="mb-3 text-xs font-semibold text-nexus-text-light">文本块</div>
+                      <div className="mb-3 text-xs font-semibold text-fg-1">文本块</div>
                       <div className="space-y-3">
                         {Object.entries(metadata.chunks).map(([key, value]) => (
                           <div key={key}>
-                            <div className="mb-1 font-mono text-xs uppercase text-nexus-muted">{key}</div>
-                            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md border border-white/8 bg-black/25 p-2 font-mono text-xs leading-4 text-nexus-text custom-scrollbar">{value}</pre>
+                            <div className="mb-1 font-mono text-xs uppercase text-fg-3">{key}</div>
+                            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md border border-line bg-black/25 p-2 font-mono text-xs leading-4 text-fg-2 custom-scrollbar">{value}</pre>
                           </div>
                         ))}
                       </div>
@@ -258,8 +258,8 @@ export default function PngInfoModal({ open, onClose, onApply, onApplyCanvas, pr
               )}
             </aside>
 
-            <footer className="col-span-2 flex h-14 items-center gap-2 border-t border-white/10 px-3">
-              <span className="font-mono text-xs uppercase text-nexus-muted">{metadata?.source || 'PNG'}</span>
+            <footer className="col-span-2 flex h-14 items-center gap-2 border-t border-line px-3">
+              <span className="font-mono text-xs uppercase text-fg-3">{metadata?.source || 'PNG'}</span>
               <div className="ml-auto flex items-center gap-2">
                 {onApplyCanvas && (
                   <button

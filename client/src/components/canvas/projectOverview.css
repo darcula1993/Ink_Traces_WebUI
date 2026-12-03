@@ -11,7 +11,7 @@
   height: 22px;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
 }
 
 .cv-project-overview .cv-project-tile {
@@ -28,9 +28,9 @@
   right: 0;
   z-index: 0;
   pointer-events: none;
-  color: var(--text, #f5f5f7);
+  color: var(--text);
   opacity: 0.06;
-  transition: opacity var(--dur-fast, 120ms) var(--ease-out, ease), color var(--dur-fast, 120ms) var(--ease-out, ease);
+  transition: opacity var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .cv-project-overview .cv-project-tile:hover:not(:disabled) .cv-project-corner-art {
@@ -39,7 +39,7 @@
 
 .cv-project-overview .cv-project-tile[aria-current="page"] .cv-project-corner-art,
 .cv-project-overview .cv-project-tile.is-selected .cv-project-corner-art {
-  color: #f4f4f6;
+  color: var(--text-1);
   opacity: 0.16;
 }
 
@@ -58,7 +58,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  font-size: var(--fs-caption, 12px);
+  font-size: var(--fs-caption);
   line-height: 1.4;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
@@ -87,7 +87,7 @@
 
 .cv-project-empty-state .cv-project-empty {
   margin: 0;
-  font-size: var(--fs-body, 14px);
+  font-size: var(--fs-body);
   color: var(--text-2);
 }
 
@@ -95,30 +95,30 @@
   width: 20px;
   height: 20px;
   flex: 0 0 20px;
-  border: 2px solid rgba(255, 255, 255, .48);
-  border-radius: 5px;
+  border: 2px solid var(--white-a40);
+  border-radius: var(--r-xs);
   background: rgba(0, 0, 0, .38);
-  color: #09090b;
+  color: var(--on-accent);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35);
 }
 
 .cv-project-overview .cv-project-tile.is-selectable:hover:not(:disabled) .cv-project-checkbox:not(.is-checked) {
-  border-color: rgba(255, 255, 255, .78);
-  background: rgba(255, 255, 255, .08);
+  border-color: var(--white-a80);
+  background: var(--white-a08);
 }
 
 .cv-project-overview .cv-project-checkbox.is-checked {
-  background: #f4f4f6;
-  border-color: #f4f4f6;
-  color: #09090b;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, .30);
+  background: var(--accent);
+  border-color: var(--text-1);
+  color: var(--on-accent);
+  box-shadow: 0 0 0 1px var(--white-a30);
 }
 
 /* LIQUID-GLASS-MODALS-20261122 / POLISH-MODALS-20261122: unified single-layer Liquid Glass shell for ProjectOverview
  * and its bulk-delete dialog. Compound selectors outrank legacy single-class rules imported later in
  * sidebarMenus.css / sidebar.css, so explicit backdrop-filter: none keeps backdrops pure dim scrims. */
 div.cv-project-overview-backdrop {
-  background: var(--glass-backdrop, rgba(5, 5, 7, .56));
+  background: var(--glass-backdrop);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   padding: clamp(16px, 4vw, 56px);
@@ -126,44 +126,44 @@ div.cv-project-overview-backdrop {
 
 .cv-project-overview-backdrop > .cv-project-overview {
   padding: clamp(20px, 3vw, 32px);
-  background: var(--glass-modal-bg, rgba(14, 14, 18, .66));
-  -webkit-backdrop-filter: var(--glass-blur, blur(26px) saturate(190%));
-  backdrop-filter: var(--glass-blur, blur(26px) saturate(190%));
-  border: 1px solid var(--glass-rim, rgba(255, 255, 255, .14));
-  border-radius: var(--glass-radius, 14px);
-  box-shadow: var(--glass-float-shadow, 0 18px 44px rgba(0, 0, 0, .54), inset 0 1px 0 rgba(255, 255, 255, .14));
+  background: var(--glass-float-modal-bg);
+  -webkit-backdrop-filter: var(--glass-float-blur);
+  backdrop-filter: var(--glass-float-blur);
+  border: 1px solid var(--glass-rim);
+  border-radius: var(--glass-radius);
+  box-shadow: var(--glass-float-shadow);
 }
 
 .cv-project-overview-backdrop .cv-project-bulk-bar {
-  background: rgba(255, 255, 255, .04);
+  background: var(--white-a04);
 }
 
 .cv-project-overview .cv-project-overview-grid .cv-project-tile:not(.is-selected) {
-  background: linear-gradient(145deg, rgba(255, 255, 255, .045), rgba(255, 255, 255, .01) 52%, rgba(255, 255, 255, 0)), rgba(10, 10, 14, .34);
+  background: linear-gradient(145deg, var(--white-a04), var(--white-a02) 52%, rgba(255, 255, 255, 0)), rgba(10, 10, 14, .34);
 }
 
 .cv-project-overview .cv-project-overview-grid .cv-project-tile:not(.is-selected):hover:not(:disabled) {
-  border-color: var(--glass-rim-strong, rgba(255, 255, 255, .20));
-  background: linear-gradient(145deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .02) 52%, rgba(255, 255, 255, .05)), rgba(17, 17, 21, .56);
+  border-color: var(--glass-rim-strong);
+  background: linear-gradient(145deg, var(--white-a08), var(--white-a02) 52%, var(--white-a06)), rgba(17, 17, 21, .56);
 }
 
 .cv-project-overview .cv-project-overview-grid .cv-project-tile.is-selected {
-  background: linear-gradient(145deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .02) 52%, rgba(255, 255, 255, .06)), rgba(20, 20, 25, .64);
+  background: linear-gradient(145deg, var(--white-a16), var(--white-a02) 52%, var(--white-a06)), rgba(20, 20, 25, .64);
 }
 
 .cv-project-overview-backdrop .cv-project-bulk-confirm-backdrop {
-  background: var(--glass-backdrop, rgba(5, 5, 7, .56));
+  background: var(--glass-backdrop);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
 .cv-project-bulk-confirm-backdrop > .cv-project-bulk-confirm {
-  background: var(--glass-modal-bg, rgba(14, 14, 18, .66));
-  -webkit-backdrop-filter: var(--glass-blur, blur(26px) saturate(190%));
-  backdrop-filter: var(--glass-blur, blur(26px) saturate(190%));
-  border: 1px solid var(--glass-rim, rgba(255, 255, 255, .14));
-  border-radius: var(--glass-radius, 14px);
-  box-shadow: var(--glass-float-shadow, 0 18px 44px rgba(0, 0, 0, .54), inset 0 1px 0 rgba(255, 255, 255, .14));
+  background: var(--glass-float-modal-bg);
+  -webkit-backdrop-filter: var(--glass-float-blur);
+  backdrop-filter: var(--glass-float-blur);
+  border: 1px solid var(--glass-rim);
+  border-radius: var(--glass-radius);
+  box-shadow: var(--glass-float-shadow);
 }
 
 .cv-project-bulk-confirm .cv-project-bulk-preview-list {
@@ -179,11 +179,11 @@ div.cv-project-overview-backdrop {
   .cv-project-bulk-confirm-backdrop > .cv-project-bulk-confirm {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: var(--surface-solid, #111116);
+    background: var(--surface-1);
   }
   .cv-project-overview-backdrop .cv-project-bulk-bar,
   .cv-project-bulk-confirm .cv-project-bulk-preview-list,
   .cv-project-overview .cv-project-overview-grid .cv-project-tile:not(.is-selected) {
-    background: var(--surface-1, #0b0b0e);
+    background: var(--surface-1);
   }
 }

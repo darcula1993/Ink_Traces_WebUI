@@ -23,7 +23,10 @@ import BrandMark from './components/ui/BrandMark'
 import SegmentedControl from './components/ui/SegmentedControl'
 import BottomSheet from './components/ui/BottomSheet'
 import MobileBottomNav from './components/mobile/MobileBottomNav'
-import MobileHeaderMenu from './components/mobile/MobileHeaderMenu'
+import MobileHeaderMenu, { CreateTypeSwitch } from './components/mobile/MobileHeaderMenu'
+import MobileMePage from './components/mobile/MobileMePage'
+import { hidesShellTabBar, isCreationMode, isShellOnlyMode, modeForShellTab, shellPageTitle, canExpandShellRail } from './components/mobile/mobileShellTabs.js'
+const CostLedgerPanel = lazyPanel(() => import('./components/canvas/CostLedgerPanel'))
 import MobileToolShell from './components/mobile/MobileToolShell'
 import {
   MobileAudioParams,
@@ -43,7 +46,6 @@ import {
   formatAudioSpeakerLabel,
   formatRatioShortLabel,
   formatVideoModelShortName,
-  getMobilePageTitle,
   isStandaloneToolMode,
   nextImageResolution,
   resolveMobileToolTabAfterReuse,
@@ -53,11 +55,12 @@ import useViewportMode from './lib/useViewportMode'
 import { RatioGlyph, imageRatioPrefix, PanelHeader, PanelSection, PanelField, PanelToggle, CollapsibleAdvanced, CostEstimateFooter } from './components/properties/PropertiesPrimitives'
 import { motion, AnimatePresence } from 'framer-motion'
 import ReactDOM from 'react-dom'
-import { Play, Settings, Cpu, Grid3X3, X, Maximize2, Save, ImageDown, Film, LogOut, Check, Image as ImageIcon, Images, Library, ListTodo, Plus, AudioLines, CircleAlert, AlertTriangle, FileSearch, Layers3, Plug, Clock3, Mic, Music, MoreHorizontal, SlidersHorizontal, Volume2, VolumeX, Subtitles, AtSign } from 'lucide-react'
+import { Play, Settings, Cpu, Grid3X3, X, Maximize2, Save, ImageDown, Film, LogOut, Check, Image as ImageIcon, Images, Library, ListTodo, Plus, AudioLines, CircleAlert, AlertTriangle, FileSearch, Layers3, Plug, Clock3, Mic, Music, SlidersHorizontal, Volume2, VolumeX, Subtitles, AtSign } from 'lucide-react'
 import {videoCapabilities as getVideoCapabilities,videoDurations,videoRatio,videoRatioLabel,videoResolutionLabel,videoOutputFormatLabel,videoOutputSummary,videoAdaptiveRatioGuardrail,videoTaskTypeChangePatch,videoParameterError,normalizeVideoTaskType,VIDEO_RATIOS,VIDEO_AUTO_DURATION} from './lib/videoGenerationRules.js'
 import { estimateBytePlusVideoCost, estimateImageParamsCost, formatUsdEstimate, formatWanTokens, IMAGE_PRICING } from './lib/byteplusPricing'
 import { persistWorkspaceBlob, useWorkspaceObjectUrls, useWorkspaceState, workspaceImageFields } from './lib/useWorkspaceState'
-import { initialTabMode, writeTabMode } from './lib/canvasLastLocation'
+import { initialTabMode, readTabMode, writeTabMode } from './lib/canvasLastLocation'
+import { readCanvasUrlRoute } from './lib/canvasUrlRoute.js'
 import {
   SEEDANCE_20, SEEDANCE_25, SEEDANCE_25_MODERATED, CUPSY_VIDEO_MODELS,
   SEED_AUDIO_10, SEED_AUDIO_15, CUPSY_AUDIO_MODEL, CUPSY_AUDIO_MODELS,
@@ -73,9 +76,10 @@ import {
 } from './lib/referenceMedia.js'
 import { makeImgTab, makeVideoTab, DEFAULT_AUDIO_FORM, IMAGE_WORKSPACE_OPTIONS, VIDEO_WORKSPACE_OPTIONS } from './lib/workspaceTabs.js'
 import { TASK_CENTER_EVENT, TASK_CENTER_MODES } from './lib/taskCenterLink.js'
+import { describeTaskParamsPatch, sanitizeTaskParamsPatch } from './components/gallery/taskFailureRecovery.js'
 import { getToolCapabilities } from './lib/canvasApi.js'
 import { resolveToolProvider, optionById, selectionFromOption, isVideoFastAvailable, toolSubmitProfileFields } from './lib/toolProviderSelection.js'
-import { CANVAS_LOCATE_NODE_EVENT, CANVAS_RAIL_STATE_EVENT, LAYER_OPEN_SOURCE_EVENT, queueCanvasPngInfo, requestCanvasPngInfo, requestCanvasTogglePrompts, takePendingLayerSource } from './lib/canvasBridge.js'
+import { CANVAS_LOCATE_NODE_EVENT, CANVAS_RAIL_STATE_EVENT, LAYER_OPEN_SOURCE_EVENT, buildLayerSourceRequest, queueCanvasPngInfo, requestCanvasPngInfo, requestCanvasTogglePrompts, requestLayerSource, takePendingLayerSource } from './lib/canvasBridge.js'
 
 // Keep loading boundaries local so navigation and existing forms stay usable.
 function lazyPanel(load) {
@@ -98,19 +102,109 @@ function ImageToolAdvanced(props) {
   return <CollapsibleAdvanced storageKey={IMAGE_TOOL_ADVANCED_KEY} {...props} />
 }
 
+// UI-W1-STANDALONE-20261203 (I-20): 顶栏模式切换只占一个 Tab 位（roving tabindex）。
+// 保留 role=group + aria-pressed 按钮语义与 SegmentedControl 同款类名；方向键/Home/End 只移动焦点，
+// Enter/Space 才切换模式（切模式会触发画布离开守卫，不随方向键自动激活）。
+function HeaderModeSwitch({ value, options, onChange, label, className = '' }) {
+  const buttonRefs = useRef([])
+  const activeIndex = Math.max(0, options.findIndex(option => option.value === value))
+  const [focusIndex, setFocusIndex] = useState(activeIndex)
+  useEffect(() => { setFocusIndex(activeIndex) }, [activeIndex])
+  const handleKeyDown = event => {
+    const last = options.length - 1
+    const next = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? (focusIndex >= last ? 0 : focusIndex + 1)
+      : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? (focusIndex <= 0 ? last : focusIndex - 1)
+        : event.key === 'Home' ? 0
+          : event.key === 'End' ? last
+            : null
+    if (next === null) return
+    event.preventDefault()
+    setFocusIndex(next)
+    buttonRefs.current[next]?.focus()
+  }
+  return (
+    <div
+      className={`liquid-segmented inline-flex p-0.5 ${className}`.trim()}
+      role="group"
+      aria-label={label}
+      data-testid="header-mode-switch"
+      onKeyDown={handleKeyDown}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusIndex(activeIndex) }}
+    >
+      {options.map(({ value: optionValue, label: optionLabel, icon: Icon }, index) => {
+        const active = value === optionValue
+        return (
+          <button
+            key={optionValue}
+            ref={node => { buttonRefs.current[index] = node }}
+            type="button"
+            aria-pressed={active}
+            tabIndex={index === focusIndex ? 0 : -1}
+            onFocus={() => setFocusIndex(index)}
+            onClick={() => onChange(optionValue)}
+            className={`segment-button inline-flex min-h-8 items-center gap-1.5 px-2.5 text-xs font-medium transition-colors ${
+              active ? 'segment-button-active text-fg-1' : 'text-fg-2 hover:text-fg-1'
+            }`}
+          >
+            {Icon && <Icon size={13} />}
+            {optionLabel}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// UI-W1-STANDALONE-20261203 (Q5/I-06)：独立页生成操作区。桌面吸底在右侧参数栏费用估算下方（docked）；
+// 手机/平板走 MobileToolShell 卡内唯一「生成」。接口不可用时按钮旁给「前往接口管理」直达入口。
+// docked: false = prompt pane bottom; true = desktop inspector footer
+// (UI-W2-FOLLOWUPS: cost + generate together at the bottom of the params area, like desktop).
+function StandaloneGenerateActions({ kind, label, alert, onGenerate, disabled, title, providerUnavailable, onOpenProviders, docked }) {
+  return (
+    <div
+      data-testid={`${kind}-generate-actions`}
+      className={docked
+        ? 'pf-panel-footer inspector-generate-actions !border-t-0 !shadow-none px-4 pb-3 pt-1'
+        : 'prompt-actions p-3 border-t border-line z-10'}
+    >
+      {alert}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onGenerate}
+          disabled={disabled}
+          title={title}
+          className="btn btn-primary btn-lg btn-block min-w-0 flex-1"
+        >
+          <Play size={14} fill="currentColor" /> <span>{label}</span>
+        </button>
+        {providerUnavailable && (
+          <button
+            type="button"
+            data-testid={`${kind}-open-provider-settings`}
+            onClick={onOpenProviders}
+            className="btn btn-secondary btn-lg shrink-0"
+          >
+            <Settings size={14} aria-hidden="true" /> <span>前往接口管理</span>
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function App({ onLogout }) {
   const handleLogout = async () => {
     await axios.post('/api/logout').catch(() => {})
     onLogout()
   }
 
-  const { isMobile, isTablet, isDesktop } = useViewportMode()
-  const [showMobileMenu, setShowMobileMenu] = useState(false)
+  const { isMobile, isTablet, isDesktop, width: viewportWidth } = useViewportMode()
   const [showParamsSheet, setShowParamsSheet] = useState(false)
   const [paramsFocusSection, setParamsFocusSection] = useState('')
   const [mobileToolTab, setMobileToolTab] = useState('create')
   const [showPromptCollection, setShowPromptCollection] = useState(false)
-  const [canvasRailPanel, setCanvasRailPanel] = useState(null)
+  const [, setCanvasRailPanel] = useState(null)
   const [showGlobalLibrary, setShowGlobalLibrary] = useState(false)
   const [showPngInfo, setShowPngInfo] = useState(false)
   const [referenceMedia, setReferenceMedia] = useState(null)
@@ -122,13 +216,24 @@ function App({ onLogout }) {
   const [providerRevision, setProviderRevision] = useState(0)
   const [notification, setNotification] = useState(null)
   const notificationTimer = useRef(null)
-  const [appMode, setTabAppMode] = useState(initialTabMode)
+  // MOB-M1-SHELL-20261203: a fresh tab on a phone/tablet opens 「创作」 (image); the desktop keeps the canvas (11-14),
+  // and a shared canvas link (?project=&canvas=) still opens the canvas.
+  const [appMode, setTabAppMode] = useState(() => {
+    if (!readTabMode() && (isMobile || isTablet) && !readCanvasUrlRoute()) { writeTabMode('image'); return 'image' }
+    return initialTabMode()
+  })
   const [globalTaskCenterType, setGlobalTaskCenterType] = useState('all')
   const appShellRef = useRef(null)
-
-  useEffect(() => {
-    if (!isMobile) setShowMobileMenu(false)
-  }, [isMobile])
+  // MOB-M1-SHELL-20261203 (scheme A): phone tab bar / tablet rail state. 「创作」 remembers the last creation
+  // type of this tab; 「我的 › 回收站」 opens the task center on its trash view; the layer studio's back button
+  // returns to the page it was opened from.
+  const isShellLayout = isMobile || isTablet
+  const [lastCreationMode, setLastCreationMode] = useState(() => (isCreationMode(appMode) ? appMode : 'image'))
+  const [shellRailExpanded, setShellRailExpanded] = useState(false)
+  const [taskCenterView, setTaskCenterView] = useState({ view: 'all', key: 0 })
+  const [showCostLedger, setShowCostLedger] = useState(false)
+  const layerReturnModeRef = useRef('me')
+  const shellRailExpandable = isTablet && canExpandShellRail(viewportWidth)
 
   useEffect(() => {
     if (isDesktop) setShowParamsSheet(false)
@@ -137,7 +242,6 @@ function App({ onLogout }) {
   useEffect(() => {
     setShowParamsSheet(false)
     setParamsFocusSection('')
-    setShowMobileMenu(false)
   }, [appMode])
 
   const openMobileParams = useCallback((section = '') => {
@@ -265,6 +369,30 @@ function App({ onLogout }) {
   useEffect(() => {
     if (appMode === 'canvas') setShowPromptCollection(false)
   }, [appMode])
+  // MOB-M1-SHELL-20261203: shell bookkeeping (last creation type, layer back target, desktop fallback).
+  const previousModeRef = useRef(appMode)
+  useEffect(() => {
+    if (isCreationMode(appMode)) setLastCreationMode(appMode)
+    if (appMode === 'layer' && previousModeRef.current !== 'layer') layerReturnModeRef.current = previousModeRef.current || 'me'
+    previousModeRef.current = appMode
+  }, [appMode])
+  // 「素材」/「我的」 pages only exist in the phone/tablet shell; the desktop shell falls back to the canvas.
+  useEffect(() => {
+    if (isDesktop && isShellOnlyMode(appMode)) setAppMode('canvas')
+  }, [isDesktop, appMode, setAppMode])
+  useEffect(() => {
+    if (!shellRailExpandable) setShellRailExpanded(false)
+  }, [shellRailExpandable])
+  async function selectShellTab(tab) {
+    const mode = modeForShellTab(tab, lastCreationMode)
+    if (mode !== appMode && isStandaloneToolMode(mode)) setMobileToolTab('create')
+    await changeAppMode(mode)
+  }
+  async function changeCreationType(mode) {
+    if (mode === appMode) return
+    setMobileToolTab('create')
+    await changeAppMode(mode)
+  }
 
 
   const [videoFastAvailable, setVideoFastAvailable] = useState(false)
@@ -521,10 +649,11 @@ function App({ onLogout }) {
 
   libraryContext.current={mode:appMode,imageId:activeImgTab.id,videoId:activeTab.id}
   function openToolLibrary(){libraryOwner.current={...libraryContext.current};setShowCupsyAssets(true)}
-  function validateLibraryReferences(items){
+  // targetMode lets the task page check a result against another creation page's limits before switching to it.
+  function validateLibraryReferences(items,targetMode=appMode){
     const counts=Object.fromEntries(['image','video','audio'].map(kind=>[kind,items.filter(item=>item.asset.kind===kind).length]))
-    if(appMode==='image')return counts.video||counts.audio?'图片生成只支持图片参考':counts.image+(activeImgTab.uploadedImages?.length||0)>(isSeedream?10:14)?'参考图片数量超过当前模型上限':null
-    if (appMode === 'audio') {
+    if(targetMode==='image')return counts.video||counts.audio?'图片生成只支持图片参考':counts.image+(activeImgTab.uploadedImages?.length||0)>(isSeedream?10:14)?'参考图片数量超过当前模型上限':null
+    if (targetMode === 'audio') {
       if (counts.video && !isSeedAudio15) return 'Seed Audio 1.0 不支持视频参考，请切换为 Seed Audio 1.5'
       if (counts.image && (counts.audio || counts.video)) return '图片参考不能与音频或视频参考混用'
       const currentMode = normalizedAudioRefMode
@@ -548,6 +677,44 @@ function App({ onLogout }) {
     }
     if(activeTab.mode==='keyframe')return counts.video||counts.audio?'首尾帧仅支持图片':counts.image+Number(!!activeTab.firstFrame)+Number(!!activeTab.lastFrame)>2?'首尾帧最多两张图片，请先移除已有参考':null
     const caps=getVideoCapabilities(effectiveVideoModel,activeVideoProvider);if(!caps)return '当前模型能力未知，请先选择视频模型';return counts.image+activeTab.refImages.length>caps.maxRefImages||counts.video+activeTab.refVideos.length>caps.maxRefVideos||counts.audio+activeTab.refAudios.length>caps.maxRefAudios?'参考数量超过当前模型上限':null
+  }
+  function streamResultLibraryItem(ref,kind){
+    return {media_id:ref.mediaId||undefined,asset:{id:ref.mediaId||undefined,kind,url:ref.url,name:ref.name||`task-${ref.taskId||''}-${(ref.outputIndex??0)+1}`,mime_type:`${kind}/*`}}
+  }
+  function useStreamResultAsReference(ref){
+    if(!ref?.url)return false
+    const kind=ref.kind||appMode
+    const item=streamResultLibraryItem(ref,kind)
+    const issue=validateLibraryReferences([item])
+    if(issue){notify(issue,'error');return false}
+    libraryOwner.current={...libraryContext.current}
+    useLocalLibraryItems([item]).then(()=>notify('已加入参考','success')).catch(error=>notify(error?.message||'加入参考失败','error'))
+    return true
+  }
+  // MOB-M3-TABLET-20261203: 「作为参考」 from the tablet task detail switches to the result's creation page,
+  // then appends it to that page's reference strip (applied once the page is the active tool).
+  // MOB-FOLLOWUPS-20261203: also wired for the phone task page; the target page's limits are checked first,
+  // so an over-limit result only shows the error and stays on the task page. Never triggers generation.
+  const pendingResultReferenceRef=useRef(null)
+  function useTaskResultAsReference(ref){
+    if(!ref?.url||!isCreationMode(ref.kind))return false
+    const issue=validateLibraryReferences([streamResultLibraryItem(ref,ref.kind)],ref.kind)
+    if(issue){notify(issue,'error');return false}
+    pendingResultReferenceRef.current=ref
+    if(appMode===ref.kind){pendingResultReferenceRef.current=null;return useStreamResultAsReference(ref)}
+    changeAppMode(ref.kind)
+    return true
+  }
+  useEffect(()=>{
+    const ref=pendingResultReferenceRef.current
+    if(!ref||appMode!==ref.kind)return
+    pendingResultReferenceRef.current=null
+    useStreamResultAsReference(ref)
+  },[appMode])
+  function decomposeTaskResult(ref){
+    const payload=ref?.url?buildLayerSourceRequest({id:ref.mediaId||'',url:String(ref.url).split('?',1)[0],name:ref.name}):null
+    if(!payload){notify('这张结果暂时无法载入图层工作台','error');return}
+    requestLayerSource(payload)
   }
   async function useLocalLibraryItems(items){
     const owner=libraryOwner.current,issue=validateLibraryReferences(items);if(issue)throw new Error(issue)
@@ -1536,13 +1703,17 @@ function App({ onLogout }) {
   const isDragging = useRef(false)
 
   // 将历史任务参数覆盖到固定生成表单。
-  const handleLoadTask = useCallback(async (taskSummary) => {
+  // UI-W2-FOLLOWUPS: `paramsPatch`（如 { duration: -1 } / { ratio: 'adaptive' }）只覆盖载入表单的参数，
+  // 用于任务中心「快速修正」；只预填，绝不自动提交或重试。
+  const handleLoadTask = useCallback(async (taskSummary, options = {}) => {
     let task = taskSummary
     try {
       const resp = await axios.get(`/api/tasks/${taskSummary.id}`)
       if (resp.data.success) task = resp.data.task
     } catch (e) { /* use summary as fallback */ }
-    const params = task.params || {}
+    const paramsPatch = sanitizeTaskParamsPatch(options?.paramsPatch, task.type)
+    const patched = Object.keys(paramsPatch).length > 0
+    const params = { ...(task.params || {}), ...paramsPatch }
     const restoredReferences = restoredTaskReferences(task)
 
     if (task.type === 'image') {
@@ -1569,7 +1740,8 @@ function App({ onLogout }) {
       setAppMode('image')
       const nextMobileTab = resolveMobileToolTabAfterReuse(isMobile)
       if (nextMobileTab) setMobileToolTab(nextMobileTab)
-      if (appMode === 'tasks') notify(`已复用图片任务 #${task.id} 参数并切换到图片工具`)
+      if (patched) notify(`已复用图片任务 #${task.id} 参数并按提示修正（${describeTaskParamsPatch(paramsPatch)}），确认后再点「生成图片」`)
+      else if (appMode === 'tasks') notify(`已复用图片任务 #${task.id} 参数并切换到图片工具`)
     } else if (task.type === 'video') {
       const id = activeTab.id || 1
       const knownVideoUrls = new Set(restoredReferences.filter(reference => reference.type === 'video').map(reference => reference.url))
@@ -1640,7 +1812,8 @@ function App({ onLogout }) {
       setAppMode('video')
       const nextMobileTab = resolveMobileToolTabAfterReuse(isMobile)
       if (nextMobileTab) setMobileToolTab(nextMobileTab)
-      if (appMode === 'tasks') notify(`已复用视频任务 #${task.id} 参数并切换到视频工具`)
+      if (patched) notify(`已复用视频任务 #${task.id} 参数并按提示修正（${describeTaskParamsPatch(paramsPatch)}），确认后再点「生成视频」`)
+      else if (appMode === 'tasks') notify(`已复用视频任务 #${task.id} 参数并切换到视频工具`)
     } else if (task.type === 'audio') {
       const refs = restoredReferences
         .filter(reference => ['reference_audio', 'reference_video', 'reference_image'].includes(reference.role))
@@ -1682,7 +1855,8 @@ function App({ onLogout }) {
       setAppMode('audio')
       const nextMobileTab = resolveMobileToolTabAfterReuse(isMobile)
       if (nextMobileTab) setMobileToolTab(nextMobileTab)
-      if (appMode === 'tasks') notify(`已复用音频任务 #${task.id} 参数并切换到音频工具`)
+      if (patched) notify(`已复用音频任务 #${task.id} 参数并按提示修正（${describeTaskParamsPatch(paramsPatch)}），确认后再点「生成音频」`)
+      else if (appMode === 'tasks') notify(`已复用音频任务 #${task.id} 参数并切换到音频工具`)
     } else if (task.type === 'layer') {
       notify('图层分解任务不支持回填独立生成表单，请前往「图层」工作室查看或重新分解', 'info')
     }
@@ -1726,9 +1900,9 @@ function App({ onLogout }) {
       setShowPromptCollection(false)
       return
     }
-    if (appMode === 'layer' || appMode === 'tasks') {
+    if (appMode === 'layer' || appMode === 'tasks' || isShellOnlyMode(appMode)) {
       navigator.clipboard?.writeText(prompt).catch(() => {})
-      notify(appMode === 'tasks' ? '任务中心无对应表单，已复制提示词到剪贴板' : '图层页无对应表单，已复制提示词到剪贴板')
+      notify(appMode === 'tasks' ? '任务中心无对应表单，已复制提示词到剪贴板' : appMode === 'layer' ? '图层页无对应表单，已复制提示词到剪贴板' : '已复制提示词到剪贴板，可在「创作」中粘贴')
       setShowPromptCollection(false)
       return
     }
@@ -1835,49 +2009,34 @@ function App({ onLogout }) {
     standaloneCharacterAtRef.current = null
     return { handled: true, cursor: result.cursor }
   }
-  const activeToolHasWarning = appMode === 'image'
-    ? Boolean(imageActionError)
-    : appMode === 'video'
-      ? Boolean((capabilitiesReady && videoSelectionState.unavailableReason) || videoGuardrail)
-      : appMode === 'audio'
-        ? Boolean((capabilitiesReady && audioSelectionState.unavailableReason) || audioParamError)
-        : false
+
+  // MOB-M1-SHELL-20261203: rows of the 「我的」 page open the existing features.
+  const handleMeAction = id => {
+    if (id === 'providers') setShowProviderSettings(true)
+    else if (id === 'prompts') handleTogglePromptLibrary()
+    else if (id === 'pngInfo') setShowPngInfo(true)
+    else if (id === 'ledger') setShowCostLedger(true)
+    else if (id === 'layer') changeAppMode('layer')
+    else if (id === 'trash') {
+      setGlobalTaskCenterType('all')
+      setTaskCenterView(current => ({ view: 'trash', key: current.key + 1 }))
+      changeAppMode('tasks')
+    } else if (id === 'logout') handleLogout()
+  }
+  const showShellTabBar = isMobile && !hidesShellTabBar(appMode)
+  const showShellRail = isTablet
 
   return (
-    <div ref={appShellRef} className={`app-shell ${appMode === 'canvas' ? 'is-canvas' : ''} ${isMobile ? 'is-mobile' : isTablet ? 'is-tablet' : ''} bg-nexus-bg text-nexus-text-light font-sans flex flex-col overflow-hidden relative`}>
+    <div ref={appShellRef} className={`app-shell ${appMode === 'canvas' ? 'is-canvas' : ''} ${isMobile ? 'is-mobile' : isTablet ? 'is-tablet' : ''} ${showShellRail ? `has-shell-rail${shellRailExpanded ? ' is-rail-expanded' : ''}` : ''} bg-surface-0 text-fg-1 font-sans flex flex-col overflow-hidden relative`}>
       
       {/* 极简顶栏 */}
       <header className="app-header liquid-glass flex items-center justify-between px-3 z-50 shrink-0">
         {isMobile ? (
-          <>
-            <div className="mobile-header-brand">
-              <div className="brand-mark mobile-header-mark">
-                <BrandMark size={18} variant="default" />
-              </div>
-              <h1 className="mobile-header-title">{getMobilePageTitle(appMode)}</h1>
-            </div>
-            <div className="mobile-header-actions">
-              <button
-                type="button"
-                aria-label="全局素材库"
-                data-testid="header-library-button"
-                onClick={() => setShowGlobalLibrary(true)}
-                className={`mobile-header-btn ${showGlobalLibrary ? 'is-active' : ''}`}
-              >
-                <Images size={18} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                aria-label="更多功能"
-                aria-expanded={showMobileMenu}
-                data-testid="mobile-header-more"
-                onClick={() => setShowMobileMenu(true)}
-                className={`mobile-header-btn ${showMobileMenu ? 'is-active' : ''}`}
-              >
-                <MoreHorizontal size={20} aria-hidden="true" />
-              </button>
-            </div>
-          </>
+          <MobileHeaderMenu
+            appMode={appMode}
+            onChangeCreationType={changeCreationType}
+            onBack={() => changeAppMode(layerReturnModeRef.current || 'me')}
+          />
         ) : (
           <>
             <div className="flex min-w-0 items-center gap-3">
@@ -1886,12 +2045,18 @@ function App({ onLogout }) {
                   <BrandMark size={20} variant="default" />
                 </div>
                 <div className="leading-tight">
-                  <div className="tablet-brand-text text-sm font-semibold tracking-[-0.01em] text-white">Ink Traces</div>
-                  <div className="brand-version text-[11px] text-nexus-muted">视觉创作台</div>
+                  <div className="tablet-brand-text text-sm font-semibold tracking-[-0.01em] text-fg-1">Ink Traces</div>
+                  <div className="brand-version text-[11px] text-fg-3">视觉创作台</div>
                 </div>
               </div>
-              <SegmentedControl
-                className={isTablet ? 'tablet-mode-switch' : ''}
+              {/* MOB-M1-SHELL-20261203: on tablets the left rail replaces the mode switch; the header carries
+                  the 创作 type segment or the page title. */}
+              {isTablet ? (
+                isCreationMode(appMode)
+                  ? <CreateTypeSwitch className="is-tablet" value={appMode} onChange={changeCreationType} />
+                  : <h1 className="shell-header-title is-tablet" data-testid="shell-header-title">{shellPageTitle(appMode)}</h1>
+              ) : (
+              <HeaderModeSwitch
                 label="生成模式"
                 value={appMode}
                 onChange={changeAppMode}
@@ -1904,35 +2069,25 @@ function App({ onLogout }) {
                   { value: 'tasks', label: '任务中心', icon: ListTodo },
                 ]}
               />
+              )}
             </div>
             <div className="header-actions flex min-w-0 items-center gap-1.5">
-              {isTablet && isStandaloneToolMode(appMode) && (
-                <button
-                  type="button"
-                  data-testid="tablet-params-trigger"
-                  aria-expanded={showParamsSheet}
-                  onClick={() => setShowParamsSheet(open => !open)}
-                  className={`tablet-params-trigger ${showParamsSheet ? 'is-active' : ''}`}
-                >
-                  <SlidersHorizontal size={14} aria-hidden="true" />
-                  <span>参数设置</span>
-                  {activeToolHasWarning && <span className="tablet-params-warn-dot" aria-hidden="true" />}
-                </button>
-              )}
-              <div className="glass-control-group flex items-center gap-0.5">
-                <IconButton label="全局素材库" data-testid="header-library-button" onClick={() => setShowGlobalLibrary(true)} className={showGlobalLibrary ? 'is-active' : ''}><Images size={16} /></IconButton>
+              {/* MOB-M3-TABLET-20261203: tablet tool pages edit parameters from the chips of the input card; no header drawer trigger. */}
+              {!isTablet && <div className="glass-control-group flex items-center gap-0.5">
+                {/* UI-W1-STANDALONE-20261203 (Q3)：画布内素材库/提示词库由画布左栏承担，顶栏只在画布外提供 */}
+                {appMode !== 'canvas' && <IconButton label="全局素材库" data-testid="header-library-button" onClick={() => setShowGlobalLibrary(true)} className={showGlobalLibrary ? 'is-active' : ''}><Images size={16} /></IconButton>}
                 <IconButton label="接口管理" onClick={() => setShowProviderSettings(true)}><Settings size={16} /></IconButton>
                 <IconButton label="PNG Info" onClick={() => setShowPngInfo(true)}><FileSearch size={16} /></IconButton>
-                <IconButton label="提示词库" data-canvas-rail-toggle="prompts" onClick={handleTogglePromptLibrary} className={(appMode === 'canvas' ? canvasRailPanel === 'prompts' : showPromptCollection) ? 'is-active' : ''}><Library size={16} /></IconButton>
+                {appMode !== 'canvas' && <IconButton label="提示词库" data-canvas-rail-toggle="prompts" onClick={handleTogglePromptLibrary} className={showPromptCollection ? 'is-active' : ''}><Library size={16} /></IconButton>}
                 <IconButton label="退出登录" onClick={handleLogout}><LogOut size={16} /></IconButton>
-              </div>
+              </div>}
             </div>
           </>
         )}
       </header>
 
       {/* 主工作区 */}
-      <main className="workspace-main flex-grow relative" style={(appMode === 'canvas' || appMode === 'tasks' || isMobile) ? { display: 'flex', backgroundImage: 'none' } : { '--prompt-user-width': `${panelWidth}px` }}>
+      <main className="workspace-main flex-grow relative" style={(appMode === 'canvas' || appMode === 'tasks' || isMobile || (isTablet && isCreationMode(appMode)) || isShellOnlyMode(appMode)) ? { display: 'flex', backgroundImage: 'none' } : { '--prompt-user-width': `${panelWidth}px` }}>
 
       {appMode === 'canvas' ? (
         <React.Suspense fallback={<div className="flex-1" role="status" aria-label="正在载入创作画布" />}>
@@ -1940,11 +2095,31 @@ function App({ onLogout }) {
         </React.Suspense>
       ) : appMode === 'tasks' ? (
         <GlobalTaskCenter
+          key={taskCenterView.key}
           activeType={globalTaskCenterType}
           onTypeChange={setGlobalTaskCenterType}
           refreshToken={taskGalleryRevision}
           onReuseTask={handleLoadTask}
+          initialView={taskCenterView.view}
+          page={isShellLayout}
+          onUseAsReference={isShellLayout ? useTaskResultAsReference : undefined}
+          onDecompose={isTablet ? decomposeTaskResult : undefined}
         />
+      ) : isShellOnlyMode(appMode) ? (
+        isDesktop ? null : appMode === 'library' ? (
+          <div className="shell-library-page" data-testid="shell-library-page">
+            <ToolAssetLibrary
+              embedded
+              browseOnly
+              remote
+              onClose={() => standaloneCharacters.reload()}
+              onPreview={setReferenceMedia}
+              notify={notify}
+            />
+          </div>
+        ) : (
+          <MobileMePage onAction={handleMeAction} notify={notify} />
+        )
       ) : appMode === 'image' ? (() => {
         const imageModelLabel = isSeedream
           ? (isSeedream55(imageCapabilityModel) ? 'Seedream 5.5' : 'Seedream 5.0 Pro')
@@ -1964,7 +2139,7 @@ function App({ onLogout }) {
             ref={imageActionAlertRef}
             role="alert"
             data-testid={capabilitiesReady && imageSelectionState.unavailableReason ? 'image-provider-action-alert' : 'image-generate-error'}
-            className="mb-2 flex items-start gap-2 rounded-md border border-nexus-red/40 bg-[#241316] px-2.5 py-2 text-xs text-nexus-red leading-5"
+            className="mb-2 flex items-start gap-2 rounded-md border border-danger/40 bg-[#241316] px-2.5 py-2 text-xs text-danger leading-5"
           >
             <CircleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span className="min-w-0 break-words">{imageActionError}</span>
@@ -2111,7 +2286,21 @@ function App({ onLogout }) {
           )
         })()
 
-        if (isMobile) {
+        const imageGenerateActions = docked => (
+          <StandaloneGenerateActions
+            kind="image"
+            label="生成图片"
+            docked={docked}
+            alert={imageActionAlertNode}
+            onGenerate={handleGenerate}
+            disabled={!capabilitiesReady || !activeImageOption}
+            title={imageActionError || ''}
+            providerUnavailable={Boolean(capabilitiesReady && imageSelectionState.unavailableReason)}
+            onOpenProviders={() => setShowProviderSettings(true)}
+          />
+        )
+
+        if (isMobile || isTablet) {
           const imageCostMeta = (() => {
             if (imageCostEstimate.known) {
               const est = imageCostEstimate.estimate
@@ -2184,6 +2373,12 @@ function App({ onLogout }) {
           return (
             <>
               <MobileToolShell
+                layout={isTablet ? 'tablet' : 'phone'}
+                streamMode="image"
+                onReuseTask={handleLoadTask}
+                streamRefreshToken={taskGalleryRevision}
+                onUseAsReference={useStreamResultAsReference}
+                notify={notify}
                 activeTab={mobileToolTab}
                 onTabChange={setMobileToolTab}
                 summary={imageMobileSummary}
@@ -2299,18 +2494,7 @@ function App({ onLogout }) {
               />
             </div>
 
-            {/* 执行按钮区 */}
-            <div className="prompt-actions p-3 border-t border-nexus-border z-10">
-              {imageActionAlertNode}
-              <button
-                onClick={handleGenerate}
-                disabled={!capabilitiesReady || !activeImageOption}
-                title={imageActionError || ''}
-                className="btn btn-primary btn-lg btn-block"
-              >
-                <Play size={14} fill="currentColor" /> <span>生成图片</span>
-              </button>
-            </div>
+            {/* 执行按钮区：桌面移至右侧参数栏底部 */}
           </section>
 
           {/* 拖拽手柄 */}
@@ -2338,37 +2522,21 @@ function App({ onLogout }) {
             />
           </section>
 
-          {/* 右侧：图片参数（桌面固定栏；平板右滑抽屉） */}
-          {isDesktop ? (
-            <aside key="inspector-image" className="inspector-pane pf-panel">
-              <PanelHeader
-                className="inspector-header"
-                icon={ImageIcon}
-                title="图片参数"
-                summary={imageSizeSummary}
-              />
-              <div className="pf-panel-body custom-scrollbar">
-                {imageParamsSections}
-                {imageRefsSection}
-              </div>
-              {imageCostFooter}
-            </aside>
-          ) : (
-            <BottomSheet
-              open={showParamsSheet}
-              onClose={() => setShowParamsSheet(false)}
+          {/* 右侧：图片参数（桌面固定栏） */}
+          <aside key="inspector-image" className="inspector-pane pf-panel">
+            <PanelHeader
+              className="inspector-header"
+              icon={ImageIcon}
               title="图片参数"
-              subtitle={imageSizeSummary}
-              height="full"
-              swipeToClose={false}
-              testId="mobile-params-sheet"
-              className="mobile-params-sheet is-tablet-drawer pf-panel"
-              footer={imageCostFooter}
-            >
+              summary={imageSizeSummary}
+            />
+            <div className="pf-panel-body custom-scrollbar">
               {imageParamsSections}
               {imageRefsSection}
-            </BottomSheet>
-          )}
+            </div>
+            {imageCostFooter}
+            {imageGenerateActions(true)}
+          </aside>
         </>)
       })() : appMode === 'layer' ? (
         <React.Suspense fallback={<div className="absolute inset-0" role="status" aria-label="正在加载 Layer Studio" />}>
@@ -2473,7 +2641,7 @@ function App({ onLogout }) {
           </div>
         ) : null
         const videoActionAlertNode = capabilitiesReady && videoSelectionState.unavailableReason ? (
-          <div role="alert" data-testid="video-provider-action-alert" className="mb-2 text-xs text-nexus-red leading-5">
+          <div role="alert" data-testid="video-provider-action-alert" className="mb-2 text-xs text-danger leading-5">
             {videoSelectionState.unavailableReason}
           </div>
         ) : null
@@ -2683,26 +2851,26 @@ function App({ onLogout }) {
                   data-dragging="false"
                   {...videoDropZoneHandlers(files => setVideoKeyframeFile(activeTab.id, 'firstFrame', files))}
                 >
-                  <span className="mb-1.5 text-xs text-nexus-text">首帧</span>
+                  <span className="mb-1.5 text-xs text-fg-2">首帧</span>
                   {activeTab.firstFrame ? (
-                    <div className="w-[120px] h-[120px] relative group rounded overflow-hidden border border-nexus-border">
+                    <div className="w-[120px] h-[120px] relative group rounded overflow-hidden border border-line">
                       <button
                         type="button"
                         aria-label="打开首帧全图"
                         title="查看全图"
                         onClick={() => setReferenceMedia({ type: 'image', src: activeTab.firstFrame.preview, name: activeTab.firstFrame.file?.name || '首帧' })}
-                        className="absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-green"
+                        className="absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
                       >
                         <img src={activeTab.firstFrame.thumbnail || activeTab.firstFrame.preview} className="w-full h-full object-cover" alt="首帧" />
-                        <Maximize2 size={13} className="absolute bottom-1 left-1 text-white opacity-0 drop-shadow transition-opacity group-hover:opacity-100" />
+                        <Maximize2 size={13} className="absolute bottom-1 left-1 text-fg-1 opacity-0 drop-shadow transition-opacity group-hover:opacity-100" />
                       </button>
                       <button type="button" aria-label="删除首帧" title="删除首帧" onClick={() => updateTab(activeTab.id, { firstFrame: null })}
-                        className="ref-delete-btn absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-white transition-colors hover:bg-nexus-red">
+                        className="ref-delete-btn absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-fg-1 transition-colors hover:bg-danger">
                         <X size={10} />
                       </button>
                     </div>
                   ) : (
-                    <label className="flex h-[120px] w-[120px] cursor-pointer flex-col items-center justify-center gap-2 rounded border border-dashed border-nexus-border text-xs text-nexus-text transition-colors hover:border-nexus-green hover:bg-nexus-green/5 hover:text-nexus-green">
+                    <label className="flex h-[120px] w-[120px] cursor-pointer flex-col items-center justify-center gap-2 rounded border border-dashed border-line text-xs text-fg-2 transition-colors hover:border-accent hover:bg-accent/5 hover:text-accent">
                       <Plus size={16} /> 添加
                       <input aria-label="上传首帧" type="file" accept="image/*" className="hidden" onChange={event => {
                         setVideoKeyframeFile(activeTab.id, 'firstFrame', event.target.files)
@@ -2717,26 +2885,26 @@ function App({ onLogout }) {
                   data-dragging="false"
                   {...videoDropZoneHandlers(files => setVideoKeyframeFile(activeTab.id, 'lastFrame', files))}
                 >
-                  <span className="mb-1.5 text-xs text-nexus-text">尾帧</span>
+                  <span className="mb-1.5 text-xs text-fg-2">尾帧</span>
                   {activeTab.lastFrame ? (
-                    <div className="w-[120px] h-[120px] relative group rounded overflow-hidden border border-nexus-border">
+                    <div className="w-[120px] h-[120px] relative group rounded overflow-hidden border border-line">
                       <button
                         type="button"
                         aria-label="打开尾帧全图"
                         title="查看全图"
                         onClick={() => setReferenceMedia({ type: 'image', src: activeTab.lastFrame.preview, name: activeTab.lastFrame.file?.name || '尾帧' })}
-                        className="absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-green"
+                        className="absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
                       >
                         <img src={activeTab.lastFrame.thumbnail || activeTab.lastFrame.preview} className="w-full h-full object-cover" alt="尾帧" />
-                        <Maximize2 size={13} className="absolute bottom-1 left-1 text-white opacity-0 drop-shadow transition-opacity group-hover:opacity-100" />
+                        <Maximize2 size={13} className="absolute bottom-1 left-1 text-fg-1 opacity-0 drop-shadow transition-opacity group-hover:opacity-100" />
                       </button>
                       <button type="button" aria-label="删除尾帧" title="删除尾帧" onClick={() => updateTab(activeTab.id, { lastFrame: null })}
-                        className="ref-delete-btn absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-white transition-colors hover:bg-nexus-red">
+                        className="ref-delete-btn absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-fg-1 transition-colors hover:bg-danger">
                         <X size={10} />
                       </button>
                     </div>
                   ) : (
-                    <label className="flex h-[120px] w-[120px] cursor-pointer flex-col items-center justify-center gap-2 rounded border border-dashed border-nexus-border text-xs text-nexus-text transition-colors hover:border-nexus-green hover:bg-nexus-green/5 hover:text-nexus-green">
+                    <label className="flex h-[120px] w-[120px] cursor-pointer flex-col items-center justify-center gap-2 rounded border border-dashed border-line text-xs text-fg-2 transition-colors hover:border-accent hover:bg-accent/5 hover:text-accent">
                       <Plus size={16} /> 添加
                       <input aria-label="上传尾帧" type="file" accept="image/*" className="hidden" onChange={event => {
                         setVideoKeyframeFile(activeTab.id, 'lastFrame', event.target.files)
@@ -2755,7 +2923,7 @@ function App({ onLogout }) {
                   data-dragging="false"
                   {...videoDropZoneHandlers(files => addVideoReferenceImages(activeTab.id, files))}
                 >
-                  <span className="mb-1.5 truncate text-xs text-nexus-text" title={`图片（最多 ${videoCapabilities.maxRefImages} 个）`}>图片 · {videoCapabilities.maxRefImages}</span>
+                  <span className="mb-1.5 truncate text-xs text-fg-2" title={`图片（最多 ${videoCapabilities.maxRefImages} 个）`}>图片 · {videoCapabilities.maxRefImages}</span>
                   <div className="flex-grow flex gap-1.5 flex-wrap items-start">
                     {activeTab.refImages.map((img, i) => (
                       <SortableReferenceItem
@@ -2766,26 +2934,26 @@ function App({ onLogout }) {
                         label="视频参考图片"
                         onMove={(fromIndex, toIndex) => moveVideoReference(activeTab.id, 'refImages', fromIndex, toIndex)}
                         testId={`video-reference-image-item-${i}`}
-                        className="group h-14 w-14 shrink-0 overflow-hidden rounded border border-nexus-border"
+                        className="group h-14 w-14 shrink-0 overflow-hidden rounded border border-line"
                       >
                         <button
                           type="button"
                           aria-label={`打开视频参考图片 ${i + 1}`}
                           title="查看全图"
                           onClick={() => setReferenceMedia({ type: 'image', src: img.preview, name: img.name || `参考图片 ${i + 1}` })}
-                          className="absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-green"
+                          className="absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
                         >
                           <img src={img.thumbnail || img.preview} className="w-full h-full object-cover" alt={`视频参考图片 ${i + 1}`} />
-                          <Maximize2 size={10} className="absolute bottom-1 left-1 text-white opacity-0 drop-shadow transition-opacity group-hover:opacity-100" />
+                          <Maximize2 size={10} className="absolute bottom-1 left-1 text-fg-1 opacity-0 drop-shadow transition-opacity group-hover:opacity-100" />
                         </button>
                         <button type="button" aria-label={`删除参考图片 ${i + 1}`} title="删除" onClick={() => updateTab(activeTab.id, { refImages: activeTab.refImages.filter((_, j) => j !== i) })}
-                          className="ref-delete-btn absolute right-0.5 top-0.5 z-10 rounded bg-black/75 p-0.5 text-white transition-colors hover:bg-nexus-red">
+                          className="ref-delete-btn absolute right-0.5 top-0.5 z-10 rounded bg-black/75 p-0.5 text-fg-1 transition-colors hover:bg-danger">
                           <X size={8} />
                         </button>
                       </SortableReferenceItem>
                     ))}
                     {activeTab.refImages.length < videoCapabilities.maxRefImages && (
-                      <label className="w-14 h-14 shrink-0 border border-dashed border-nexus-border rounded flex items-center justify-center text-nexus-text hover:text-nexus-green hover:border-nexus-green transition-colors cursor-pointer text-xs font-mono">
+                      <label className="w-14 h-14 shrink-0 border border-dashed border-line rounded flex items-center justify-center text-fg-2 hover:text-accent hover:border-accent transition-colors cursor-pointer text-xs font-mono">
                         <Plus size={14} />
                         <input aria-label="上传参考图片" type="file" accept="image/*" multiple className="hidden" onChange={event => {
                           addVideoReferenceImages(activeTab.id, event.target.files)
@@ -2802,7 +2970,7 @@ function App({ onLogout }) {
                   data-dragging="false"
                   {...videoDropZoneHandlers(files => addVideoReferenceVideos(activeTab.id, files))}
                 >
-                  <span className="mb-1.5 truncate text-xs text-nexus-text" title={`视频（最多 ${videoCapabilities.maxRefVideos} 个）`}>视频 · {videoCapabilities.maxRefVideos}</span>
+                  <span className="mb-1.5 truncate text-xs text-fg-2" title={`视频（最多 ${videoCapabilities.maxRefVideos} 个）`}>视频 · {videoCapabilities.maxRefVideos}</span>
                   <div className="flex-grow flex gap-1.5 flex-wrap items-start">
                     {activeTab.refVideos.map((vid, i) => (
                       <SortableReferenceItem
@@ -2813,7 +2981,7 @@ function App({ onLogout }) {
                         label="参考视频"
                         onMove={(fromIndex, toIndex) => moveVideoReference(activeTab.id, 'refVideos', fromIndex, toIndex)}
                         testId={`video-reference-video-item-${i}`}
-                        className="group flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded border border-nexus-border bg-[#111]"
+                        className="group flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded border border-line bg-surface-1"
                       >
                         <button
                           type="button"
@@ -2821,20 +2989,20 @@ function App({ onLogout }) {
                           aria-label={`播放参考视频 ${i + 1}`}
                           title={vid.uploading ? '视频上传中' : '播放视频'}
                           onClick={() => setReferenceMedia({ type: 'video', src: vid.url, name: vid.name || `参考视频 ${i + 1}` })}
-                          className="absolute inset-0 flex items-center justify-center outline-none enabled:cursor-pointer focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-green disabled:cursor-default"
+                          className="absolute inset-0 flex items-center justify-center outline-none enabled:cursor-pointer focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent disabled:cursor-default"
                         >
                           {vid.uploading ? (
                             <div className="absolute inset-0 flex items-center justify-center">
-                              <div className="w-10 h-1 bg-[#333] rounded overflow-hidden">
-                                <div className="h-full bg-nexus-green transition-all" style={{ width: `${vid.progress || 0}%` }}></div>
+                              <div className="w-10 h-1 bg-surface-4 rounded overflow-hidden">
+                                <div className="h-full bg-accent transition-all" style={{ width: `${vid.progress || 0}%` }}></div>
                               </div>
                             </div>
                           ) : vid.thumbnail ? (
                             <img src={vid.thumbnail} className="w-full h-full object-cover" alt={`参考视频 ${i + 1}`} />
                           ) : (
-                            <Film size={14} className="text-nexus-green" />
+                            <Film size={14} className="text-accent" />
                           )}
-                          <span className="absolute bottom-0.5 w-full truncate text-center font-mono text-[8px] text-nexus-text">{vid.name?.slice(0, 6)}</span>
+                          <span className="absolute bottom-0.5 w-full truncate text-center font-mono text-[11px] text-fg-2">{vid.name?.slice(0, 6)}</span>
                         </button>
                         <button type="button" aria-label={`删除参考视频 ${i + 1}`} title="删除" onClick={() => {
                           if (vid.url && !vid.cupsyAssetId && vid.url.includes('/api/upload_video/')) {
@@ -2842,13 +3010,13 @@ function App({ onLogout }) {
                           }
                           updateTab(activeTab.id, { refVideos: activeTab.refVideos.filter((_, j) => j !== i) })
                         }}
-                          className="ref-delete-btn absolute right-0.5 top-0.5 z-10 rounded bg-black/75 p-0.5 text-white transition-colors hover:bg-nexus-red">
+                          className="ref-delete-btn absolute right-0.5 top-0.5 z-10 rounded bg-black/75 p-0.5 text-fg-1 transition-colors hover:bg-danger">
                           <X size={8} />
                         </button>
                       </SortableReferenceItem>
                     ))}
                     {activeTab.refVideos.length < videoCapabilities.maxRefVideos && (
-                      <label className="w-14 h-14 shrink-0 border border-dashed border-nexus-border rounded flex items-center justify-center text-nexus-text hover:text-nexus-green hover:border-nexus-green transition-colors cursor-pointer text-xs font-mono">
+                      <label className="w-14 h-14 shrink-0 border border-dashed border-line rounded flex items-center justify-center text-fg-2 hover:text-accent hover:border-accent transition-colors cursor-pointer text-xs font-mono">
                         <Plus size={14} />
                         <input aria-label="上传参考视频" type="file" accept="video/mp4,video/quicktime" multiple className="hidden" onChange={event => {
                           addVideoReferenceVideos(activeTab.id, event.target.files)
@@ -2865,7 +3033,7 @@ function App({ onLogout }) {
                   data-dragging="false"
                   {...videoDropZoneHandlers(files => addVideoReferenceAudios(activeTab.id, files))}
                 >
-                  <span className="mb-1.5 truncate text-xs text-nexus-text" title={`音频（最多 ${videoCapabilities.maxRefAudios} 个）`}>音频 · {videoCapabilities.maxRefAudios}</span>
+                  <span className="mb-1.5 truncate text-xs text-fg-2" title={`音频（最多 ${videoCapabilities.maxRefAudios} 个）`}>音频 · {videoCapabilities.maxRefAudios}</span>
                   <div className="flex-grow flex gap-1.5 flex-wrap items-start">
                     {activeTab.refAudios.map((aud, i) => (
                       <SortableReferenceItem
@@ -2876,7 +3044,7 @@ function App({ onLogout }) {
                         label="参考音频"
                         onMove={(fromIndex, toIndex) => moveVideoReference(activeTab.id, 'refAudios', fromIndex, toIndex)}
                         testId={`video-reference-audio-item-${i}`}
-                        className="group flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded border border-nexus-border bg-[#111]"
+                        className="group flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded border border-line bg-surface-1"
                       >
                         <button
                           type="button"
@@ -2888,19 +3056,19 @@ function App({ onLogout }) {
                             file: aud.file,
                             name: aud.file?.name || aud.name || `参考音频 ${i + 1}`,
                           })}
-                          className="absolute inset-0 flex cursor-pointer items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-cyan"
+                          className="absolute inset-0 flex cursor-pointer items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fg-2"
                         >
-                          <AudioLines size={15} className="text-nexus-cyan" />
-                          <span className="absolute bottom-0.5 w-full truncate text-center font-mono text-[8px] text-nexus-text">{(aud.file?.name || aud.name || 'audio').slice(0, 6)}</span>
+                          <AudioLines size={15} className="text-fg-2" />
+                          <span className="absolute bottom-0.5 w-full truncate text-center font-mono text-[11px] text-fg-2">{(aud.file?.name || aud.name || 'audio').slice(0, 6)}</span>
                         </button>
                         <button type="button" aria-label={`删除参考音频 ${i + 1}`} title="删除" onClick={() => updateTab(activeTab.id, { refAudios: activeTab.refAudios.filter((_, j) => j !== i) })}
-                          className="ref-delete-btn absolute right-0.5 top-0.5 z-10 rounded bg-black/75 p-0.5 text-white transition-colors hover:bg-nexus-red">
+                          className="ref-delete-btn absolute right-0.5 top-0.5 z-10 rounded bg-black/75 p-0.5 text-fg-1 transition-colors hover:bg-danger">
                           <X size={8} />
                         </button>
                       </SortableReferenceItem>
                     ))}
                     {activeTab.refAudios.length < videoCapabilities.maxRefAudios && (
-                      <label className="w-14 h-14 shrink-0 border border-dashed border-nexus-border rounded flex items-center justify-center text-nexus-text hover:text-nexus-green hover:border-nexus-green transition-colors cursor-pointer text-xs font-mono">
+                      <label className="w-14 h-14 shrink-0 border border-dashed border-line rounded flex items-center justify-center text-fg-2 hover:text-accent hover:border-accent transition-colors cursor-pointer text-xs font-mono">
                         <Plus size={14} />
                         <input aria-label="上传参考音频" type="file" accept="audio/wav,audio/mp3,audio/mpeg" multiple className="hidden" onChange={event => {
                           addVideoReferenceAudios(activeTab.id, event.target.files)
@@ -2913,6 +3081,19 @@ function App({ onLogout }) {
               </div>
             )}
           </PanelSection>
+        )
+        const videoGenerateActions = docked => (
+          <StandaloneGenerateActions
+            kind="video"
+            label="生成视频"
+            docked={docked}
+            alert={videoActionAlertNode}
+            onGenerate={handleVideoGenerate}
+            disabled={!capabilitiesReady || !activeVideoOption}
+            title={videoSelectionState.unavailableReason || ''}
+            providerUnavailable={Boolean(capabilitiesReady && videoSelectionState.unavailableReason)}
+            onOpenProviders={() => setShowProviderSettings(true)}
+          />
         )
         const videoCostFooter = (
           <CostEstimateFooter
@@ -2931,7 +3112,7 @@ function App({ onLogout }) {
           />
         )
 
-        if (isMobile) {
+        if (isMobile || isTablet) {
           const handleMobileVideoModeChange = mode => {
             updateTab(activeTab.id, tab => ({
               mode,
@@ -2992,6 +3173,12 @@ function App({ onLogout }) {
           return (
             <>
               <MobileToolShell
+                layout={isTablet ? 'tablet' : 'phone'}
+                streamMode="video"
+                onReuseTask={handleLoadTask}
+                streamRefreshToken={taskGalleryRevision}
+                onUseAsReference={useStreamResultAsReference}
+                notify={notify}
                 activeTab={mobileToolTab}
                 onTabChange={setMobileToolTab}
                 summary={videoMobileSummary}
@@ -3179,7 +3366,7 @@ function App({ onLogout }) {
               <div className="flex-grow flex flex-col min-h-0 relative z-10">
                 <div className="flex-grow flex flex-col min-h-0 relative bg-transparent">
                   <div className="prompt-pane-header flex h-11 shrink-0 items-center justify-between px-4">
-                    <span className="text-xs font-medium text-nexus-text-light">视频提示词</span>
+                    <span className="text-xs font-medium text-fg-1">视频提示词</span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -3193,7 +3380,7 @@ function App({ onLogout }) {
                         <AtSign size={12} aria-hidden="true" />
                         <span>角色卡</span>
                       </button>
-                      <span className="font-mono text-xs text-nexus-muted">{activeTab.prompt.length}</span>
+                      <span className="tabular-nums text-xs text-fg-3">{activeTab.prompt.length}</span>
                     </div>
                   </div>
                   <div className="flex-grow min-h-0 relative overflow-hidden">
@@ -3208,7 +3395,7 @@ function App({ onLogout }) {
                       onBlur={handleStandaloneMentionBlur}
                       onKeyDown={handleStandaloneMentionKeyDown}
                       wrapperClassName="absolute inset-0"
-                      className="absolute inset-0 resize-none overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-4 py-4 text-sm leading-6 text-nexus-text-light outline-none custom-scrollbar placeholder:text-nexus-muted"
+                      className="absolute inset-0 resize-none overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-4 py-4 text-sm leading-6 text-fg-1 outline-none custom-scrollbar placeholder:text-fg-3"
                       spellCheck="true"
                       placeholder="描述镜头、主体、动作、光线与节奏...（输入 @ 可引用参考素材与角色卡）"
                     />
@@ -3227,17 +3414,7 @@ function App({ onLogout }) {
                   </div>
                 </div>
               </div>
-              <div className="prompt-actions p-3 border-t border-nexus-border z-10">
-                {videoActionAlertNode}
-                <button
-                  onClick={handleVideoGenerate}
-                  disabled={!capabilitiesReady || !activeVideoOption}
-                  title={videoSelectionState.unavailableReason || ''}
-                  className="btn btn-primary btn-lg btn-block"
-                >
-                  <Play size={14} fill="currentColor" /> <span>生成视频</span>
-                </button>
-              </div>
+              {/* 12-03 制作人：平板只保留参数抽屉底部的生成按钮 */}
             </section>
 
             {/* 拖拽手柄 */}
@@ -3265,37 +3442,21 @@ function App({ onLogout }) {
               />
             </section>
 
-            {/* 右侧：视频参数（桌面固定栏；平板右滑抽屉） */}
-            {isDesktop ? (
-              <aside key="inspector-video" className="inspector-pane pf-panel">
-                <PanelHeader
-                  className="inspector-header"
-                  icon={Film}
-                  title="视频参数"
-                  summary={videoSummary}
-                />
-                <div className="pf-panel-body custom-scrollbar">
-                  {videoParamsSections}
-                  {videoRefsSection}
-                </div>
-                {videoCostFooter}
-              </aside>
-            ) : (
-              <BottomSheet
-                open={showParamsSheet}
-                onClose={() => setShowParamsSheet(false)}
+            {/* 右侧：视频参数（桌面固定栏） */}
+            <aside key="inspector-video" className="inspector-pane pf-panel">
+              <PanelHeader
+                className="inspector-header"
+                icon={Film}
                 title="视频参数"
-                subtitle={videoSummary}
-                height="full"
-                swipeToClose={false}
-                testId="mobile-params-sheet"
-                className="mobile-params-sheet is-tablet-drawer pf-panel"
-                footer={videoCostFooter}
-              >
+                summary={videoSummary}
+              />
+              <div className="pf-panel-body custom-scrollbar">
                 {videoParamsSections}
                 {videoRefsSection}
-              </BottomSheet>
-            )}
+              </div>
+              {videoCostFooter}
+              {videoGenerateActions(true)}
+            </aside>
           </>
         )
       })() : (() => {
@@ -3331,12 +3492,12 @@ function App({ onLogout }) {
         const audioActionAlertNode = (capabilitiesReady && audioSelectionState.unavailableReason) || audioParamError ? (
           <div className="mb-2 space-y-1">
             {capabilitiesReady && audioSelectionState.unavailableReason && (
-              <div role="alert" data-testid="audio-provider-action-alert" className="text-xs text-nexus-red leading-5">
+              <div role="alert" data-testid="audio-provider-action-alert" className="text-xs text-danger leading-5">
                 {audioSelectionState.unavailableReason}
               </div>
             )}
             {audioParamError && (
-              <div role="alert" data-testid="audio-param-action-alert" className="text-xs text-nexus-red leading-5">
+              <div role="alert" data-testid="audio-param-action-alert" className="text-xs text-danger leading-5">
                 {audioParamError}
               </div>
             )}
@@ -3507,7 +3668,7 @@ function App({ onLogout }) {
                       <button type="button" className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-2" onClick={() => setReferenceMedia({ type: 'image', src: reference.preview, name: reference.name })}>
                         <img src={reference.thumbnail || reference.preview} alt={reference.name} className="size-full object-cover" />
                       </button>
-                      <button type="button" aria-label={`删除参考图片 ${imageIdx + 1}`} onClick={() => removeAudioRefAt(index)} className="touch-reveal-action ref-delete-btn absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-white opacity-0 group-hover:opacity-100 hover:bg-nexus-red"><X size={10} /></button>
+                      <button type="button" aria-label={`删除参考图片 ${imageIdx + 1}`} onClick={() => removeAudioRefAt(index)} className="touch-reveal-action ref-delete-btn absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-fg-1 opacity-0 group-hover:opacity-100 hover:bg-danger"><X size={10} /></button>
                     </div>
                   ))}
                   {indexedAudioImageRefs.length < audioCaps.maxImageReferences && (
@@ -3518,7 +3679,7 @@ function App({ onLogout }) {
                     </label>
                   )}
                 </div>
-                <div className="mt-2 font-mono text-xs text-nexus-muted">
+                <div className="mt-2 tabular-nums text-xs text-fg-3">
                   图片用于引导完整音频场景（与预设声线、视频对轨互斥）
                 </div>
               </div>
@@ -3530,18 +3691,18 @@ function App({ onLogout }) {
                   data-dragging="false"
                   {...videoDropZoneHandlers(addAudioReferences)}
                 >
-                  <div className="mb-2 flex items-center justify-between text-xs text-nexus-muted">
+                  <div className="mb-2 flex items-center justify-between text-xs text-fg-3">
                     <span>参考音频（最多 {maxAudioTrackRefs} 段）</span>
-                    <span className="font-mono">{indexedAudioTrackRefs.length}/{maxAudioTrackRefs}</span>
+                    <span className="tabular-nums">{indexedAudioTrackRefs.length}/{maxAudioTrackRefs}</span>
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     {indexedAudioTrackRefs.map(({ reference, index }, audioIdx) => (
                       <div key={reference.uid || `${reference.cupsyAssetId || reference.mediaId || 'aud'}-${index}`} className="audio-reference-card group relative">
                         <button type="button" className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-2" onClick={() => setReferenceMedia({ type: 'audio', src: reference.preview, name: reference.name })}>
-                          <AudioLines size={22} className="text-nexus-cyan" />
-                          <span className="w-full truncate text-center text-xs text-nexus-muted">[Audio{audioIdx + (audioForm.speaker ? 2 : 1)}]</span>
+                          <AudioLines size={22} className="text-fg-2" />
+                          <span className="w-full truncate text-center text-xs text-fg-3">[Audio{audioIdx + (audioForm.speaker ? 2 : 1)}]</span>
                         </button>
-                        <button type="button" aria-label={`删除参考音频 ${audioIdx + 1}`} onClick={() => removeAudioRefAt(index)} className="touch-reveal-action ref-delete-btn absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-white opacity-0 group-hover:opacity-100 hover:bg-nexus-red"><X size={10} /></button>
+                        <button type="button" aria-label={`删除参考音频 ${audioIdx + 1}`} onClick={() => removeAudioRefAt(index)} className="touch-reveal-action ref-delete-btn absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-fg-1 opacity-0 group-hover:opacity-100 hover:bg-danger"><X size={10} /></button>
                       </div>
                     ))}
                     {indexedAudioTrackRefs.length < maxAudioTrackRefs && (
@@ -3552,7 +3713,7 @@ function App({ onLogout }) {
                       </label>
                     )}
                   </div>
-                  <div className="mt-2 font-mono text-xs text-nexus-muted">
+                  <div className="mt-2 tabular-nums text-xs text-fg-3">
                     按顺序对应 [Audio1]–[Audio{audioCaps.maxAudioReferences}]
                   </div>
                 </div>
@@ -3565,8 +3726,8 @@ function App({ onLogout }) {
                     {...videoDropZoneHandlers(files => addAudioReferences(files, 'video'))}
                   >
                     <div className="mb-2 flex items-center justify-between text-xs">
-                      <span className="font-medium text-nexus-text-light">视频对轨（可选，最多 1 条）</span>
-                      <span className="font-mono text-nexus-muted">{indexedAudioVideoRefs.length}/1</span>
+                      <span className="font-medium text-fg-1">视频对轨（可选，最多 1 条）</span>
+                      <span className="tabular-nums text-fg-3">{indexedAudioVideoRefs.length}/1</span>
                     </div>
                     {indexedAudioVideoRefs.length > 0 ? (
                       <div className="space-y-2">
@@ -3574,13 +3735,13 @@ function App({ onLogout }) {
                           <div
                             key={reference.uid || `${reference.cupsyAssetId || reference.mediaId || 'vid'}-${index}`}
                             data-testid="audio-video-ref-item"
-                            className="group relative flex items-center gap-2.5 overflow-hidden rounded-[8px] border border-[rgba(125,211,245,0.34)] bg-black/50 p-1.5"
+                            className="group relative flex items-center gap-2.5 overflow-hidden rounded-[var(--r-md)] border border-[rgba(125,211,245,0.34)] bg-black/50 p-1.5"
                           >
                             <button
                               type="button"
                               aria-label={`预览视频对轨 ${reference.name || ''}`.trim()}
                               onClick={() => setReferenceMedia({ type: 'video', src: reference.preview, name: reference.name })}
-                              className="relative h-14 w-20 shrink-0 overflow-hidden rounded-[6px] border border-white/10 bg-[#060608]"
+                              className="relative h-14 w-20 shrink-0 overflow-hidden rounded-[var(--r-sm)] border border-line bg-[var(--stage)]"
                             >
                               {reference.thumbnail ? (
                                 <img src={reference.thumbnail} alt={reference.name || '视频对轨'} className="size-full object-cover" />
@@ -3592,14 +3753,14 @@ function App({ onLogout }) {
                             </button>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5">
-                                <span className="inline-flex items-center rounded-full border border-[rgba(125,211,245,0.35)] bg-[rgba(125,211,245,0.12)] px-1.5 py-px font-mono text-[10px] font-medium text-[#7DD3F5]">
+                                <span className="inline-flex items-center rounded-full border border-[rgba(125,211,245,0.35)] bg-[rgba(125,211,245,0.12)] px-1.5 py-px font-mono text-[11px] font-medium text-[#7DD3F5]">
                                   视频对轨
                                 </span>
                                 {Number.isFinite(Number(reference.duration)) && Number(reference.duration) > 0 && (
-                                  <span className="font-mono text-[10px] text-nexus-muted">{Number(reference.duration).toFixed(1)}s</span>
+                                  <span className="font-mono text-[11px] text-fg-3">{Number(reference.duration).toFixed(1)}s</span>
                                 )}
                               </div>
-                              <p className="mt-1 truncate text-xs text-nexus-text-light" title={reference.name}>{reference.name || 'video.mp4'}</p>
+                              <p className="mt-1 truncate text-xs text-fg-1" title={reference.name}>{reference.name || 'video.mp4'}</p>
                             </div>
                             <button
                               type="button"
@@ -3607,7 +3768,7 @@ function App({ onLogout }) {
                               aria-label="删除视频对轨参考"
                               title="删除视频对轨参考"
                               onClick={() => removeAudioRefAt(index)}
-                              className="btn btn-icon btn-sm shrink-0 hover:text-nexus-red"
+                              className="btn btn-icon btn-sm shrink-0 hover:text-danger"
                             >
                               <X size={13} />
                             </button>
@@ -3617,7 +3778,7 @@ function App({ onLogout }) {
                     ) : isSeedAudio15 ? (
                       <label
                         data-testid="audio-video-ref-add"
-                        className="flex min-h-[64px] cursor-pointer flex-col items-center justify-center gap-1 rounded-[8px] border border-dashed border-white/18 bg-white/[0.02] px-3 py-2.5 text-xs text-nexus-muted transition-colors hover:border-white/40 hover:text-nexus-text-light"
+                        className="flex min-h-[64px] cursor-pointer flex-col items-center justify-center gap-1 rounded-[var(--r-md)] border border-dashed border-line-strong bg-white/[0.02] px-3 py-2.5 text-xs text-fg-3 transition-colors hover:border-white/40 hover:text-fg-1"
                       >
                         <Film size={16} className="text-[#7DD3F5]" aria-hidden="true" />
                         <span>{audioUploading ? '上传中…' : '上传 MP4 / MOV 或拖放至此'}</span>
@@ -3631,7 +3792,7 @@ function App({ onLogout }) {
                         />
                       </label>
                     ) : null}
-                    <div className="mt-2 text-[11px] leading-4 text-nexus-muted">
+                    <div className="mt-2 text-[11px] leading-4 text-fg-3">
                       可选 1 段 MP4/MOV 用于画面时间轴对轨（按含视频输入计费，不可与图片混用）
                     </div>
                     {!isSeedAudio15 && indexedAudioVideoRefs.length > 0 && (
@@ -3644,6 +3805,19 @@ function App({ onLogout }) {
               </div>
             )}
           </PanelSection>
+        )
+        const audioGenerateActions = docked => (
+          <StandaloneGenerateActions
+            kind="audio"
+            label="生成音频"
+            docked={docked}
+            alert={audioActionAlertNode}
+            onGenerate={handleAudioGenerate}
+            disabled={audioGenerateDisabled}
+            title={audioGenerateTitle}
+            providerUnavailable={Boolean(capabilitiesReady && audioSelectionState.unavailableReason)}
+            onOpenProviders={() => setShowProviderSettings(true)}
+          />
         )
         const audioCostFooter = (
           <CostEstimateFooter
@@ -3660,7 +3834,7 @@ function App({ onLogout }) {
           />
         )
 
-        if (isMobile) {
+        if (isMobile || isTablet) {
           const audioQuickParams = [
             {
               id: 'model',
@@ -3702,6 +3876,12 @@ function App({ onLogout }) {
           return (
             <>
               <MobileToolShell
+                layout={isTablet ? 'tablet' : 'phone'}
+                streamMode="audio"
+                onReuseTask={handleLoadTask}
+                streamRefreshToken={taskGalleryRevision}
+                onUseAsReference={useStreamResultAsReference}
+                notify={notify}
                 activeTab={mobileToolTab}
                 onTabChange={setMobileToolTab}
                 summary={audioMobileSummary}
@@ -3732,7 +3912,7 @@ function App({ onLogout }) {
                     <div className="mobile-prompt-head">
                       <div className="mobile-prompt-head-left">
                         <span className="mobile-prompt-title">音频场景提示词</span>
-                        <span className={`mobile-prompt-count ${audioPromptTooLong ? 'text-nexus-red' : ''}`}>{audioForm.prompt.length} / {audioCaps.maxPromptChars}</span>
+                        <span className={`mobile-prompt-count ${audioPromptTooLong ? 'text-danger' : ''}`}>{audioForm.prompt.length} / {audioCaps.maxPromptChars}</span>
                       </div>
                       <div className="mobile-prompt-head-actions">
                         <button
@@ -3856,7 +4036,7 @@ function App({ onLogout }) {
             <section className="prompt-pane relative z-20">
               <div className="relative flex min-h-0 flex-grow flex-col">
                 <div className="prompt-pane-header flex h-11 shrink-0 items-center justify-between px-4">
-                  <span className="text-xs font-medium text-nexus-text-light">音频场景提示词</span>
+                  <span className="text-xs font-medium text-fg-1">音频场景提示词</span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -3870,7 +4050,7 @@ function App({ onLogout }) {
                       <AtSign size={12} aria-hidden="true" />
                       <span>角色卡</span>
                     </button>
-                    <span className={`font-mono text-xs ${audioPromptTooLong ? 'text-nexus-red' : 'text-nexus-muted'}`}>{audioForm.prompt.length} / {audioCaps.maxPromptChars}</span>
+                    <span className={`font-mono text-xs ${audioPromptTooLong ? 'text-danger' : 'text-fg-3'}`}>{audioForm.prompt.length} / {audioCaps.maxPromptChars}</span>
                   </div>
                 </div>
                 <PromptMentionTextarea
@@ -3885,7 +4065,7 @@ function App({ onLogout }) {
                   onBlur={handleStandaloneMentionBlur}
                   onKeyDown={handleStandaloneMentionKeyDown}
                   wrapperClassName="relative min-h-0 flex-grow"
-                  className="absolute inset-0 resize-none bg-transparent px-4 py-4 text-sm leading-6 text-nexus-text-light outline-none custom-scrollbar placeholder:text-nexus-muted"
+                  className="absolute inset-0 resize-none bg-transparent px-4 py-4 text-sm leading-6 text-fg-1 outline-none custom-scrollbar placeholder:text-fg-3"
                   placeholder="描述对白、音乐、环境声、音效及时间关系...（输入 @ 可引用参考与角色卡）"
                 />
                 <div className="absolute bottom-4 right-4 z-10">
@@ -3901,18 +4081,7 @@ function App({ onLogout }) {
                   </button>
                 </div>
               </div>
-              <div className="prompt-actions z-10 border-t border-nexus-border p-3">
-                {audioActionAlertNode}
-                <button
-                  type="button"
-                  onClick={handleAudioGenerate}
-                  disabled={audioGenerateDisabled}
-                  title={audioGenerateTitle}
-                  className="btn btn-primary btn-lg btn-block"
-                >
-                  <Play size={14} fill="currentColor" /> <span>生成音频</span>
-                </button>
-              </div>
+              {/* 12-03 制作人：平板只保留参数抽屉底部的生成按钮 */}
             </section>
 
             <div
@@ -3933,36 +4102,20 @@ function App({ onLogout }) {
               <TaskGallery key="audio" mode="audio" refreshToken={taskGalleryRevision} onReuseTask={handleLoadTask} />
             </section>
 
-            {isDesktop ? (
-              <aside key="inspector-audio" className="inspector-pane pf-panel">
-                <PanelHeader
-                  className="inspector-header"
-                  icon={Music}
-                  title="音频参数"
-                  summary={audioSummary}
-                />
-                <div className="pf-panel-body custom-scrollbar">
-                  {audioParamsSections}
-                  {audioRefsSection}
-                </div>
-                {audioCostFooter}
-              </aside>
-            ) : (
-              <BottomSheet
-                open={showParamsSheet}
-                onClose={() => setShowParamsSheet(false)}
+            <aside key="inspector-audio" className="inspector-pane pf-panel">
+              <PanelHeader
+                className="inspector-header"
+                icon={Music}
                 title="音频参数"
-                subtitle={audioSummary}
-                height="full"
-                swipeToClose={false}
-                testId="mobile-params-sheet"
-                className="mobile-params-sheet is-tablet-drawer pf-panel"
-                footer={audioCostFooter}
-              >
+                summary={audioSummary}
+              />
+              <div className="pf-panel-body custom-scrollbar">
                 {audioParamsSections}
                 {audioRefsSection}
-              </BottomSheet>
-            )}
+              </div>
+              {audioCostFooter}
+              {audioGenerateActions(true)}
+            </aside>
           </>
         )
       })()}
@@ -3994,8 +4147,8 @@ function App({ onLogout }) {
               className="drawer-panel liquid-glass-strong absolute bottom-0 right-0 top-0 z-40 flex flex-col outline-none"
             >
               <div className="glass-drawer-header flex h-11 shrink-0 items-center justify-between px-3">
-                <div className="flex items-center gap-2 text-sm font-semibold text-nexus-text-light">
-                  <Library size={15} className="text-nexus-violet" /> 提示词库
+                <div className="flex items-center gap-2 text-sm font-semibold text-fg-1">
+                  <Library size={15} className="text-fg-2" /> 提示词库
                 </div>
                 <IconButton label="关闭提示词库" onClick={() => closePromptDrawer(true)}><X size={16} /></IconButton>
               </div>
@@ -4009,28 +4162,20 @@ function App({ onLogout }) {
 
       </main>
 
-      {isMobile && (
+      {showShellTabBar && (
+        <MobileBottomNav appMode={appMode} onSelect={selectShellTab} />
+      )}
+      {showShellRail && (
         <MobileBottomNav
+          variant="rail"
           appMode={appMode}
-          onSelect={async mode => {
-            if (mode !== appMode && isStandaloneToolMode(mode)) setMobileToolTab('create')
-            await changeAppMode(mode)
-          }}
+          onSelect={selectShellTab}
+          expanded={shellRailExpanded}
+          canExpand={shellRailExpandable}
+          onToggleExpanded={setShellRailExpanded}
         />
       )}
-
-      {isMobile && (
-        <MobileHeaderMenu
-          open={showMobileMenu}
-          onClose={() => setShowMobileMenu(false)}
-          appMode={appMode}
-          onSelectLayer={() => changeAppMode('layer')}
-          onOpenProviders={() => setShowProviderSettings(true)}
-          onOpenPngInfo={() => setShowPngInfo(true)}
-          onOpenPrompts={handleTogglePromptLibrary}
-          onLogout={handleLogout}
-        />
-      )}
+      {showCostLedger && <CostLedgerPanel onClose={() => setShowCostLedger(false)} />}
 
       {showPngInfo && <PngInfoModal
         open={showPngInfo}
@@ -4071,14 +4216,14 @@ function App({ onLogout }) {
               role="dialog"
               aria-modal="true"
               aria-label="提示词编辑器"
-              className="fixed inset-0 z-[999] flex flex-col bg-nexus-bg/98 backdrop-blur-sm"
+              className="fixed inset-0 z-[999] flex flex-col bg-surface-0/98 backdrop-blur-sm"
             >
               {/* 标题栏 */}
               <div className="editor-header liquid-glass-strong flex h-12 shrink-0 items-center justify-between px-3">
-                <div className="flex min-w-0 items-center gap-2 text-sm text-nexus-text-light">
-                  <Maximize2 size={15} className="shrink-0 text-nexus-blue" />
+                <div className="flex min-w-0 items-center gap-2 text-sm text-fg-1">
+                  <Maximize2 size={15} className="shrink-0 text-fg-2" />
                   <span className="font-semibold">提示词编辑器</span>
-                  <span className="truncate font-mono text-xs text-nexus-muted">{appMode === 'video' ? 'video_prompt' : appMode === 'audio' ? 'audio_prompt' : 'image_prompt'}</span>
+                  <span className="truncate font-mono text-xs text-fg-3">{appMode === 'video' ? 'video_prompt' : appMode === 'audio' ? 'audio_prompt' : 'image_prompt'}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <IconButton label="提示词库" onClick={() => setShowEditorVault(!showEditorVault)} className={showEditorVault ? 'is-active' : ''}><Library size={16} /></IconButton>
@@ -4090,7 +4235,7 @@ function App({ onLogout }) {
               {/* 编辑器主体 */}
               <div className="flex-grow flex min-h-0 relative">
                 {/* 行号 */}
-                <div className="editor-gutter w-14 shrink-0 select-none overflow-hidden border-r border-nexus-border bg-nexus-panel py-4 pr-3 text-right font-mono text-xs text-nexus-muted/60">
+                <div className="editor-gutter w-14 shrink-0 select-none overflow-hidden border-r border-line bg-surface-1 py-4 pr-3 text-right font-mono text-xs text-fg-3/60">
                   {Array.from({ length: Math.max(50, currentEditorPrompt.split('\n').length) }, (_, i) => (
                     <div key={i} className="h-6 leading-6">{i + 1}</div>
                   ))}
@@ -4108,21 +4253,21 @@ function App({ onLogout }) {
                   onBlur={handleStandaloneMentionBlur}
                   onKeyDown={handleStandaloneMentionKeyDown}
                   wrapperClassName="relative min-w-0 flex-grow"
-                  className="absolute inset-0 resize-none overflow-y-auto whitespace-pre-wrap break-words bg-transparent p-4 font-mono text-sm leading-6 text-nexus-text-light outline-none custom-scrollbar"
+                  className="absolute inset-0 resize-none overflow-y-auto whitespace-pre-wrap break-words bg-transparent p-4 font-mono text-sm leading-6 text-fg-1 outline-none custom-scrollbar"
                   spellCheck="true"
                   placeholder="输入提示词..."
                 />
                 {/* Vault 侧边栏 */}
                 {showEditorVault && (
                   <aside className="editor-vault liquid-glass-strong flex w-[360px] shrink-0 flex-col overflow-hidden">
-                    <div className="flex h-10 shrink-0 items-center gap-2 border-b border-nexus-border px-3 text-xs font-semibold text-nexus-text-light"><Library size={14} className="text-nexus-violet" />提示词库</div>
+                    <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-3 text-xs font-semibold text-fg-1"><Library size={14} className="text-fg-2" />提示词库</div>
                     <PromptCollection onSelectPrompt={setCurrentEditorPrompt} />
                   </aside>
                 )}
               </div>
 
               {/* 底栏 */}
-              <div className="flex h-8 shrink-0 items-center gap-4 border-t border-nexus-border bg-nexus-panel px-4 font-mono text-xs text-nexus-muted">
+              <div className="flex h-8 shrink-0 items-center gap-4 border-t border-line bg-surface-1 px-4 font-mono text-xs text-fg-3">
                 <span>行 {currentEditorPrompt.split('\n').length}</span>
                 <span>字符 {currentEditorPrompt.length}</span>
               </div>
@@ -4144,9 +4289,9 @@ function App({ onLogout }) {
             role={notification.tone === 'error' ? 'alert' : 'status'}
             aria-live="polite"
             data-testid="app-notification"
-            className={`app-toast-notification fixed bottom-[88px] left-1/2 -translate-x-1/2 z-[1200] pointer-events-none flex max-w-[min(560px,calc(100vw-32px))] items-center gap-2 rounded-md border px-3 py-2.5 text-sm shadow-2xl ${notification.tone === 'error' ? 'border-nexus-red/35 bg-[#211417] text-nexus-red' : 'border-nexus-green/35 bg-[#1c1408] text-nexus-text-light'}`}
+            className={`app-toast-notification fixed bottom-[88px] left-1/2 -translate-x-1/2 z-[1200] pointer-events-none flex max-w-[min(560px,calc(100vw-32px))] items-center gap-2 rounded-md border px-3 py-2.5 text-sm shadow-2xl ${notification.tone === 'error' ? 'border-danger/35 bg-[#211417] text-danger' : 'border-accent/35 bg-[var(--surface-2)] text-fg-1'}`}
           >
-            {notification.tone === 'error' ? <CircleAlert size={15} /> : <Check size={15} className="text-nexus-green" />}
+            {notification.tone === 'error' ? <CircleAlert size={15} /> : <Check size={15} className="text-accent" />}
             {notification.message}
           </motion.div>
         )}

@@ -71,8 +71,8 @@
     padding: 5px 10px;
     gap: 6px;
     flex-wrap: nowrap;
-    border-bottom: 1px solid rgba(255, 255, 255, .10);
-    background: rgba(255, 255, 255, .025);
+    border-bottom: 1px solid var(--border);
+    background: var(--white-a03);
     overflow-x: auto;
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
@@ -93,26 +93,26 @@
     justify-content: flex-start;
     gap: 4px;
     padding: 3px;
-    border-color: rgba(255, 255, 255, .10);
+    border-color: var(--border);
   }
 
   body .global-task-center .global-task-type-tab {
     height: 40px;
     min-height: 40px;
     padding: 0 12px;
-    font-size: 13px;
+    font-size: var(--fs-control);
     flex: 0 0 auto;
   }
 
   body .global-task-center .global-task-type-tab.is-active {
-    border-color: rgba(255, 255, 255, .30);
-    background: rgba(255, 255, 255, .12);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
-    color: #ffffff;
+    border-color: transparent;
+    background: var(--state-selected-bg);
+    box-shadow: var(--state-selected-inset), inset 0 calc(-1 * var(--state-selected-indicator-w)) 0 var(--state-selected-indicator);
+    color: var(--state-selected-text);
   }
 
   body .global-task-center .global-task-type-tab.is-active svg {
-    color: #ffffff;
+    color: var(--text-1);
   }
 
   /* TaskGallery toolbar: compact two-row layout
@@ -127,13 +127,13 @@
     min-height: 0;
     gap: 8px;
     padding: 8px 10px;
-    border-bottom: 1px solid rgba(255, 255, 255, .10);
-    background: rgba(255, 255, 255, .025);
+    border-bottom: 1px solid var(--border);
+    background: var(--white-a03);
   }
 
   body .task-gallery .task-gallery-toolbar.task-gallery-toolbar-selection {
-    border-bottom-color: rgba(255, 255, 255, .24);
-    background: linear-gradient(90deg, rgba(255, 255, 255, .10), rgba(255, 255, 255, .025) 60%);
+    border-bottom-color: var(--white-a20);
+    background: linear-gradient(90deg, var(--white-a10), var(--white-a03) 60%);
   }
 
   body .task-gallery .task-gallery-title {
@@ -146,7 +146,7 @@
     padding-left: 0;
     border-left: 0;
     flex: 1 1 auto;
-    font-size: 13px;
+    font-size: var(--fs-control);
   }
 
   body .task-gallery .task-gallery-toolbar-right {
@@ -204,7 +204,7 @@
     scrollbar-width: none;
     gap: 4px;
     padding: 3px;
-    border-color: rgba(255, 255, 255, .10);
+    border-color: var(--border);
   }
 
   body .task-gallery .task-view-segment::-webkit-scrollbar {
@@ -217,14 +217,14 @@
     min-height: 40px;
     padding: 0 11px;
     gap: 5px;
-    font-size: 13px;
+    font-size: var(--fs-control);
   }
 
   body .task-gallery .task-view-button.task-view-button-active {
-    border-color: rgba(255, 255, 255, .30);
-    background: rgba(255, 255, 255, .12);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
-    color: #ffffff;
+    border-color: transparent;
+    background: var(--state-selected-bg);
+    box-shadow: var(--state-selected-inset);
+    color: var(--state-selected-text);
   }
 
   body .task-gallery .task-view-button svg {
@@ -235,7 +235,7 @@
     order: 3;
     min-height: 36px;
     max-width: 100%;
-    font-size: 13px;
+    font-size: var(--fs-control);
     padding: 0 10px;
   }
 
@@ -260,7 +260,7 @@
   body .task-gallery .task-filter-chip {
     flex-shrink: 0;
     height: 30px;
-    font-size: 12px;
+    font-size: var(--fs-caption);
   }
 
   body .task-gallery .task-trash-strip {
@@ -273,7 +273,7 @@
   }
 
   body .task-gallery > .custom-scrollbar {
-    padding: 10px 10px calc(18px + var(--safe-bottom, 0px));
+    padding: 10px 10px calc(18px + var(--safe-bottom));
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
   }
@@ -287,9 +287,9 @@
   }
 
   body .task-gallery .task-gallery-card {
-    border-radius: 10px;
-    border-color: rgba(255, 255, 255, .10);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07);
+    border-radius: var(--r-md);
+    border-color: var(--border);
+    box-shadow: inset 0 1px 0 var(--white-a08);
   }
 
   body .task-gallery .task-gallery-card:hover {
@@ -300,26 +300,26 @@
   body .task-gallery .task-gallery-card[data-status="preparing"],
   body .task-gallery .task-gallery-card[data-status="submitting"],
   body .task-gallery .task-gallery-card[data-status="pending"] {
-    border-top-color: rgba(244, 244, 246, .62);
+    border-top-color: var(--white-a60);
   }
 
   body .task-gallery .task-gallery-card.task-gallery-card-selected,
   body .task-gallery .task-gallery-card.task-gallery-card-selected:hover {
-    border-color: rgba(255, 255, 255, .36);
-    background: rgba(255, 255, 255, .10);
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, .28), inset 0 1px 0 rgba(255, 255, 255, .16);
+    border-color: var(--white-a40);
+    background: var(--white-a08);
+    box-shadow: var(--ring-selected);
   }
 
   body .task-gallery .task-selection-check {
-    border-color: rgba(255, 255, 255, .24);
-    color: #09090b;
+    border-color: var(--white-a20);
+    color: var(--on-accent);
   }
 
   body .task-gallery .task-selection-check.task-selection-check-active {
-    border-color: #ffffff;
-    background: #f4f4f6;
-    color: #09090b;
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, .20), 0 5px 13px rgba(0, 0, 0, .36);
+    border-color: var(--text-1);
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: 0 0 0 2px var(--white-a20), 0 5px 13px rgba(0, 0, 0, .36);
   }
 
   /* P0-2: reserve 38px top clearance on mobile failed cards so centered icon never overlaps [type][failed] badges */
@@ -336,7 +336,7 @@
   }
 
   body .task-gallery .task-gallery-card .task-card-preview .task-preview-failed .task-preview-failed-text {
-    font-size: 11px;
+    font-size: var(--fs-micro);
     line-height: 15px;
     -webkit-line-clamp: 2;
   }
@@ -347,13 +347,13 @@
 
   body .task-gallery .task-card-details p {
     min-height: 34px;
-    font-size: 12px;
+    font-size: var(--fs-caption);
     line-height: 17px;
   }
 
   body .task-gallery .task-card-meta {
     gap: 5px;
-    font-size: 11px;
+    font-size: var(--fs-micro);
   }
 
   body .task-gallery .task-card-provider {
@@ -374,7 +374,7 @@
     flex-wrap: nowrap;
     gap: 8px;
     padding: 6px 8px;
-    border-top: 1px solid rgba(255, 255, 255, .10);
+    border-top: 1px solid var(--border);
     background: rgba(6, 6, 9, .78);
     overflow: hidden;
   }
@@ -385,7 +385,7 @@
     height: 40px;
     min-height: 40px;
     flex: 1 1 0;
-    border-radius: 8px;
+    border-radius: var(--r-md);
   }
 
   body .task-gallery .task-gallery-card .task-card-action svg {
@@ -406,24 +406,24 @@
     width: 100%;
     min-height: 52px;
     padding: 10px 12px;
-    border: 1px solid rgba(255, 255, 255, .12);
-    border-radius: 10px;
-    background: rgba(255, 255, 255, .04);
-    color: var(--text, #f5f5f7);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-md);
+    background: var(--white-a04);
+    color: var(--text);
     text-align: left;
     cursor: pointer;
   }
 
   .task-card-more-option:active {
-    background: rgba(255, 255, 255, .12);
-    border-color: rgba(255, 255, 255, .30);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
-    color: #ffffff;
+    background: var(--white-a12);
+    border-color: var(--white-a30);
+    box-shadow: inset 0 1px 0 var(--white-a16);
+    color: var(--text-1);
   }
 
   .task-card-more-option svg {
     flex-shrink: 0;
-    color: #f4f4f6;
+    color: var(--text-1);
   }
 
   .task-card-more-option > span {
@@ -434,15 +434,15 @@
   }
 
   .task-card-more-option strong {
-    font-size: 14px;
+    font-size: var(--fs-body);
     font-weight: 500;
     line-height: 1.3;
   }
 
   .task-card-more-option small {
-    font-size: 12px;
+    font-size: var(--fs-caption);
     line-height: 1.35;
-    color: var(--text-2, #a3a3ad);
+    color: var(--text-2);
   }
 
   /* Mobile filter / layout / group sheets inside BottomSheet */
@@ -459,7 +459,7 @@
     gap: 6px;
     border-top: 0;
     min-height: 0;
-    font-size: 13px;
+    font-size: var(--fs-control);
   }
 
   .task-mobile-sheet-fields .task-filter-field select {
@@ -467,7 +467,7 @@
     min-height: 44px;
     font-size: 16px;
     padding: 0 12px;
-    border-radius: 8px;
+    border-radius: var(--r-md);
   }
 
   .task-mobile-sheet-list {
@@ -480,7 +480,7 @@
   .task-mobile-sheet-list .task-group-option,
   .task-mobile-sheet-list .task-group-row-main {
     min-height: 44px;
-    font-size: 14px;
+    font-size: var(--fs-body);
     padding: 8px 10px;
   }
 
@@ -492,10 +492,10 @@
   }
 
   .task-mobile-sheet-footer-btn {
-    min-height: var(--touch-target, 44px);
+    min-height: var(--touch-target);
     flex: 1 1 0;
     justify-content: center;
-    font-size: 14px;
+    font-size: var(--fs-body);
   }
 
   /* TaskDetailModal: full-screen immersive review (100vw x 100dvh) */
@@ -524,12 +524,12 @@
     z-index: 30;
     flex: 0 0 auto;
     height: auto;
-    min-height: calc(48px + var(--safe-top, 0px));
-    padding: var(--safe-top, 0px) 8px 0 6px;
+    min-height: calc(48px + var(--safe-top));
+    padding: var(--safe-top) 8px 0 6px;
     gap: 4px;
-    background: rgba(10, 10, 14, .94);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+    background: var(--surface-dock-bar);
+    -webkit-backdrop-filter: var(--dock-filter);
+    backdrop-filter: var(--dock-filter);
     cursor: default;
     touch-action: manipulation;
   }
@@ -540,8 +540,8 @@
   }
 
   .task-detail-mobile-back {
-    min-width: var(--touch-target, 44px);
-    min-height: var(--touch-target, 44px);
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
   }
 
   .task-detail-mobile-actions {
@@ -555,7 +555,7 @@
   .task-detail-mobile-actions .btn {
     min-height: 36px;
     padding-inline: 10px;
-    font-size: 12.5px;
+    font-size: var(--fs-caption);
     white-space: nowrap;
   }
 
@@ -571,7 +571,7 @@
 
   .task-detail-mobile-download-menu .task-group-option {
     min-height: 42px;
-    font-size: 14px;
+    font-size: var(--fs-body);
   }
 
   .task-detail-backdrop .task-detail-stage {
@@ -579,7 +579,7 @@
     width: 100%;
     min-height: min(50dvh, 400px);
     max-height: 58dvh;
-    background-color: #060608;
+    background-color: var(--stage);
     background-image: none;
   }
 
@@ -593,7 +593,7 @@
     min-height: 0;
     width: 100%;
     border-left: 0;
-    border-top: 1px solid rgba(255, 255, 255, .10);
+    border-top: 1px solid var(--border);
     overflow: visible;
     background: rgba(10, 10, 14, .64);
   }
@@ -606,7 +606,7 @@
   .task-detail-backdrop .task-detail-footer {
     flex-wrap: wrap;
     gap: 8px;
-    padding: 12px 12px calc(14px + var(--safe-bottom, 0px));
+    padding: 12px 12px calc(14px + var(--safe-bottom));
     background: rgba(6, 6, 9, .86);
   }
 
@@ -633,13 +633,13 @@
 
   .task-reference-backdrop .task-reference-modal > header {
     height: auto;
-    min-height: calc(48px + var(--safe-top, 0px));
-    padding: var(--safe-top, 0px) 8px 0 12px;
+    min-height: calc(48px + var(--safe-top));
+    padding: var(--safe-top) 8px 0 12px;
   }
 
   .task-reference-backdrop .task-reference-modal > header button {
-    min-width: var(--touch-target, 44px);
-    min-height: var(--touch-target, 44px);
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
   }
 
   /* TaskCompareModal: mobile tab / vertical stack without horizontal overflow */
@@ -659,8 +659,8 @@
 
   .task-compare-backdrop .task-compare-toolbar {
     height: auto;
-    min-height: calc(48px + var(--safe-top, 0px));
-    padding: calc(6px + var(--safe-top, 0px)) 8px 6px 12px;
+    min-height: calc(48px + var(--safe-top));
+    padding: calc(6px + var(--safe-top)) 8px 6px 12px;
     flex-wrap: wrap;
     gap: 8px;
   }
@@ -679,7 +679,7 @@
     gap: 2px;
     padding: 2px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--r-md);
     background: rgba(5, 5, 8, .55);
   }
 
@@ -687,18 +687,18 @@
     min-height: 32px;
     padding: 0 9px;
     border: 1px solid transparent;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: transparent;
     color: var(--text-2);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     cursor: pointer;
   }
 
   .task-compare-mobile-mode button[aria-pressed="true"] {
-    border-color: rgba(255, 255, 255, .30);
-    background: rgba(255, 255, 255, .12);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
-    color: #ffffff;
+    border-color: transparent;
+    background: var(--state-selected-bg);
+    box-shadow: var(--state-selected-inset);
+    color: var(--state-selected-text);
   }
 
   .task-compare-mobile-tabs {
@@ -706,7 +706,7 @@
     align-items: center;
     gap: 6px;
     padding: 8px 12px;
-    border-bottom: 1px solid rgba(255, 255, 255, .10);
+    border-bottom: 1px solid var(--border);
     background: rgba(6, 6, 9, .68);
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
@@ -726,24 +726,24 @@
     min-height: 38px;
     padding: 0 12px;
     border: 1px solid var(--border);
-    border-radius: 8px;
-    background: rgba(255, 255, 255, .03);
+    border-radius: var(--r-md);
+    background: var(--white-a03);
     color: var(--text-2);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     cursor: pointer;
     white-space: nowrap;
   }
 
   .task-compare-mobile-tab.is-active {
-    border-color: rgba(255, 255, 255, .30);
-    background: rgba(255, 255, 255, .12);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
-    color: #ffffff;
+    border-color: transparent;
+    background: var(--state-selected-bg);
+    box-shadow: var(--state-selected-inset), inset 0 calc(-1 * var(--state-selected-indicator-w)) 0 var(--state-selected-indicator);
+    color: var(--state-selected-text);
   }
 
   .task-compare-backdrop .task-compare-modal > .custom-scrollbar {
-    padding: 10px 10px calc(16px + var(--safe-bottom, 0px));
+    padding: 10px 10px calc(16px + var(--safe-bottom));
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
   }
@@ -756,10 +756,15 @@
   }
 
   .task-compare-backdrop .task-compare-column footer button {
-    min-height: var(--touch-target, 44px);
-    font-size: 14px;
+    min-height: var(--touch-target);
+    font-size: var(--fs-body);
   }
 
+}
+
+/* MOB-M3-TABLET-20261203: the compact (.is-compact-mobile) rules below are scoped by that class, which only the
+ * phone and the tablet task page's list column render, so they are no longer gated by width. */
+@media all {
   /* MOBILE-V2-RESULTS-20261202: Ultra-compact mobile results gallery for standalone
    * image / video / audio pages (compactMobile=true). GlobalTaskCenter (compactMobile=false)
    * and desktop >=1024px remain untouched. */
@@ -789,8 +794,8 @@
     min-height: 44px;
     gap: 6px;
     padding: 0 8px;
-    border-top: 1px solid rgba(255, 255, 255, .10);
-    border-bottom: 1px solid rgba(255, 255, 255, .10);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
     background: rgba(8, 8, 12, .74);
   }
 
@@ -820,36 +825,36 @@
     height: 32px;
     min-height: 32px;
     padding: 0 10px;
-    border: 1px solid rgba(255, 255, 255, .10);
-    border-radius: 999px;
-    background: rgba(255, 255, 255, .04);
-    color: var(--text-2, #a3a3ad);
-    font-size: 12.5px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-pill);
+    background: var(--white-a04);
+    color: var(--text-2);
+    font-size: var(--fs-caption);
     font-weight: 500;
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition: color var(--dur-fast, 120ms), background-color var(--dur-fast, 120ms), border-color var(--dur-fast, 120ms);
+    transition: color var(--dur-fast), background-color var(--dur-fast), border-color var(--dur-fast);
   }
 
   body .task-gallery.is-compact-mobile .task-compact-pill.has-live:not(.is-active) {
-    border-color: rgba(255, 255, 255, .24);
-    background: rgba(255, 255, 255, .08);
-    color: #f4f4f6;
+    border-color: var(--white-a20);
+    background: var(--white-a08);
+    color: var(--text-1);
   }
 
   body .task-gallery.is-compact-mobile .task-compact-pill.is-active {
-    border-color: rgba(255, 255, 255, .30);
-    background: rgba(255, 255, 255, .12);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
-    color: #ffffff;
+    border-color: transparent;
+    background: var(--state-selected-bg);
+    box-shadow: var(--state-selected-inset);
+    color: var(--state-selected-text);
     font-weight: 600;
   }
 
   body .task-gallery.is-compact-mobile .task-compact-pill-count {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--fs-micro);
     font-weight: 600;
     line-height: 1;
     opacity: 0.85;
@@ -857,7 +862,7 @@
   }
 
   body .task-gallery.is-compact-mobile .task-compact-pill-count.is-live {
-    color: #ffffff;
+    color: var(--text-1);
     opacity: 1;
   }
 
@@ -865,8 +870,8 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: #f4f4f6;
-    box-shadow: 0 0 8px rgba(244, 244, 246, .75);
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--white-a80);
     flex: 0 0 auto;
     animation: task-compact-live-pulse 1.8s ease-in-out infinite;
   }
@@ -884,7 +889,7 @@
     border-left: 0;
     flex: 0 0 auto;
     white-space: nowrap;
-    font-size: 12.5px;
+    font-size: var(--fs-caption);
   }
 
   body .task-gallery.is-compact-mobile .task-compact-selection-actions {
@@ -907,19 +912,19 @@
     height: 38px;
     min-width: 38px;
     min-height: 38px;
-    border: 1px solid rgba(255, 255, 255, .12);
-    border-radius: 9px;
-    background: rgba(255, 255, 255, .04);
-    color: var(--text-2, #a3a3ad);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-md);
+    background: var(--white-a04);
+    color: var(--text-2);
   }
 
   body .task-gallery.is-compact-mobile .task-compact-icon-btn.btn.btn-icon.is-active,
   body .task-gallery.is-compact-mobile .task-compact-icon-btn.btn.btn-icon[aria-pressed="true"],
   body .task-gallery.is-compact-mobile .task-compact-icon-btn.btn.btn-icon[aria-expanded="true"] {
-    border-color: rgba(255, 255, 255, .30);
-    background: rgba(255, 255, 255, .12);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
-    color: #ffffff;
+    border-color: transparent;
+    background: var(--state-selected-bg);
+    box-shadow: var(--state-selected-inset);
+    color: var(--state-selected-text);
   }
 
   body .task-gallery.is-compact-mobile .task-compact-dot {
@@ -929,15 +934,15 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: #ffffff;
-    box-shadow: 0 0 0 2px rgba(8, 8, 12, .94), 0 0 6px rgba(255, 255, 255, .65);
+    background: var(--accent-hover);
+    box-shadow: 0 0 0 2px rgba(8, 8, 12, .94), 0 0 6px var(--white-a60);
     pointer-events: none;
   }
 
   body .task-gallery.is-compact-mobile .task-compact-search-row {
     flex: 0 0 auto;
     padding: 6px 8px;
-    border-bottom: 1px solid rgba(255, 255, 255, .10);
+    border-bottom: 1px solid var(--border);
     background: rgba(8, 8, 12, .86);
   }
 
@@ -951,7 +956,7 @@
   body .task-gallery.is-compact-mobile .task-compact-search-icon {
     position: absolute;
     left: 11px;
-    color: var(--text-3, #686873);
+    color: var(--text-3);
     pointer-events: none;
     z-index: 1;
   }
@@ -963,7 +968,7 @@
     padding: 0 36px 0 32px;
     font-size: 16px;
     line-height: 1.3;
-    border-radius: 9px;
+    border-radius: var(--r-md);
     outline: none;
   }
 
@@ -976,9 +981,9 @@
     width: 30px;
     height: 30px;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--r-sm);
     background: transparent;
-    color: var(--text-2, #a3a3ad);
+    color: var(--text-2);
     cursor: pointer;
   }
 
@@ -987,7 +992,7 @@
     align-items: center;
     flex: 0 0 auto;
     padding: 5px 8px;
-    border-bottom: 1px solid rgba(255, 255, 255, .10);
+    border-bottom: 1px solid var(--border);
     background: rgba(8, 8, 12, .62);
   }
 
@@ -995,7 +1000,7 @@
     min-height: 32px;
     height: 32px;
     max-width: 100%;
-    font-size: 12.5px;
+    font-size: var(--fs-caption);
     padding: 0 10px;
   }
 
@@ -1005,7 +1010,7 @@
   }
 
   body .task-gallery.is-compact-mobile > .custom-scrollbar {
-    padding: 8px 8px calc(20px + var(--safe-bottom, 0px));
+    padding: 8px 8px calc(20px + var(--safe-bottom));
   }
 
   body .task-gallery.is-compact-mobile .task-gallery-grid,
@@ -1016,7 +1021,7 @@
   }
 
   body .task-gallery.is-compact-mobile .task-gallery-card {
-    border-radius: 10px;
+    border-radius: var(--r-md);
   }
 
   body .task-gallery.is-compact-mobile .task-gallery-card[data-task-type="image"] .task-card-preview {
@@ -1038,14 +1043,14 @@
 
   body .task-gallery.is-compact-mobile .task-card-details p {
     min-height: 30px;
-    font-size: 11.5px;
+    font-size: var(--fs-micro);
     line-height: 15px;
   }
 
   body .task-gallery.is-compact-mobile .task-card-meta {
     padding-top: 4px;
     gap: 4px;
-    font-size: 10.5px;
+    font-size: var(--fs-micro);
   }
 
   body .task-gallery.is-compact-mobile .task-gallery-card .task-card-actions {
@@ -1057,7 +1062,7 @@
     min-width: 36px;
     height: 38px;
     min-height: 38px;
-    border-radius: 7px;
+    border-radius: var(--r-sm);
   }
 }
 
@@ -1083,5 +1088,502 @@
 @media (prefers-reduced-motion: reduce) {
   body .task-gallery.is-compact-mobile .task-compact-live-dot {
     animation: none;
+  }
+}
+
+/* ---------- MOB-M3-TABLET-20261203: tablet 「任务」 page = 列表 340px + 详情分栏 ---------- */
+body .task-gallery[data-tablet-split="true"] {
+  flex-direction: row;
+}
+
+.task-split-list {
+  flex: 0 0 340px;
+  width: 340px;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  background: var(--surface-1);
+}
+
+body .task-gallery.is-compact-mobile .task-split-list > .custom-scrollbar {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 4px 0 16px;
+}
+
+body .task-gallery[data-tablet-split="true"] .task-gallery-card[data-row-list="true"][data-active="true"] {
+  background: var(--state-selected-bg);
+  box-shadow: inset var(--state-selected-indicator-w) 0 0 var(--state-selected-indicator);
+}
+
+.task-split-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--stage);
+}
+
+.task-split-empty {
+  margin: auto;
+  padding: 24px;
+  color: var(--text-3);
+  font-size: var(--fs-body);
+}
+
+.task-detail-modal.task-detail-docked {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 48px minmax(220px, 1fr) minmax(0, auto);
+  border: 0;
+  border-radius: 0;
+  background: var(--stage);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.task-detail-docked .task-detail-toolbar {
+  grid-column: 1;
+  cursor: default;
+  touch-action: auto;
+}
+
+.task-detail-docked .task-detail-inspector {
+  max-height: 46vh;
+  border-left: 0;
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+}
+
+.task-detail-docked .task-detail-footer .btn {
+  min-height: 40px;
+}
+
+/* 340px list column: tools on the first line, the status chips get a full row of their own (no clipping). */
+body .task-gallery.is-compact-mobile .task-split-list .task-gallery-toolbar.task-gallery-compact-bar,
+body .task-gallery.is-compact-mobile .task-split-list .task-gallery-toolbar.task-gallery-compact-bar.liquid-glass {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  height: auto;
+  min-height: 44px;
+  row-gap: 6px;
+  padding: 6px 8px;
+  border-top: 0;
+  background: var(--surface-1);
+}
+
+body .task-gallery.is-compact-mobile .task-split-list .task-compact-views {
+  order: 2;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+/* touch targets of the tablet list column: >= 40px (UI-W2 tablet rule) */
+body .task-gallery.is-compact-mobile .task-split-list .task-compact-pill {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 14px;
+}
+
+body .task-gallery.is-compact-mobile .task-split-list .task-compact-icon-btn.btn.btn-icon {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+}
+
+body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input {
+  height: 40px;
+  min-height: 40px;
+}
+
+/* ==========================================================================
+   MOB-TASKS-B-20261203: phone 任务 page quick actions (also the tablet list column — data-mobile-page is
+   only rendered there, so desktop is untouched). Two-row bar (view chips | 类型 + tools) with 44px touch
+   targets, row check circles, left-swipe actions, the failed-view strip and the bottom selection bar.
+   ========================================================================== */
+@media all {
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-gallery-toolbar.task-gallery-compact-bar.liquid-glass:not(.task-gallery-toolbar-selection) {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 0;
+    row-gap: 0;
+    padding: 0 8px;
+  }
+
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-gallery-compact-bar:not(.task-gallery-toolbar-selection) > .task-compact-views {
+    flex: 1 0 100%;
+    gap: 6px;
+    padding: 0;
+  }
+
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-gallery-compact-bar:not(.task-gallery-toolbar-selection) > .task-compact-actions {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+    gap: 6px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-actions > .task-type-chip {
+    margin-right: auto;
+  }
+
+  /* 44px tall hit boxes; the visible pill is drawn 6px inside. */
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-pill,
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-pill.is-active,
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-pill.has-live:not(.is-active) {
+    position: relative;
+    isolation: isolate;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-pill::before {
+    content: '';
+    position: absolute;
+    inset: 6px 0;
+    z-index: -1;
+    border: 1px solid var(--border);
+    border-radius: var(--r-pill);
+    background: var(--white-a04);
+  }
+
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-pill.has-live:not(.is-active)::before {
+    border-color: var(--white-a20);
+    background: var(--white-a08);
+  }
+
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-pill.is-active::before {
+    border-color: transparent;
+    background: var(--state-selected-bg);
+    box-shadow: var(--state-selected-inset);
+  }
+
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-pill-count.is-failed {
+    color: #fca5a5;
+  }
+
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-icon-btn.btn.btn-icon {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-text-btn.btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-md);
+    background: var(--white-a04);
+    color: var(--text-1);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-text-btn.btn.is-done {
+    border-color: transparent;
+    background: var(--state-selected-bg);
+    box-shadow: var(--state-selected-inset);
+    color: var(--state-selected-text);
+    font-weight: 600;
+  }
+
+  /* Selection keeps the browse bar's two-row height so the list does not jump under the finger. */
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-gallery-toolbar.task-gallery-compact-bar.task-gallery-toolbar-selection.liquid-glass {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 0;
+    row-gap: 0;
+    padding: 0 8px;
+  }
+
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-gallery-toolbar-selection > .task-compact-selection-summary {
+    order: 1;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    gap: 4px;
+    font-size: var(--fs-body);
+  }
+
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-gallery-toolbar-selection > .task-compact-text-btn.is-done {
+    order: 2;
+    margin-left: auto;
+  }
+
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-gallery-toolbar-selection > .task-compact-selection-actions {
+    order: 3;
+    flex: 1 0 100%;
+    min-height: 44px;
+    justify-content: flex-end;
+    gap: 6px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  /* Rows: check circle, failure label, 44px "…", left-swipe actions. */
+  body .task-gallery.task-gallery[data-mobile-page="true"] .task-gallery-card[data-row-list="true"] {
+    touch-action: pan-y;
+  }
+
+  body .task-gallery.task-gallery[data-mobile-page="true"] .task-gallery-card[data-row-list="true"][data-selecting="true"] {
+    padding-right: 12px;
+  }
+
+  body .task-gallery.task-gallery[data-mobile-page="true"] .task-gallery-card[data-row-list="true"] > :not(.task-row-swipe-actions) {
+    translate: var(--row-swipe-x, 0px) 0;
+    transition: translate var(--dur-fast, .16s) ease-out;
+  }
+
+  body .task-gallery.task-gallery[data-mobile-page="true"] .task-gallery-card[data-row-list="true"][data-swipe-open="true"] {
+    --row-swipe-x: -152px;
+  }
+
+  body .task-gallery.task-gallery[data-mobile-page="true"] .task-gallery-card[data-row-list="true"][data-swiping="true"] > * {
+    transition: none;
+  }
+
+  .task-row-check {
+    display: inline-flex;
+    flex: 0 0 24px;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: 1.5px solid var(--white-a40);
+    border-radius: 50%;
+    color: var(--on-accent);
+  }
+
+  .task-row-check.is-checked {
+    border-color: var(--text-1);
+    background: var(--accent);
+  }
+
+  body .task-gallery.task-gallery[data-mobile-page="true"] .task-gallery-card[data-row-list="true"].task-gallery-card-selected {
+    background: var(--white-a06);
+  }
+
+  .task-row-failed {
+    display: inline-flex;
+    flex: 1 1 auto;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    color: #fca5a5;
+    font-family: var(--font-sans, inherit);
+  }
+
+  .task-row-failed.is-unknown {
+    color: var(--warning, #fbbf24);
+  }
+
+  .task-row-failed > strong {
+    flex: 0 0 auto;
+    font-weight: 600;
+  }
+
+  .task-row-failed-reason {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-3);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  body .task-gallery.task-gallery[data-mobile-page="true"] .task-gallery-card[data-row-list="true"] .task-card-more-fab {
+    right: 4px;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    isolation: isolate;
+  }
+
+  body .task-gallery.task-gallery[data-mobile-page="true"] .task-gallery-card[data-row-list="true"] .task-card-more-fab::before {
+    inset: 5px;
+    z-index: -1;
+    border: 1px solid var(--border-strong);
+    border-radius: 50%;
+    background: rgba(10, 10, 14, .78);
+  }
+
+  .task-row-swipe-actions {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 25;
+    display: flex;
+    width: 152px;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .task-gallery-card[data-swipe-open="true"] > .task-row-swipe-actions,
+  .task-gallery-card[data-swiping="true"] > .task-row-swipe-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .task-row-swipe-btn {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 44px;
+    min-height: 44px;
+    border: 0;
+    background: var(--surface-3, #232327);
+    color: var(--text-1);
+    font-size: var(--fs-micro);
+    font-weight: 500;
+  }
+
+  .task-row-swipe-btn.is-danger {
+    background: #b42323;
+    color: #fff;
+  }
+
+  /* 「失败」 view: one-tap clean-up strip. */
+  .task-failed-strip {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px 4px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .task-failed-strip-text {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-3);
+    font-size: var(--fs-caption);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .task-failed-strip .task-failed-trash-all.btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    margin-left: auto;
+    padding: 0 12px;
+    color: #fca5a5;
+    font-size: var(--fs-caption);
+    white-space: nowrap;
+  }
+
+  /* Bottom selection bar: takes the tab bar's place while selecting (the tab bar is hidden below). */
+  .task-selection-bar {
+    display: grid;
+    flex: 0 0 auto;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 2px;
+    min-height: calc(var(--mobile-nav-height, 60px) + var(--safe-bottom, 0px));
+    padding: 4px max(4px, var(--safe-right, 0px)) calc(4px + var(--safe-bottom, 0px)) max(4px, var(--safe-left, 0px));
+    border-top: 1px solid var(--border);
+    background: var(--surface-1);
+  }
+
+  .task-selection-bar-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    min-height: 52px;
+    padding: 2px;
+    border: 0;
+    border-radius: var(--r-md);
+    background: transparent;
+    color: var(--text-1);
+    font-size: var(--fs-micro);
+    font-weight: 500;
+    line-height: 1.2;
+    text-align: center;
+  }
+
+  .task-selection-bar-btn > span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .task-selection-bar-btn:active:not(:disabled) {
+    background: var(--white-a08);
+  }
+
+  .task-selection-bar-btn:disabled {
+    opacity: .4;
+  }
+
+  .task-selection-bar-btn.is-danger {
+    color: #fca5a5;
+  }
+
+  .app-shell:has(.task-gallery[data-selection-bar="true"]) .mobile-bottom-nav {
+    display: none;
+  }
+}
+
+/* Phone full-screen task detail: 44px header / footer targets, footer pinned to the bottom, swipe stage. */
+@media (max-width: 767px) {
+  .task-detail-backdrop .task-detail-toolbar button,
+  .task-detail-backdrop .task-detail-toolbar a {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .task-detail-backdrop .task-detail-mobile-actions .btn {
+    min-height: 44px;
+  }
+
+  .task-detail-backdrop .task-detail-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    margin-top: auto;
+  }
+
+  .task-detail-backdrop .task-detail-footer button,
+  .task-detail-backdrop .task-detail-footer a {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .task-detail-backdrop .task-detail-stage[data-swipe-nav="true"] {
+    touch-action: pan-y pinch-zoom;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body .task-gallery.task-gallery[data-mobile-page="true"] .task-gallery-card[data-row-list="true"] > :not(.task-row-swipe-actions) {
+    transition: none;
   }
 }

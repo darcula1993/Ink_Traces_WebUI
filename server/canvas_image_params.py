@@ -102,8 +102,9 @@ def validate_submission(data, provider, effective_model):
 @lru_cache(maxsize=128)
 def _metadata(path, mtime_ns, ctime_ns, size):
     with Image.open(path) as picture:
-        return {'width':int(picture.width),'height':int(picture.height),'pixels':int(picture.width*picture.height),
-                'has_alpha':bool(storage.image_has_alpha(picture))}
+        width, height = storage.oriented_size(picture)
+        return {'width': width, 'height': height, 'pixels': int(width * height),
+                'has_alpha': bool(storage.image_has_alpha(picture))}
 
 
 def task_db_has_canvas_asset(workflow_id, asset_id):

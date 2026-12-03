@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { FolderInput, AlertTriangle, ArchiveRestore, Check, CheckCheck, ChevronRight, Columns3, Download, Filter, FolderHeart, FolderPlus, Heart, Image as ImageIcon, LoaderCircle, LayoutGrid, ListChecks, Pencil, RefreshCw, Search, SortDesc, Trash2, X } from 'lucide-react'
 import IconButton from './ui/IconButton'
 import { useWorkspaceState } from '../lib/useWorkspaceState'
-import { ACTIVE_STATUSES, TASK_PAGE_SIZE, STATUS_BATCH_SIZE, STATUS_POLL_DELAY, sameValue, mergeTaskStatus, DEFAULT_GALLERY_PREFERENCES, CARD_SIZE_OPTIONS, CARD_DETAIL_OPTIONS, SORT_OPTIONS, DEFAULT_TASK_FILTERS, STATUS_FILTER_OPTIONS, DATE_FILTER_OPTIONS, GROUP_COLORS, EMPTY_NAVIGATION, providerLabel, createdAfterForRange, serverItem, revealTarget, taskTypeLabel, needsRetryConfirmation } from './gallery/taskModel.js'
+import { ACTIVE_STATUSES, TASK_PAGE_SIZE, STATUS_BATCH_SIZE, STATUS_POLL_DELAY, sameValue, mergeTaskStatus, DEFAULT_GALLERY_PREFERENCES, CARD_SIZE_OPTIONS, CARD_DETAIL_OPTIONS, SORT_OPTIONS, DEFAULT_TASK_FILTERS, STATUS_FILTER_OPTIONS, DATE_FILTER_OPTIONS, GROUP_COLORS, EMPTY_NAVIGATION, providerLabel, createdAfterForRange, serverItem, revealTarget, taskTypeLabel, needsRetryConfirmation, selectionToken } from './gallery/taskModel.js'
 import { TaskTypeIcon } from './gallery/TaskPreview.jsx'
 import { TaskEmptyArt } from './art/ShellEmptyArt'
 import { TaskCardList } from './gallery/TaskCards.jsx'
@@ -17,11 +17,22 @@ import { takeTaskCenterFocus } from '../lib/taskCenterLink.js'
 import ToolAssetLibrary from './library/ToolAssetLibrary'
 import MoveToFolderDialog from './library/MoveToFolderDialog.jsx'
 import EmptyTrashButton from './gallery/EmptyTrashButton.jsx'
+import TaskToast from './gallery/TaskToast.jsx'
+import { ChipGroup } from './gallery/TaskFilterChips.jsx'
+import TaskTypeTabs from './gallery/TaskTypeTabs.jsx'
+import './gallery/taskCenter.css'
 import { collectMedia, listMediaFolders, systemFolderId } from './gallery/taskLibrary.js'
 import { notifyLibraryChanged } from '../lib/librarySync.js'
 import useViewportMode from '../lib/useViewportMode'
 import BottomSheet from './ui/BottomSheet'
 import './gallery/taskMobile.css'
+
+// MOB-M3-TABLET-20261203: on the tablet task page the gallery (toolbar + list) becomes the 340px left
+// column of a 列表 + 详情 split; on every other layout this renders its children unchanged.
+function SplitListColumn({ split, children }) {
+  if (!split) return <>{children}</>
+  return <div className="task-split-list" data-testid="task-split-list">{children}</div>
+}
 
 function useLiveCallback(callback) {
   const ref = useRef(callback)
@@ -36,9 +47,28 @@ function TaskGallery({
   compactMobile = false,
   refreshToken,
   onReuseTask,
+  typeTab = null,
+  onTypeTabChange,
+  initialView = 'all',
+  mobilePage = false,
+  onUseAsReference = null,
+  onDecompose = null,
 }) {
-  const { isMobile } = useViewportMode()
+  const viewport = useViewportMode()
+  // MOB-M3-TABLET-20261203: the tablet 「任务」 page uses the phone page's touch toolbar / sheets in its
+  // 340px list column, with the detail docked on the right instead of a modal.
+  const isTabletSplit = Boolean(viewport.isTablet && mobilePage)
+  const isMobile = viewport.isMobile || isTabletSplit
+  // UI-W1-TASKS-20261203 (I-14): restore / delete feedback toast; pending task to open after "查看".
+  const [toast, setToast] = useState(null)
+  const dismissToast = useCallback(() => setToast(null), [])
+  const pendingOpenRef = useRef(null)
   const isCompactMobile = Boolean(isMobile && compactMobile)
+  // MOB-M1-SHELL-20261203: phone 「任务」 tab page — one row of status chips (type moves into a 「类型」 chip
+  // with a sheet) and a row list of tasks.
+  const isMobilePage = Boolean(isCompactMobile && mobilePage)
+  const [typeSheetOpen, setTypeSheetOpen] = useState(false)
+  const typeTabs = typeTab ? <TaskTypeTabs active={typeTab} onChange={value => { setTypeSheetOpen(false); onTypeTabChange?.(value) }} chips={isCompactMobile} /> : null
   const [compactSearchOpen, setCompactSearchOpen] = useState(false)
   const compactSearchInputRef = useRef(null)
   const [tasks, setTasks] = useState([])
@@ -46,12 +76,15 @@ function TaskGallery({
   const [loading, setLoading] = useState(true)
   const [loadedScopeKey, setLoadedScopeKey] = useState('')
   const [error, setError] = useState('')
-  const [view, setView] = useState('all')
-  const effectiveView = !allowTrash && view === 'trash' ? 'all' : view
+  const [view, setView] = useState(() => (['all', 'favorite', 'active', 'trash', 'failed'].includes(initialView) ? initialView : 'all'))
+  // MOB-TASKS-B-20261203: on the phone 任务 page 「失败」 is a view of its own (mutually exclusive with 回收站 and
+  // the other chips), not a status filter that leaks into other views. Elsewhere it falls back to 全部.
+  const effectiveView = (!allowTrash && view === 'trash') || (view === 'failed' && !isMobilePage) ? 'all' : view
+  const failedView = effectiveView === 'failed'
   const currentScopeKey = `${mode}:${effectiveView}`
   useEffect(() => {
-    if (!allowTrash && view === 'trash') setView('all')
-  }, [allowTrash, view])
+    if ((!allowTrash && view === 'trash') || (view === 'failed' && !isMobilePage)) setView('all')
+  }, [allowTrash, isMobilePage, view])
   const [favoriteGroup, setFavoriteGroup] = useState('all')
   const [favoriteGroups, setFavoriteGroups] = useState([])
   const [query, setQuery] = useState('')
@@ -85,7 +118,7 @@ function TaskGallery({
       }
     }
     const next = { folderId, mediaIds: target.mediaIds }
-    if (selectedItemRef.current) {
+    if (selectedItemRef.current && !isTabletSplit) {
       pendingRevealRef.current = next
       setSelectedKey(null)
       setSelectedOverride(null)
@@ -137,6 +170,8 @@ function TaskGallery({
     ? galleryPreferences.sort
     : DEFAULT_GALLERY_PREFERENCES.sort
   const createdAfter = useMemo(() => createdAfterForRange(filters.dateRange), [filters.dateRange])
+  const statusFilter = failedView ? 'failed' : filters.status
+  const failedChipActive = failedView
   const activeFilters = useMemo(() => [
     filters.status && {
       key: 'status',
@@ -247,26 +282,26 @@ function TaskGallery({
       ? { favorite_group: Number(favoriteGroup) }
       : {}),
     ...(search ? { q: search } : {}),
-    ...(filters.status ? { status: filters.status } : {}),
+    ...(statusFilter ? { status: statusFilter } : {}),
     ...(filters.provider ? { provider: filters.provider } : {}),
     ...(filters.model ? { model: filters.model } : {}),
     ...(createdAfter ? { created_after: createdAfter } : {}),
-  }), [cardSort, createdAfter, debouncedQuery, effectiveView, favoriteGroup, filters, mode])
+  }), [cardSort, createdAfter, debouncedQuery, effectiveView, favoriteGroup, filters, mode, statusFilter])
 
   const buildSelectionParams = useCallback((search = query.trim()) => ({
     type: mode,
-    view: effectiveView,
+    view: failedView ? 'all' : effectiveView,
     sort: cardSort,
     ...(effectiveView === 'favorite' && favoriteGroup === 'ungrouped' ? { ungrouped: true } : {}),
     ...(effectiveView === 'favorite' && Number.isInteger(Number(favoriteGroup)) && Number(favoriteGroup) > 0
       ? { favorite_group: Number(favoriteGroup) }
       : {}),
     ...(search ? { q: search } : {}),
-    ...(filters.status ? { status: filters.status } : {}),
+    ...(statusFilter ? { status: statusFilter } : {}),
     ...(filters.provider ? { provider: filters.provider } : {}),
     ...(filters.model ? { model: filters.model } : {}),
     ...(createdAfter ? { created_after: createdAfter } : {}),
-  }), [cardSort, createdAfter, effectiveView, favoriteGroup, filters, mode, query])
+  }), [cardSort, createdAfter, effectiveView, failedView, favoriteGroup, filters, mode, query, statusFilter])
 
   const clearFilters = useCallback(() => setFilters(DEFAULT_TASK_FILTERS), [])
   const clearSearchAndFilters = useCallback(() => {
@@ -364,6 +399,32 @@ function TaskGallery({
     setTotal(0)
     fetchTasks()
   }, [fetchTasks])
+  // MOB-TASKS-B-20261203: phone chip counts come from the server per view (type only; never narrowed by the
+  // search, the filter sheet or another view), so 「全部 / 收藏 / 失败 / 回收站」 always mean the whole view.
+  const [viewCounts, setViewCounts] = useState(null)
+  const viewCountsSequenceRef = useRef(0)
+  const refreshViewCounts = useLiveCallback(async () => {
+    if (!isMobilePage) return
+    const sequence = ++viewCountsSequenceRef.current
+    const scopes = [['all', {}], ['favorite', { favorite: true }], ['failed', { status: 'failed' }], ...(allowTrash ? [['trash', { deleted: true }]] : [])]
+    try {
+      const entries = await Promise.all(scopes.map(async ([key, params]) => {
+        const response = await axios.get('/api/tasks', { params: { type: mode, limit: 1, offset: 0, ...params } })
+        return [key, Number(response.data?.total) || 0]
+      }))
+      if (sequence === viewCountsSequenceRef.current) setViewCounts(Object.fromEntries(entries))
+    } catch (requestError) {
+      console.warn('Task view counts unavailable', requestError.message)
+    }
+  })
+  useEffect(() => {
+    if (isMobilePage) refreshViewCounts()
+  }, [isMobilePage, mode, total, refreshToken, refreshViewCounts])
+  const chipCount = key => {
+    if (viewCounts && Number.isFinite(viewCounts[key])) return viewCounts[key]
+    return scopeReady && effectiveView === key ? categoryTotal : 0
+  }
+
   useEffect(() => {
     if (handledRefreshTokenRef.current === refreshToken) return
     handledRefreshTokenRef.current = refreshToken
@@ -378,12 +439,12 @@ function TaskGallery({
   const categoryItems = useMemo(() => items.filter(item => {
     if (effectiveView === 'favorite' && !item.favorite) return false
     if (effectiveView === 'active' && !ACTIVE_STATUSES.has(item.status)) return false
-    if (filters.status && item.status !== filters.status) return false
+    if (statusFilter && item.status !== statusFilter) return false
     if (effectiveView === 'favorite' && favoriteGroup === 'ungrouped' && item.favoriteGroups?.length) return false
     if (effectiveView === 'favorite' && Number.isInteger(Number(favoriteGroup)) && Number(favoriteGroup) > 0 &&
       !item.favoriteGroups?.some(group => Number(group.id) === Number(favoriteGroup))) return false
     return true
-  }), [effectiveView, favoriteGroup, filters.status, items])
+  }), [effectiveView, favoriteGroup, statusFilter, items])
 
   // Search is server-side: a matching prompt may extend beyond the summary preview.
   const scopeReady = loadedScopeKey === currentScopeKey
@@ -534,12 +595,31 @@ function TaskGallery({
     }
   })
 
+  // MOB-M3-TABLET-20261203: the tablet split shows the first task of a list scope in the detail pane
+  // (once per scope, so closing the pane is respected until the view / type / filters change).
+  const autoOpenedScopeRef = useRef('')
+  useEffect(() => {
+    if (!isTabletSplit || selectionMode || selectedKey || !visibleItems.length) return
+    const scope = `${currentScopeKey}:${JSON.stringify(filters)}:${query}`
+    if (autoOpenedScopeRef.current === scope) return
+    autoOpenedScopeRef.current = scope
+    openItem(visibleItems[0])
+  }, [currentScopeKey, filters, isTabletSplit, openItem, query, selectedKey, selectionMode, visibleItems])
+
   // NODE-ECHO-20261115: a task number clicked on the canvas opens that task here (taken once; after the
   // reset effect above so the selection is not cleared again). A missing task shows the detail error.
   useEffect(() => {
     const taskId = takeTaskCenterFocus(mode)
     if (taskId) openItem({ key: `task-${taskId}`, taskId })
   }, [mode, openItem])
+
+  // "查看" on a restore toast: the view switch above resets the selection first, then this opens the task.
+  useEffect(() => {
+    const taskId = pendingOpenRef.current
+    if (!taskId || effectiveView === 'trash') return
+    pendingOpenRef.current = null
+    openItem({ key: `task-${taskId}`, taskId })
+  }, [effectiveView, openItem])
 
   useEffect(() => {
     if (!selectedOverride?.taskId) return
@@ -631,7 +711,7 @@ function TaskGallery({
           const update = updates.get(Number(task.id))
           return update && (
             ('deleted_at' in update && Boolean(update.deleted_at) !== Boolean(task.deleted_at)) ||
-            (filters.status && update.status !== task.status)
+            (statusFilter && update.status !== task.status)
           )
         })
         setTasks(previous => {
@@ -672,7 +752,7 @@ function TaskGallery({
       controller?.abort()
       document.removeEventListener('visibilitychange', visibilityChanged)
     }
-  }, [cardSort, effectiveView, fetchTasks, filters.status, openItem])
+  }, [cardSort, effectiveView, fetchTasks, statusFilter, openItem])
 
   const navigate = useCallback(async direction => {
     if (!selectedItem || selectedTotal <= 1 || navigationLoading) return
@@ -711,11 +791,12 @@ function TaskGallery({
           : previous)
       }
       fetchFavoriteGroups()
+      refreshViewCounts()
       setError('')
     } catch (requestError) {
       setError(requestError.response?.data?.error || '收藏状态更新失败')
     }
-  }, [effectiveView, fetchFavoriteGroups])
+  }, [effectiveView, fetchFavoriteGroups, refreshViewCounts])
 
   const createFavoriteGroup = useCallback(async event => {
     event?.preventDefault()
@@ -791,7 +872,7 @@ function TaskGallery({
     }
   }, [effectiveView, favoriteGroup, fetchFavoriteGroups, fetchTasks])
 
-  const deleteTask = useCallback(async item => {
+  const deleteTask = useCallback(async (item, { quick = false } = {}) => {
     const permanent = allowTrash && effectiveView === 'trash'
     // GEN-RESULT-LIFECYCLE-20261119: trash hides the task's 生成历史 results; permanent deletion deletes them
     // (the server preview lists the canvases, groups and character cards referencing them).
@@ -801,7 +882,10 @@ function TaskGallery({
     if (permanent) {
       try { message = <TaskDeletePlan preview={await previewTaskDelete({ ids: [item.taskId] })} /> } catch (requestError) { setError(requestError.response?.data?.error || '无法读取删除影响，未删除'); return }
     }
-    if (!await askConfirm({ title: permanent ? '彻底删除任务' : '移到回收站', message, confirmLabel: permanent ? '彻底删除' : '移到回收站', danger: permanent })) return
+    // MOB-TASKS-B-20261203 (制作人 12-03): a single 「移到回收站」 from a phone row (left swipe or "…") moves at
+    // once and offers 撤销; bulk moves and permanent deletion keep their confirmation / impact preview.
+    // MOB-TASKS-DETAIL-20261203 (制作人 12-03): the phone task detail's 「回收站」 button follows the same rule.
+    if (!(quick && !permanent) && !await askConfirm({ title: permanent ? '彻底删除任务' : '移到回收站', message, confirmLabel: permanent ? '彻底删除' : '移到回收站', danger: permanent })) return
     try {
       await axios.delete(`/api/tasks/${item.taskId}`, { params: permanent ? { permanent: true } : {} })
       announceMediaStatusChange()
@@ -811,10 +895,33 @@ function TaskGallery({
       setSelectedOverride(null)
       setNavigation(EMPTY_NAVIGATION)
       setError('')
+      setToast(permanent
+        ? { text: `已彻底删除任务 #${item.taskId}`, tone: 'danger' }
+        : { text: `已将任务 #${item.taskId} 移到回收站，生成历史结果已隐藏`, actionLabel: '撤销', onAction: () => undoTrash([item.taskId]), ...(quick ? { duration: 8000 } : {}) })
+      refreshViewCounts()
     } catch (requestError) {
       setError(requestError.response?.data?.error || '任务删除失败')
     }
-  }, [allowTrash, effectiveView])
+  }, [allowTrash, effectiveView, refreshViewCounts])
+  const quickDeleteTask = useCallback(item => deleteTask(item, { quick: true }), [deleteTask])
+
+  // Undo of "移到回收站" is the existing restore endpoint (same semantics as restoring from the trash).
+  const undoTrash = useLiveCallback(async taskIds => {
+    try {
+      if (taskIds.length === 1) await axios.post(`/api/tasks/${taskIds[0]}/restore`)
+      else {
+        for (let offset = 0; offset < taskIds.length; offset += 250) {
+          await axios.post('/api/tasks/bulk-restore', { ids: taskIds.slice(offset, offset + 250) })
+        }
+      }
+      announceMediaStatusChange()
+      await fetchTasks({ preserveLoaded: true })
+      refreshViewCounts()
+      setToast({ text: taskIds.length === 1 ? `已恢复任务 #${taskIds[0]}，生成历史结果已恢复` : `已恢复 ${taskIds.length} 个任务，生成历史结果已恢复` })
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || '任务恢复失败')
+    }
+  })
 
   const cancelTask = useLiveCallback(async item => {
     if (!item.taskId || !await askConfirm({ title: '取消任务', message: '取消这个任务？已开始的上游请求可能仍会完成，但结果不会写入本地任务。', confirmLabel: '取消任务', cancelLabel: '继续任务', danger: true })) return
@@ -825,7 +932,7 @@ function TaskGallery({
       setSelectedOverride(previous => previous && Number(previous.taskId) === Number(item.taskId)
         ? { ...previous, ...serverItem(updated), key: previous.key }
         : previous)
-      if (updated.status !== item.status && (effectiveView === 'active' || filters.status)) {
+      if (updated.status !== item.status && (effectiveView === 'active' || statusFilter)) {
         await fetchTasks({ preserveLoaded: true })
       }
       setError('')
@@ -870,6 +977,13 @@ function TaskGallery({
       setSelectedOverride(null)
       setNavigation(EMPTY_NAVIGATION)
       setError('')
+      refreshViewCounts()
+      const taskId = item.taskId
+      setToast({
+        text: `已恢复任务 #${taskId}，生成历史结果已恢复`,
+        actionLabel: '查看',
+        onAction: () => { pendingOpenRef.current = taskId; changeViewRef.current('all') },
+      })
     } catch (requestError) {
       setError(requestError.response?.data?.error || '任务恢复失败')
     }
@@ -887,6 +1001,21 @@ function TaskGallery({
     setSelectedOverride(null)
     setSelectionMode(true)
   }, [selectionMode])
+
+  // MOB-TASKS-B-20261203: long press on a phone row enters selection with that row checked (idempotent: the
+  // long-press timer and a following contextmenu event may both arrive).
+  const enterSelectionWith = useCallback(item => {
+    const token = selectionToken(item)
+    setSelectedKey(null)
+    setSelectedOverride(null)
+    setSelectionMode(true)
+    setSelectedKeys(previous => {
+      if (previous.has(token)) return previous
+      const next = new Set(previous)
+      next.add(token)
+      return next
+    })
+  }, [])
 
   const toggleSelection = useCallback(key => {
     setSelectedKeys(previous => {
@@ -1004,13 +1133,19 @@ function TaskGallery({
       setTotal(previous => Math.max(0, previous - deletedCount))
       setSelectedKeys(new Set())
       setSelectionUniverse(new Set())
-      setSelectionMode(false)
+      // MOB-TASKS-B-20261203: the phone page stays in selection for continued clean-up (「完成」 exits).
+      if (!isMobilePage) setSelectionMode(false)
       fetchFavoriteGroups()
+      refreshViewCounts()
       setError('')
+      const trashedIds = permanent ? [] : [...removedTaskIds]
+      setToast(permanent
+        ? { text: `已彻底删除 ${deletedCount} 个任务`, tone: 'danger' }
+        : { text: `已将 ${deletedCount} 个任务移到回收站，生成历史结果已隐藏`, ...(trashedIds.length ? { actionLabel: '撤销', onAction: () => undoTrash(trashedIds) } : {}) })
     } catch (requestError) {
       setError(requestError.response?.data?.error || '批量删除失败')
     }
-  }, [allowTrash, effectiveView, fetchFavoriteGroups, selectedKeys])
+  }, [allowTrash, effectiveView, fetchFavoriteGroups, isMobilePage, refreshViewCounts, selectedKeys])
 
   const restoreSelected = useCallback(async () => {
     const taskIds = [...selectedKeys]
@@ -1029,12 +1164,97 @@ function TaskGallery({
       setTotal(previous => Math.max(0, previous - restored.size))
       setSelectedKeys(new Set())
       setSelectionUniverse(new Set())
-      setSelectionMode(false)
+      if (!isMobilePage) setSelectionMode(false)
+      refreshViewCounts()
       setError('')
+      setToast({ text: `已恢复 ${restored.size} 个任务，生成历史结果已恢复`, actionLabel: '查看', onAction: () => changeViewRef.current('all') })
     } catch (requestError) {
       setError(requestError.response?.data?.error || '批量恢复失败')
     }
-  }, [selectedKeys])
+  }, [isMobilePage, refreshViewCounts, selectedKeys])
+
+  // MOB-TASKS-B-20261203: 「收藏」 in the phone selection bar (「取消收藏」 inside the 收藏 view). No bulk favorite
+  // endpoint exists, so the per-task endpoint is called in small parallel batches; the list then reloads.
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const favoriteSelected = useLiveCallback(async () => {
+    const taskIds = [...selectedKeys].filter(token => token.startsWith('task-')).map(token => Number(token.slice(5))).filter(Number.isInteger)
+    if (!taskIds.length) return
+    if (taskIds.length > 200) {
+      setError('一次最多收藏 200 个任务，请减少选择')
+      return
+    }
+    const favorite = effectiveView !== 'favorite'
+    setBulkBusy(true)
+    try {
+      for (let offset = 0; offset < taskIds.length; offset += 6) {
+        await Promise.all(taskIds.slice(offset, offset + 6).map(taskId => axios.patch(`/api/tasks/${taskId}/favorite`, { favorite })))
+      }
+      if (!favorite) {
+        setSelectedKeys(new Set())
+        setSelectionUniverse(new Set())
+      }
+      await fetchTasks({ preserveLoaded: true })
+      fetchFavoriteGroups()
+      refreshViewCounts()
+      setError('')
+      setToast({ text: favorite ? `已收藏 ${taskIds.length} 个任务` : `已取消收藏 ${taskIds.length} 个任务` })
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || '批量收藏失败')
+      fetchTasks({ preserveLoaded: true })
+    } finally {
+      setBulkBusy(false)
+    }
+  })
+
+  // MOB-TASKS-B-20261203: 「失败」 view → 「全部移到回收站（N）」. The ids come from the server-side select-all of
+  // the current view (unloaded pages included); the dialog states the exact count before anything moves.
+  const trashAllFailed = useLiveCallback(async () => {
+    if (!failedView || bulkBusy) return
+    setBulkBusy(true)
+    try {
+      let taskIds
+      try {
+        const response = await axios.get('/api/tasks/selection', { params: buildSelectionParams() })
+        taskIds = (response.data.ids || []).map(Number).filter(Number.isInteger)
+      } catch (requestError) {
+        setError(requestError.response?.data?.error || '读取失败任务失败，未移动')
+        return
+      }
+      if (!taskIds.length) {
+        await fetchTasks()
+        refreshViewCounts()
+        return
+      }
+      const sample = taskIds.slice(0, 6).map(taskId => `#${taskId}`).join('、') + (taskIds.length > 6 ? ' 等' : '')
+      const confirmed = await askConfirm({
+        title: '全部移到回收站',
+        message: `将「失败」中的 ${taskIds.length} 个任务（${sample}）全部移到回收站？它们在素材库“生成历史”中的结果会暂时隐藏，可在回收站恢复。`,
+        confirmLabel: `移到回收站（${taskIds.length}）`,
+      })
+      if (!confirmed) return
+      const moved = []
+      for (let offset = 0; offset < taskIds.length; offset += 250) {
+        const response = await axios.post('/api/tasks/bulk-delete', { ids: taskIds.slice(offset, offset + 250), permanent: false })
+        ;(response.data.trashed_ids || response.data.deleted_ids || []).forEach(taskId => moved.push(Number(taskId)))
+      }
+      announceMediaStatusChange()
+      setSelectedKey(null)
+      setSelectedOverride(null)
+      await fetchTasks()
+      refreshViewCounts()
+      setError('')
+      setToast({
+        text: `已将 ${moved.length} 个失败任务移到回收站，生成历史结果已隐藏`,
+        ...(moved.length ? { actionLabel: '撤销', onAction: () => undoTrash(moved) } : {}),
+      })
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || '移到回收站失败')
+      fetchTasks({ preserveLoaded: true })
+      refreshViewCounts()
+    } finally {
+      setBulkBusy(false)
+    }
+  })
 
   const downloadSelected = useCallback(async (raw = false) => {
     const taskIds = [...selectedKeys]
@@ -1088,13 +1308,19 @@ function TaskGallery({
   }, [fetchFavoriteGroups, fetchTasks, selectedKeys])
 
   const changeView = useCallback(nextView => {
-    const targetView = !allowTrash && nextView === 'trash' ? 'all' : nextView
+    const targetView = (!allowTrash && nextView === 'trash') || (nextView === 'failed' && !isMobilePage) ? 'all' : nextView
+    // MOB-TASKS-B-20261203: 全部 / 失败 / 回收站 are exclusive on the phone page — a status filter never carries over.
+    if (isMobilePage && ['all', 'failed', 'trash'].includes(targetView)) {
+      setFilters(previous => (previous.status ? { ...previous, status: '' } : previous))
+    }
     if (targetView === effectiveView) return
     setTasks([])
     setTotal(0)
     setView(targetView)
     if (targetView !== 'favorite') setFavoriteGroup('all')
-  }, [allowTrash, effectiveView])
+  }, [allowTrash, effectiveView, isMobilePage])
+  const changeViewRef = useRef(changeView)
+  changeViewRef.current = changeView
 
   const hasSearchOrFilters = Boolean(query.trim() || activeFilters.length)
   const emptyArtKind = hasSearchOrFilters
@@ -1108,7 +1334,9 @@ function TaskGallery({
           : 'empty-tasks'
   const emptyTitle = hasSearchOrFilters
     ? '没有匹配的任务'
-    : effectiveView === 'active'
+    : failedView
+      ? '没有失败的任务'
+      : effectiveView === 'active'
       ? '没有正在生成的任务'
       : effectiveView === 'favorite'
         ? '当前收藏为空'
@@ -1126,12 +1354,16 @@ function TaskGallery({
 
   const filterFieldsContent = (
     <>
-      <label className="task-filter-field">
-        <span>状态</span>
-        <select aria-label="按任务状态筛选" value={filters.status} onChange={event => setFilters(previous => ({ ...previous, status: event.target.value }))}>
-          {STATUS_FILTER_OPTIONS.map(option => <option key={option.value || 'all'} value={option.value}>{option.label}</option>)}
-        </select>
-      </label>
+      {isMobilePage && (failedView || effectiveView === 'trash') ? null : isMobile ? (
+        <ChipGroup label="状态" testId="mobile-filter-status-chips" options={STATUS_FILTER_OPTIONS} value={filters.status} onChange={value => setFilters(previous => ({ ...previous, status: value }))} />
+      ) : (
+        <label className="task-filter-field">
+          <span>状态</span>
+          <select aria-label="按任务状态筛选" value={filters.status} onChange={event => setFilters(previous => ({ ...previous, status: event.target.value }))}>
+            {STATUS_FILTER_OPTIONS.map(option => <option key={option.value || 'all'} value={option.value}>{option.label}</option>)}
+          </select>
+        </label>
+      )}
       <label className="task-filter-field">
         <span>接口</span>
         <select aria-label="按任务端点筛选" value={filters.provider} onChange={event => setFilters(previous => ({ ...previous, provider: event.target.value }))}>
@@ -1146,12 +1378,16 @@ function TaskGallery({
           {filterOptions.models.map(model => <option key={model} value={model}>{model}</option>)}
         </select>
       </label>
-      <label className="task-filter-field">
-        <span>创建时间</span>
-        <select aria-label="按任务日期筛选" value={filters.dateRange} onChange={event => setFilters(previous => ({ ...previous, dateRange: event.target.value }))}>
-          {DATE_FILTER_OPTIONS.map(option => <option key={option.value || 'all'} value={option.value}>{option.label}</option>)}
-        </select>
-      </label>
+      {isMobile ? (
+        <ChipGroup label="创建时间" testId="mobile-filter-date-chips" options={DATE_FILTER_OPTIONS} value={filters.dateRange} onChange={value => setFilters(previous => ({ ...previous, dateRange: value }))} />
+      ) : (
+        <label className="task-filter-field">
+          <span>创建时间</span>
+          <select aria-label="按任务日期筛选" value={filters.dateRange} onChange={event => setFilters(previous => ({ ...previous, dateRange: event.target.value }))}>
+            {DATE_FILTER_OPTIONS.map(option => <option key={option.value || 'all'} value={option.value}>{option.label}</option>)}
+          </select>
+        </label>
+      )}
     </>
   )
 
@@ -1241,10 +1477,10 @@ function TaskGallery({
                 >
                   <span className="favorite-group-dot" data-color={group.color} />
                   <span className="min-w-0 flex-1 truncate">{group.name}</span>
-                  <span className="font-mono text-xs text-nexus-muted">{group.task_count || 0}</span>
+                  <span className="tabular-nums text-xs text-fg-3">{group.task_count || 0}</span>
                 </button>
                 <IconButton label={`重命名分组 ${group.name}`} onClick={() => { setEditingGroupId(group.id); setEditingGroupName(group.name) }} className="size-7"><Pencil size={11} /></IconButton>
-                <IconButton label={`删除分组 ${group.name}`} onClick={() => removeFavoriteGroup(group)} className="size-7 hover:text-nexus-red"><Trash2 size={11} /></IconButton>
+                <IconButton label={`删除分组 ${group.name}`} onClick={() => removeFavoriteGroup(group)} className="size-7 hover:text-danger"><Trash2 size={11} /></IconButton>
               </>
             )}
           </div>
@@ -1280,38 +1516,61 @@ function TaskGallery({
       data-card-size={cardSize}
       data-card-details={cardDetails}
       data-compact-mobile={isCompactMobile ? 'true' : undefined}
+      data-mobile-page={isMobilePage ? 'true' : undefined}
+      data-selection-bar={isMobilePage && selectionMode ? 'true' : undefined}
+      data-task-view={isMobilePage ? effectiveView : undefined}
       data-mode={mode}
+      data-tablet-split={isTabletSplit ? 'true' : undefined}
     >
+      <SplitListColumn split={isTabletSplit}>
       {isCompactMobile ? (
         <>
+          {typeTabs && !selectionMode && !isMobilePage && (
+            <div className="task-compact-type-row" data-testid="mobile-task-type-chips">{typeTabs}</div>
+          )}
           <div
             data-testid="mobile-compact-gallery-bar"
             className={`task-gallery-toolbar task-gallery-compact-bar liquid-glass ${selectionMode ? 'task-gallery-toolbar-selection' : ''}`}
           >
             {selectionMode ? (
               <>
-                <div data-testid="selection-summary" className="task-selection-summary task-compact-selection-summary font-mono text-xs text-nexus-text">
-                  已选 <span className="text-nexus-green">{selectedKeys.size}</span>
-                  <span className="text-nexus-muted/60">/</span>
-                  <span className="text-nexus-muted">{categoryTotal}</span>
+                {isMobilePage && (
+                  <button
+                    type="button"
+                    aria-label="退出批量选择"
+                    data-testid="task-selection-done"
+                    onClick={toggleSelectionMode}
+                    className="btn task-compact-text-btn is-done"
+                  >
+                    完成
+                  </button>
+                )}
+                <div data-testid="selection-summary" className="task-selection-summary task-compact-selection-summary tabular-nums text-xs text-fg-2">
+                  已选 <span className="text-accent">{selectedKeys.size}</span>
+                  <span className="text-fg-3/60">/</span>
+                  <span className="text-fg-3">{categoryTotal}</span>
                 </div>
                 <div className="task-compact-actions task-compact-selection-actions">
-                  <IconButton
-                    label="退出批量选择"
-                    aria-pressed={selectionMode}
-                    onClick={toggleSelectionMode}
-                    className="task-compact-icon-btn is-active"
-                  >
-                    <X size={16} />
-                  </IconButton>
-                  <IconButton
-                    label={allCategorySelected ? '取消全选' : '全选当前分类'}
-                    onClick={toggleSelectAll}
-                    disabled={selectingAll || categoryTotal === 0}
-                    className={`task-compact-icon-btn ${allCategorySelected ? 'is-active' : ''}`}
-                  >
-                    <CheckCheck size={16} className={selectingAll ? 'animate-pulse' : ''} />
-                  </IconButton>
+                  {!isMobilePage && (
+                    <IconButton
+                      label="退出批量选择"
+                      aria-pressed={selectionMode}
+                      onClick={toggleSelectionMode}
+                      className="task-compact-icon-btn is-active"
+                    >
+                      <X size={16} />
+                    </IconButton>
+                  )}
+                  {!isMobilePage && (
+                    <IconButton
+                      label={allCategorySelected ? '取消全选' : '全选当前分类'}
+                      onClick={toggleSelectAll}
+                      disabled={selectingAll || categoryTotal === 0}
+                      className={`task-compact-icon-btn ${allCategorySelected ? 'is-active' : ''}`}
+                    >
+                      <CheckCheck size={16} className={selectingAll ? 'animate-pulse' : ''} />
+                    </IconButton>
+                  )}
                   <IconButton
                     label={selectedTaskCount >= 2 && selectedTaskCount <= 4 ? '对比已选任务' : '选择 2 到 4 个任务进行对比'}
                     onClick={openSelectedComparison}
@@ -1353,7 +1612,7 @@ function TaskGallery({
                       <FolderHeart size={16} />
                     </IconButton>
                   )}
-                  {effectiveView !== 'trash' && (
+                  {!isMobilePage && effectiveView !== 'trash' && (
                     <IconButton
                       label="已选任务结果复制到文件夹"
                       onClick={moveSelectedResults}
@@ -1363,7 +1622,7 @@ function TaskGallery({
                       <FolderInput size={16} />
                     </IconButton>
                   )}
-                  {allowTrash && effectiveView === 'trash' && (
+                  {!isMobilePage && allowTrash && effectiveView === 'trash' && (
                     <IconButton
                       label="恢复已选任务"
                       onClick={restoreSelected}
@@ -1373,14 +1632,16 @@ function TaskGallery({
                       <ArchiveRestore size={16} />
                     </IconButton>
                   )}
-                  <IconButton
-                    label={allowTrash && effectiveView === 'trash' ? '彻底删除已选任务' : '将已选任务移到回收站'}
-                    onClick={deleteSelected}
-                    disabled={!selectedKeys.size}
-                    className="task-compact-icon-btn hover:text-nexus-red"
-                  >
-                    <Trash2 size={16} />
-                  </IconButton>
+                  {!isMobilePage && (
+                    <IconButton
+                      label={allowTrash && effectiveView === 'trash' ? '彻底删除已选任务' : '将已选任务移到回收站'}
+                      onClick={deleteSelected}
+                      disabled={!selectedKeys.size}
+                      className="task-compact-icon-btn hover:text-danger"
+                    >
+                      <Trash2 size={16} />
+                    </IconButton>
+                  )}
                 </div>
               </>
             ) : (
@@ -1388,23 +1649,29 @@ function TaskGallery({
                 <div className="task-compact-views" role="group" aria-label="任务视图">
                   <button
                     type="button"
-                    aria-pressed={effectiveView === 'all'}
+                    aria-pressed={effectiveView === 'all' && !failedChipActive}
+                    data-testid="task-status-chip-all"
                     onClick={() => changeView('all')}
-                    className={`task-compact-pill ${effectiveView === 'all' ? 'is-active' : ''}`}
+                    className={`task-compact-pill ${effectiveView === 'all' && !failedChipActive ? 'is-active' : ''}`}
                   >
                     <span>全部</span>
-                    {scopeReady && effectiveView === 'all' && categoryTotal > 0 && (
+                    {isMobilePage ? chipCount('all') > 0 && (
+                      <span className="task-compact-pill-count" data-testid="task-status-chip-all-count">{chipCount('all')}</span>
+                    ) : scopeReady && effectiveView === 'all' && categoryTotal > 0 && (
                       <span className="task-compact-pill-count">{categoryTotal}</span>
                     )}
                   </button>
                   <button
                     type="button"
                     aria-pressed={effectiveView === 'favorite'}
+                    data-testid="task-status-chip-favorite"
                     onClick={() => changeView('favorite')}
                     className={`task-compact-pill ${effectiveView === 'favorite' ? 'is-active' : ''}`}
                   >
                     <span>收藏</span>
-                    {scopeReady && effectiveView === 'favorite' && categoryTotal > 0 && (
+                    {isMobilePage ? chipCount('favorite') > 0 && (
+                      <span className="task-compact-pill-count" data-testid="task-status-chip-favorite-count">{chipCount('favorite')}</span>
+                    ) : scopeReady && effectiveView === 'favorite' && categoryTotal > 0 && (
                       <span className="task-compact-pill-count">{categoryTotal}</span>
                     )}
                   </button>
@@ -1423,21 +1690,51 @@ function TaskGallery({
                       <span className="task-compact-pill-count is-live">{activeIndicatorCount}</span>
                     )}
                   </button>
+                  {isMobilePage && (
+                    <button
+                      type="button"
+                      aria-pressed={failedChipActive}
+                      data-testid="task-status-chip-failed"
+                      onClick={() => changeView(failedChipActive ? 'all' : 'failed')}
+                      className={`task-compact-pill ${failedChipActive ? 'is-active' : ''}`}
+                    >
+                      <span>失败</span>
+                      {chipCount('failed') > 0 && (
+                        <span className="task-compact-pill-count is-failed" data-testid="task-status-chip-failed-count">{chipCount('failed')}</span>
+                      )}
+                    </button>
+                  )}
                   {allowTrash && (
                     <button
                       type="button"
                       aria-pressed={effectiveView === 'trash'}
+                      data-testid="task-status-chip-trash"
                       onClick={() => changeView('trash')}
                       className={`task-compact-pill ${effectiveView === 'trash' ? 'is-active' : ''}`}
                     >
                       <span>回收站</span>
-                      {scopeReady && effectiveView === 'trash' && categoryTotal > 0 && (
+                      {isMobilePage ? chipCount('trash') > 0 && (
+                        <span className="task-compact-pill-count" data-testid="task-status-chip-trash-count">{chipCount('trash')}</span>
+                      ) : scopeReady && effectiveView === 'trash' && categoryTotal > 0 && (
                         <span className="task-compact-pill-count">{categoryTotal}</span>
                       )}
                     </button>
                   )}
                 </div>
                 <div className="task-compact-actions">
+                  {isMobilePage && typeTabs && (
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-expanded={typeSheetOpen}
+                      data-testid="task-type-chip"
+                      onClick={() => setTypeSheetOpen(true)}
+                      className={`task-compact-pill task-type-chip ${typeTab && typeTab !== 'all' ? 'is-active' : ''}`}
+                    >
+                      <TaskTypeIcon type={typeTab && typeTab !== 'all' ? typeTab : 'all'} size={13} />
+                      <span>{typeTab && typeTab !== 'all' ? taskTypeLabel(typeTab) : '类型'}</span>
+                    </button>
+                  )}
                   <IconButton
                     label={compactSearchOpen ? '收起搜索' : '搜索任务'}
                     aria-expanded={compactSearchOpen}
@@ -1472,15 +1769,30 @@ function TaskGallery({
                       <span className="task-compact-dot" data-testid="mobile-compact-filter-dot" aria-hidden="true" />
                     )}
                   </IconButton>
-                  <IconButton
-                    label="批量选择任务"
-                    aria-pressed={selectionMode}
-                    data-testid="mobile-compact-select-toggle"
-                    onClick={toggleSelectionMode}
-                    className="task-compact-icon-btn"
-                  >
-                    <ListChecks size={16} />
-                  </IconButton>
+                  {isMobilePage ? (
+                    <button
+                      type="button"
+                      aria-label="批量选择任务"
+                      title="批量选择（也可长按一行）"
+                      aria-pressed={selectionMode}
+                      data-testid="mobile-compact-select-toggle"
+                      onClick={toggleSelectionMode}
+                      className="btn task-compact-text-btn"
+                    >
+                      <ListChecks size={16} aria-hidden="true" />
+                      <span>选择</span>
+                    </button>
+                  ) : (
+                    <IconButton
+                      label="批量选择任务"
+                      aria-pressed={selectionMode}
+                      data-testid="mobile-compact-select-toggle"
+                      onClick={toggleSelectionMode}
+                      className="task-compact-icon-btn"
+                    >
+                      <ListChecks size={16} />
+                    </IconButton>
+                  )}
                 </div>
               </>
             )}
@@ -1543,16 +1855,24 @@ function TaskGallery({
         </>
       ) : (
       <div className={`task-gallery-toolbar liquid-glass flex min-h-[44px] shrink-0 flex-wrap items-center gap-2 px-3 py-1 ${selectionMode ? 'task-gallery-toolbar-selection' : ''}`}>
-        <div className="task-gallery-title flex shrink-0 items-center gap-2 text-sm font-semibold text-nexus-text-light">
-          <TaskTypeIcon type={mode} />
-          {taskTypeLabel(mode)}任务
-          <span className="task-gallery-count font-mono text-xs font-normal">{categoryTotal}</span>
-        </div>
+        {typeTabs ? (
+          // UI-W1-TASKS-20261203: global task center merges its type tabs into this single toolbar row.
+          <div className="task-gallery-type-slot flex shrink-0 items-center gap-2" data-testid="task-toolbar-type-slot">
+            {typeTabs}
+            <span className="task-gallery-count tabular-nums text-xs font-normal" aria-label={`当前分类共 ${categoryTotal} 个任务`}>{categoryTotal}</span>
+          </div>
+        ) : (
+          <div className="task-gallery-title flex shrink-0 items-center gap-2 text-sm font-semibold text-fg-1">
+            <TaskTypeIcon type={mode} />
+            {taskTypeLabel(mode)}任务
+            <span className="task-gallery-count tabular-nums text-xs font-normal">{categoryTotal}</span>
+          </div>
+        )}
         {selectionMode ? (
-          <div data-testid="selection-summary" className="task-selection-summary ml-3 shrink-0 font-mono text-xs text-nexus-text">
-            已选 <span className="text-nexus-green">{selectedKeys.size}</span>
-            <span className="text-nexus-muted/60">{' / '}</span>
-            <span className="text-xs text-nexus-muted">共 {categoryTotal}</span>
+          <div data-testid="selection-summary" className="task-selection-summary ml-3 shrink-0 tabular-nums text-xs text-fg-2">
+            已选 <span className="text-accent">{selectedKeys.size}</span>
+            <span className="text-fg-3/60">{' / '}</span>
+            <span className="text-xs text-fg-3">共 {categoryTotal}</span>
           </div>
         ) : (
           <div className="task-view-segment ml-1 flex shrink-0 items-center gap-1" role="group" aria-label="任务视图">
@@ -1603,7 +1923,7 @@ function TaskGallery({
         <div className="task-gallery-toolbar-right ml-auto flex max-w-full shrink-0 items-center justify-end gap-1.5">
         {!selectionMode && (
           <div className="task-gallery-search relative w-[152px] min-w-[128px] shrink-0">
-            <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-nexus-muted" />
+            <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-fg-3" />
             <input value={query} onChange={event => setQuery(event.target.value)} aria-label="搜索任务画廊" placeholder="搜索任务 / ID" className="glass-input h-[30px] w-full pl-8 pr-2 text-xs outline-none" />
           </div>
         )}
@@ -1618,7 +1938,7 @@ function TaskGallery({
                 setLayoutMenuOpen(false)
                 setGroupMenuOpen(false)
               }}
-              className={filterMenuOpen || activeFilters.length ? 'text-nexus-cyan' : ''}
+              className={filterMenuOpen || activeFilters.length ? 'text-fg-2' : ''}
             >
               <Filter size={15} />
               {activeFilters.length > 0 && <span className="task-filter-count">{activeFilters.length}</span>}
@@ -1635,9 +1955,9 @@ function TaskGallery({
                     exit={{ opacity: 0, y: -4, scale: 0.98 }}
                   >
                     <div className="mb-3 flex items-center gap-2">
-                      <Filter size={13} className="text-nexus-cyan" />
-                      <span className="text-xs font-semibold text-nexus-text-light">筛选任务</span>
-                      <button type="button" onClick={clearFilters} disabled={!activeFilters.length} className="ml-auto text-xs text-nexus-muted hover:text-nexus-text-light disabled:opacity-35">全部清除</button>
+                      <Filter size={13} className="text-fg-2" />
+                      <span className="text-xs font-semibold text-fg-1">筛选任务</span>
+                      <button type="button" onClick={clearFilters} disabled={!activeFilters.length} className="ml-auto text-xs text-fg-3 hover:text-fg-1 disabled:opacity-35">全部清除</button>
                     </div>
                     {filterFieldsContent}
                   </motion.div>
@@ -1656,7 +1976,7 @@ function TaskGallery({
               setFilterMenuOpen(false)
               setGroupMenuOpen(false)
             }}
-            className={layoutMenuOpen ? 'text-nexus-green' : ''}
+            className={layoutMenuOpen ? 'text-accent' : ''}
           >
             <LayoutGrid size={15} />
           </IconButton>
@@ -1681,7 +2001,7 @@ function TaskGallery({
           label={selectionMode ? '退出批量选择' : '批量选择任务'}
           aria-pressed={selectionMode}
           onClick={toggleSelectionMode}
-          className={`shrink-0 ${selectionMode ? 'text-nexus-green' : ''}`}
+          className={`shrink-0 ${selectionMode ? 'text-accent' : ''}`}
         >
           {selectionMode ? <X size={15} /> : <ListChecks size={15} />}
         </IconButton>
@@ -1691,7 +2011,7 @@ function TaskGallery({
               label={allCategorySelected ? '取消全选' : '全选当前分类'}
               onClick={toggleSelectAll}
               disabled={selectingAll || categoryTotal === 0}
-              className={allCategorySelected ? 'text-nexus-green' : ''}
+              className={allCategorySelected ? 'text-accent' : ''}
             >
               <CheckCheck size={15} className={selectingAll ? 'animate-pulse' : ''} />
             </IconButton>
@@ -1699,7 +2019,7 @@ function TaskGallery({
               label={selectedTaskCount >= 2 && selectedTaskCount <= 4 ? '对比已选任务' : '选择 2 到 4 个任务进行对比'}
               onClick={openSelectedComparison}
               disabled={compareLoading || selectedTaskCount < 2 || selectedTaskCount > 4}
-              className="hover:text-nexus-cyan"
+              className="hover:text-fg-2"
             >
               <Columns3 size={15} className={compareLoading ? 'animate-pulse' : ''} />
             </IconButton>
@@ -1711,7 +2031,7 @@ function TaskGallery({
                   aria-expanded={bulkDownloadMenuOpen}
                   onClick={() => setBulkDownloadMenuOpen(open => !open)}
                   disabled={selectedTaskCount === 0}
-                  className={bulkDownloadMenuOpen ? 'text-nexus-green' : ''}
+                  className={bulkDownloadMenuOpen ? 'text-accent' : ''}
                 >
                   <Download size={15} />
                 </IconButton>
@@ -1754,7 +2074,7 @@ function TaskGallery({
                   aria-expanded={bulkGroupMenuOpen}
                   onClick={() => setBulkGroupMenuOpen(open => !open)}
                   disabled={selectedTaskCount === 0}
-                  className={bulkGroupMenuOpen ? 'text-nexus-cyan' : ''}
+                  className={bulkGroupMenuOpen ? 'text-fg-2' : ''}
                 >
                   <FolderHeart size={15} />
                 </IconButton>
@@ -1796,7 +2116,7 @@ function TaskGallery({
               label={allowTrash && effectiveView === 'trash' ? '彻底删除已选任务' : '将已选任务移到回收站'}
               onClick={deleteSelected}
               disabled={!selectedKeys.size}
-              className="hover:text-nexus-red"
+              className="hover:text-danger"
             >
               <Trash2 size={15} />
             </IconButton>
@@ -1810,12 +2130,12 @@ function TaskGallery({
 
       {!selectionMode && allowTrash && effectiveView === 'trash' && (
         <div
-          className="task-trash-strip flex min-h-10 shrink-0 flex-wrap items-center gap-2 border-b border-white/10 bg-black/25 px-3 py-1.5"
+          className="task-trash-strip flex min-h-10 shrink-0 flex-wrap items-center gap-2 border-b border-line bg-black/25 px-3 py-1.5"
           data-testid="task-trash-strip"
           role="region"
           aria-label="回收站操作"
         >
-          <span className="text-xs text-nexus-muted">
+          <span className="text-xs text-fg-3">
             {mode === 'all'
               ? '当前显示全部类型回收站；回收站中任务的「生成历史」结果已隐藏，恢复任务可重新可见。'
               : '回收站中任务的「生成历史」结果已隐藏，恢复任务可重新可见。'}
@@ -1826,9 +2146,25 @@ function TaskGallery({
         </div>
       )}
 
+      {!selectionMode && failedView && (
+        <div className="task-failed-strip" data-testid="task-failed-strip" role="region" aria-label="失败任务操作">
+          <span className="task-failed-strip-text">{scopeReady ? `共 ${categoryTotal} 个失败任务` : '正在统计失败任务…'}</span>
+          <button
+            type="button"
+            className="btn btn-secondary task-failed-trash-all"
+            data-testid="task-failed-trash-all"
+            onClick={trashAllFailed}
+            disabled={!scopeReady || categoryTotal === 0 || bulkBusy}
+          >
+            <Trash2 size={15} aria-hidden="true" />
+            全部移到回收站（{scopeReady ? categoryTotal : 0}）
+          </button>
+        </div>
+      )}
+
       {!selectionMode && activeFilters.length > 0 && (
         <div className="task-filter-strip flex h-10 shrink-0 items-center gap-2 px-3" aria-label="已应用筛选">
-          <span className="flex items-center gap-1.5 text-xs text-nexus-muted"><Filter size={11} /> 已筛选</span>
+          <span className="flex items-center gap-1.5 text-xs text-fg-3"><Filter size={11} /> 已筛选</span>
           {activeFilters.map(filter => (
             <button
               key={filter.key}
@@ -1840,18 +2176,18 @@ function TaskGallery({
               <span className="max-w-36 truncate">{filter.label}</span><X size={11} />
             </button>
           ))}
-          <button type="button" onClick={clearFilters} className="ml-auto text-xs text-nexus-muted hover:text-nexus-text-light">清除全部</button>
+          <button type="button" onClick={clearFilters} className="ml-auto text-xs text-fg-3 hover:text-fg-1">清除全部</button>
         </div>
       )}
 
       <div className="custom-scrollbar flex-1 overflow-y-auto p-3">
         {error && (
-          <div role="alert" className="mb-3 flex min-h-9 items-center gap-2 rounded border border-nexus-red/25 bg-nexus-red/10 px-3 text-xs text-nexus-red">
+          <div role="alert" className="mb-3 flex min-h-9 items-center gap-2 rounded border border-danger/25 bg-danger/10 px-3 text-xs text-danger">
             <AlertTriangle size={13} /> {error}
           </div>
         )}
         {libraryNotice && (
-          <div role="status" className="mb-3 flex min-h-9 items-center gap-2 rounded border border-white/10 bg-white/5 px-3 text-xs text-nexus-text-light" data-testid="task-library-notice">
+          <div role="status" className="mb-3 flex min-h-9 items-center gap-2 rounded border border-line bg-white/5 px-3 text-xs text-fg-1" data-testid="task-library-notice">
             {libraryNotice}
             <button type="button" aria-label="关闭提示" title="关闭提示" onClick={event => {
               const container = event.currentTarget.closest('section, aside, .flex.h-full') || document
@@ -1860,31 +2196,38 @@ function TaskGallery({
                 const target = container.querySelector('button[aria-label="刷新任务"]:not(:disabled), button[aria-label="批量选择任务"]:not(:disabled), button:not(:disabled)')
                 target?.focus({ preventScroll: true })
               })
-            }} className="ml-auto text-nexus-muted hover:text-nexus-text-light"><X size={12} /></button>
+            }} className="ml-auto text-fg-3 hover:text-fg-1"><X size={12} /></button>
           </div>
         )}
         <TaskCardList
           items={visibleItems}
           loading={showSkeleton}
-          detailed={cardDetails === 'detailed'}
+          detailed={isMobilePage || cardDetails === 'detailed'}
           showTypeBadge={showTypeBadge}
+          rowLayout={mode === 'audio'}
+          rowList={isMobilePage}
+          compactTouch={isTabletSplit}
+          activeKey={isTabletSplit ? selectedKey : null}
           selectionMode={selectionMode}
           selectedKeys={selectedKeys}
           onOpen={openItem}
           onToggleSelection={toggleSelection}
           onFavorite={toggleFavorite}
           onCancel={cancelTask}
-          onDelete={deleteTask}
+          onDelete={isMobilePage ? quickDeleteTask : deleteTask}
           onRestore={restoreTask}
           onReveal={revealTaskResults}
           onMove={moveTaskResults}
+          onLongPressSelect={isMobilePage ? enterSelectionWith : null}
+          swipeActions={isMobilePage}
+          quickTrash={isMobilePage && effectiveView !== 'trash'}
           trash={allowTrash && effectiveView === 'trash'}
         />
         {!effectiveLoading && visibleItems.length === 0 && (
           <div className="task-empty-state" data-empty-kind={emptyArtKind}>
             <TaskEmptyArt kind={emptyArtKind} className="mb-1" />
-            <div className="text-sm font-medium text-nexus-text-light">{emptyTitle}</div>
-            <div className="font-mono text-xs text-nexus-muted">{hasSearchOrFilters ? '筛选结果 0 条' : `${mode === 'all' ? '全部' : ({ image: '图片', video: '视频', audio: '音频', layer: '图层' })[mode] || ''}任务 0 条`}</div>
+            <div className="text-sm font-medium text-fg-1">{emptyTitle}</div>
+            <div className="tabular-nums text-xs text-fg-3">{hasSearchOrFilters ? '筛选结果 0 条' : `${mode === 'all' ? '全部' : ({ image: '图片', video: '视频', audio: '音频', layer: '图层' })[mode] || ''}任务 0 条`}</div>
             {hasSearchOrFilters && (
               <button type="button" onClick={clearSearchAndFilters} className="btn btn-secondary btn-sm mt-2">清除筛选</button>
             )}
@@ -1901,12 +2244,81 @@ function TaskGallery({
           </button>
         )}
       </div>
+      {isMobilePage && selectionMode && (
+        <div className="task-selection-bar" role="toolbar" aria-label="批量操作" data-testid="task-selection-bar">
+          <button type="button" className="task-selection-bar-btn" data-testid="task-selection-bar-all" onClick={toggleSelectAll} disabled={selectingAll || categoryTotal === 0} aria-pressed={allCategorySelected}>
+            <CheckCheck size={19} aria-hidden="true" className={selectingAll ? 'animate-pulse' : ''} />
+            <span>{allCategorySelected ? '取消全选' : `全选（${categoryTotal}）`}</span>
+          </button>
+          {allowTrash && effectiveView === 'trash' ? (
+            <>
+              <button type="button" className="task-selection-bar-btn" data-testid="task-selection-bar-restore" onClick={restoreSelected} disabled={selectedTaskCount === 0}>
+                <ArchiveRestore size={19} aria-hidden="true" />
+                <span>恢复{selectedTaskCount ? `（${selectedTaskCount}）` : ''}</span>
+              </button>
+              <button type="button" className="task-selection-bar-btn is-danger" data-testid="task-selection-bar-delete" onClick={deleteSelected} disabled={!selectedKeys.size}>
+                <Trash2 size={19} aria-hidden="true" />
+                <span>彻底删除{selectedKeys.size ? `（${selectedKeys.size}）` : ''}</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="task-selection-bar-btn" data-testid="task-selection-bar-favorite" onClick={favoriteSelected} disabled={selectedTaskCount === 0 || bulkBusy}>
+                <Heart size={19} aria-hidden="true" />
+                <span>{effectiveView === 'favorite' ? '取消收藏' : '收藏'}</span>
+              </button>
+              <button type="button" className="task-selection-bar-btn" data-testid="task-selection-bar-copy" onClick={moveSelectedResults} disabled={selectedTaskCount === 0 || collectingMedia}>
+                <FolderInput size={19} aria-hidden="true" />
+                <span>复制到文件夹</span>
+              </button>
+              <button type="button" className="task-selection-bar-btn is-danger" data-testid="task-selection-bar-delete" onClick={deleteSelected} disabled={!selectedKeys.size}>
+                <Trash2 size={19} aria-hidden="true" />
+                <span>移到回收站{selectedKeys.size ? `（${selectedKeys.size}）` : ''}</span>
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      </SplitListColumn>
+
+      {isTabletSplit && (
+        <div className="task-split-detail" data-testid="task-split-detail">
+          {selectedItem ? (
+            <TaskDetailModal
+              docked
+              item={selectedItem}
+              position={selectedPosition}
+              total={selectedTotal}
+              onPrevious={() => navigate(-1)}
+              onNext={() => navigate(1)}
+              onClose={() => { setSelectedKey(null); setSelectedOverride(null) }}
+              onFavorite={toggleFavorite}
+              onDelete={isMobilePage ? quickDeleteTask : deleteTask}
+              onReuse={onReuseTask}
+              onCancel={cancelTask}
+              onRetry={retryTask}
+              onRestore={restoreTask}
+              onSetGroup={toggleItemGroup}
+              onReveal={revealTaskResults}
+              onMove={moveTaskResults}
+              onUseAsReference={onUseAsReference}
+              onDecompose={onDecompose}
+              favoriteGroups={favoriteGroups}
+              trash={allowTrash && effectiveView === 'trash'}
+            />
+          ) : (
+            <div className="task-split-empty" data-testid="task-split-empty">
+              {selectedKey ? '正在载入任务详情…' : visibleItems.length ? '选择左侧任务查看详情' : '暂无任务'}
+            </div>
+          )}
+        </div>
+      )}
 
       <AnimatePresence onExitComplete={() => {
         // Open the library only after the detail has gone and returned focus, so focus lands in the library.
         if (pendingRevealRef.current) { setReveal(pendingRevealRef.current); pendingRevealRef.current = null }
       }}>
-        {selectedItem && (
+        {selectedItem && !isTabletSplit && (
           <TaskDetailModal
             item={selectedItem}
             position={selectedPosition}
@@ -1915,7 +2327,7 @@ function TaskGallery({
             onNext={() => navigate(1)}
             onClose={() => { setSelectedKey(null); setSelectedOverride(null) }}
             onFavorite={toggleFavorite}
-            onDelete={deleteTask}
+            onDelete={isMobilePage ? quickDeleteTask : deleteTask}
             onReuse={onReuseTask}
             onCancel={cancelTask}
             onRetry={retryTask}
@@ -1923,6 +2335,7 @@ function TaskGallery({
             onSetGroup={toggleItemGroup}
             onReveal={revealTaskResults}
             onMove={moveTaskResults}
+            onUseAsReference={isMobilePage ? onUseAsReference : null}
             favoriteGroups={favoriteGroups}
             trash={allowTrash && effectiveView === 'trash'}
           />
@@ -1973,6 +2386,7 @@ function TaskGallery({
           />
         )}
       </AnimatePresence>
+      <TaskToast toast={toast} onDismiss={dismissToast} />
       {isMobile && (
         <>
           <BottomSheet
@@ -1992,6 +2406,17 @@ function TaskGallery({
               {filterFieldsContent}
             </div>
           </BottomSheet>
+          {isMobilePage && typeTabs && (
+            <BottomSheet
+              open={typeSheetOpen}
+              onClose={() => setTypeSheetOpen(false)}
+              title="任务类型"
+              height="auto"
+              testId="mobile-task-type-sheet"
+            >
+              <div className="task-mobile-type-sheet">{typeTabs}</div>
+            </BottomSheet>
+          )}
           <BottomSheet
             open={layoutMenuOpen}
             onClose={() => setLayoutMenuOpen(false)}
@@ -2056,7 +2481,10 @@ const MemoTaskGallery = React.memo(TaskGallery)
 
 export { TaskGallery }
 
-export default function TaskGalleryBoundary({ mode, showTypeBadge = false, allowTrash = false, compactMobile = false, refreshToken, onReuseTask }) {
+export default function TaskGalleryBoundary({ mode, showTypeBadge = false, allowTrash = false, compactMobile = false, refreshToken, onReuseTask, typeTab = null, onTypeTabChange, initialView = 'all', mobilePage = false, onUseAsReference = null, onDecompose = null }) {
   const reuseTask = useLiveCallback(onReuseTask)
-  return <MemoTaskGallery mode={mode} showTypeBadge={showTypeBadge} allowTrash={allowTrash} compactMobile={compactMobile} refreshToken={refreshToken} onReuseTask={reuseTask} />
+  const changeTypeTab = useLiveCallback(onTypeTabChange || (() => {}))
+  const useAsReference = useLiveCallback(onUseAsReference || (() => false))
+  const decompose = useLiveCallback(onDecompose || (() => {}))
+  return <MemoTaskGallery mode={mode} showTypeBadge={showTypeBadge} allowTrash={allowTrash} compactMobile={compactMobile} refreshToken={refreshToken} onReuseTask={reuseTask} typeTab={typeTab} onTypeTabChange={changeTypeTab} initialView={initialView} mobilePage={mobilePage} onUseAsReference={onUseAsReference ? useAsReference : null} onDecompose={onDecompose ? decompose : null} />
 }

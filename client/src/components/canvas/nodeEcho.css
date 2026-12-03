@@ -1,11 +1,11 @@
 /* NODE-ECHO-20261115 / STUDIO-MONO-CANVAS-20261202: latest-task echo in the node footer (task number · duration · cost) and the
    failure-class actions. Neutral text, titanium white only on the focused/hovered task link; 1px hairlines. */
-.canvas-studio .cv-node-echo { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; min-width: 0; max-width: 78%; overflow: hidden; white-space: nowrap; font-size: 12px; line-height: 20px; color: var(--cv-secondary); font-variant-numeric: tabular-nums; }
+.canvas-studio .cv-node-echo { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; min-width: 0; max-width: 78%; overflow: hidden; white-space: nowrap; font-size: var(--fs-caption); line-height: 20px; color: var(--cv-secondary); font-variant-numeric: tabular-nums; }
 .canvas-studio .cv-node-echo > * { flex-shrink: 0; }
 .canvas-studio .cv-node-echo > :last-child { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .canvas-studio .cv-node-echo-item + .cv-node-echo-item::before, .canvas-studio .cv-node-echo-task + .cv-node-echo-item::before { content: '·'; margin-right: 6px; color: var(--cv-border-strong); }
 .canvas-studio .cv-node-echo-item.is-unknown { color: var(--cv-warning); }
-.canvas-studio .cv-node-echo-task { all: unset; box-sizing: border-box; cursor: pointer; padding: 0 4px; height: 18px; line-height: 16px; border: 1px solid var(--cv-border); border-radius: 6px; color: var(--cv-text); font-size: 12px; }
+.canvas-studio .cv-node-echo-task { all: unset; box-sizing: border-box; cursor: pointer; padding: 0 4px; height: 18px; line-height: 16px; border: 1px solid var(--cv-border); border-radius: var(--r-sm); color: var(--cv-text); font-size: var(--fs-caption); }
 .canvas-studio .cv-node-echo-task:hover { border-color: var(--cv-green); color: var(--cv-green); }
 .canvas-studio .cv-node-echo-task:focus-visible { outline: 2px solid var(--cv-focus); outline-offset: 1px; }
 .canvas-studio .cv-node:not(.cv-node-sized) .cv-node-echo { max-width: 100%; margin-top: 4px; }

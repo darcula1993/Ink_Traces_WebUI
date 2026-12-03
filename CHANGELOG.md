@@ -1,5 +1,47 @@
 # Changelog
 
+## 2.7.0 - 2026-12-03
+
+UI quality release from the 12-03 desktop/mobile UI, color and interaction-flow audit: an app-style phone/tablet redesign (bottom tabs + unified creation stream), Scheme A "Titanium Refined" token system with solid docks and floating glass, canvas chain-building and shortcut fixes, Task Center failure recovery parity, phone task quick actions, Asset Library workflow upgrades, mobile/tablet touch sizing, plus reference-image EXIF orientation fixes.
+
+- **App-Style Mobile & Tablet Redesign**:
+  - Phones use five bottom tabs — Create / Canvas / Library / Tasks / Me (Create first, no home page); Image, Video and Audio merge into Create with a type segment; Library, Tasks and Me are full pages; Layer Studio opens from result details or Me.
+  - Create shows the result stream (server order, running tasks on top) and a docked input (reference strip, prompt, parameter chips, cost, single Generate) on one screen; no Create/Results switch and no jump after submit; the prompt enters a compose mode above the keyboard; the dock collapses to one row while scrolling.
+  - Full-screen result viewer with Reuse parameters / Use as reference / Decompose layers / Favorite / Save, Copy to folder and Move to trash in "…", swipe between outputs and pull down to close; failed tasks "fill back" without retrying; Task details on phone and tablet can add a result as a reference (limit-checked, never generates).
+  - Phone canvas is light editing: bottom node edit card, "Add reference → pick node or asset" instead of dragging wires, add-node sheet that auto-wires without running, read-only groups/batch run/version compare, persistent fit control and a node list view.
+  - Tablets (and touch devices up to 1024px) share one layout in both orientations: an 80px left rail (expandable on touch landscape), Create as input card above a 4-column result grid with the only Generate inside the card, Tasks list + docked detail, Library folder tree + grid, result detail with a 300px side panel; the canvas keeps full editing with one rail, a collapsible 320px properties panel, a 44px bottom dock and long-press-then-drag marquee.
+  - Supersedes the 12-02 Create/Results tabs, the 12-02 tablet single-row header and the earlier tablet drawer-footer generate button.
+- **Phone Task Quick Actions**:
+  - "Failed" is its own view with a "Move all to trash (N)" action that covers every failed task, unloaded pages included (confirmed, batched, undoable); Failed and Trash never mix, and counts come from the server.
+  - Long-press a row to start multi-select (check circles on rows, labeled bottom action bar); swipe left for Favorite / Trash; swipe between tasks in the detail view; 44px targets.
+  - A single move to trash (swipe, "…" or the task detail button, on phone and tablet) happens at once with an 8-second Undo; bulk moves still confirm and permanent deletion still shows the impact preview; desktop keeps its confirmation.
+  - Trashed tasks show a "Result in trash" placeholder instead of broken media (no hidden-media requests) and only offer Restore / Delete permanently; download, subtitles, locate, copy, decompose and reference actions are hidden until restored.
+- **Scheme A "Titanium Refined" Visual System**:
+  - Rebuilt design tokens as 5 surface levels (`#08080a / #131315 / #1c1c1e / #262628 / #313133`) and 4 text levels (`#f4f4f6 / #cacacd / #98989b / #6c6c6f`), all text tiers meeting WCAG AA on every surface; removed the purple cast from the gray ramp.
+  - Docked chrome (header, canvas rails/topbar/properties, list columns, sidebars) is now solid with no `backdrop-filter`; glass is reserved for floating layers (modals, popovers, menus, drawers) at `saturate(118%)`, with `prefers-reduced-transparency` fallback; mobile/tablet `BottomSheet` uses an opaque surface.
+  - Distinct visual languages for primary button (solid porcelain), selection (surface-4 + 2px indicator, no white outline), focus (2px solid ring) and hover; 8px control radius.
+  - Converged hard-coded values site-wide: hex colors 1039→72 (semantic/port colors only), white rgba 1225→0, radius literals 654→31, font-size literals 741→23, nothing below 11px; replaced misleading `nexus-*` utilities with semantic names; unified `--font-sans` with Chinese fallbacks; neutralized the trash empty-state illustration.
+  - Canvas media port colors (Image `#34D399`, Video `#7DD3F5`, Audio `#A47CF3`) and semantic status colors unchanged.
+- **Canvas Interaction Flow**:
+  - Shortcuts (undo/redo, copy/paste, delete) work whenever focus is not in a text field; Enter on a selected node edits its prompt; Shift+Enter in a prompt moves focus to the node's generate button (never generates).
+  - Adding a downstream node from a node with results places it to the right and wires it as reference 1; dragging an output port to empty space opens a create-node menu. Wiring never triggers generation.
+  - New generation nodes prefer the most recently used provider on the same canvas (falling back to the per-type last choice); first/last-frame mode no longer auto-creates node groups; audio reference badge overlap fixed; phones auto-fit the canvas on entry without overwriting the saved viewport; stage focus ring only for keyboard navigation.
+- **Task Center & Standalone Pages**:
+  - Failure details share the canvas decoding: Chinese reasons, quick fixes that prefill corrected parameters on the target page (never auto-submit), "reuse parameters (confirm)" and "back to canvas node"; restore/move-to-trash toasts with View/Undo.
+  - Single-row desktop toolbar, compact audio result rows, lighter phone result cards with actions in "…"/long-press, chip filters, 44px detail actions; Layer Studio supports Ctrl/⌘+Z / Shift+Z / Y.
+  - Standalone Image/Video/Audio generate buttons sit at the bottom of the right parameter column next to the cost estimate ("生成图片/生成视频/生成音频", with a "前往接口管理" shortcut when the provider is unavailable); the canvas hides the duplicate header library/prompt entries; header mode switch is a single Tab stop.
+- **Global Asset Library**:
+  - One-click upload into the current folder with auto-select; layered Esc; "加入角色卡…" for single and batch selections and "设为角色声音…" for audio via existing character APIs; reference pickers hide management actions.
+  - Folder tree reordered (All → Root with user folders → Generation History → Character Cards) with the character-card entry merged into the tree; wider folder column, single-line names with tooltips on desktop.
+- **Mobile & Tablet Touch Sizing**:
+  - Fixed specificity conflicts that shrank mobile menus/actions to 28px (now 44–48px); tooltips only on keyboard focus on touch devices; 390px prompt headers no longer wrap; touch devices use the tablet layout up to 1024px; tablet header, dock and drawers meet 40–44px targets; long-press menus use bottom sheets. Sub-44px targets across audited flows dropped from 586 to 344 (sub-40px from 524 to 70).
+- **Reference Image EXIF Orientation**:
+  - Applied EXIF orientation across uploads, thumbnails (with stale-cache self-healing), workspace conversion, Ark/Cupsy reference preparation, layer decomposition and PNG info; Cupsy baked formats preserved under profile scope and non-RGB ICC profiles dropped.
+- **Fixes & Tests**:
+  - Cost ledger closes reliably on Esc right after saving/clearing a budget threshold.
+  - Canvas double-click focus measures the surface content box; Shift/Ctrl/⌘ clicks no longer count toward a double-click focus.
+  - Repaired 80+ pre-existing canvas/UI browser-test failures (scoped node selectors, updated stale assertions, deterministic waits) plus the character-library context-menu spec; Tailwind no longer scans `client/tests`, removing a build-time CSS warning.
+
 ## 2.6.1 - 2026-12-03
 
 Scene-aware Seedance 2.5 video edit auto-duration linkage, nested `角色卡` submenu in `@` prompt mentions, and full `@` character-card parity across standalone Image, Video, and Audio subpages.

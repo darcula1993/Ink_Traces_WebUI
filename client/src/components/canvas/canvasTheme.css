@@ -1,29 +1,32 @@
-/* STUDIO-MONO-CANVAS-20261202: Pure Studio Monochrome smoked-graphite Liquid Glass canvas theme.
+/* STUDIO-MONO-CANVAS-20261202 + UI-W1-TOKENS-20261203: canvas theme on the scheme-A token base.
  * Layout geometry belongs to canvas.css; no per-node backdrop blur (60fps rule).
+ * Docked chrome (rail, pinned rail panel, sidebar, topbar, desktop properties panel) is solid
+ * --surface-dock without backdrop-filter; floating pills, menus, popovers and dialogs keep glass.
+ * Nodes sit one level above the docks (--surface-2 vs --surface-1).
  * Import after canvas.css/sidebar.css. All rules stay within the canvas studio.
  */
 .canvas-studio {
-  --cv-bg: var(--bg, #08080a);
-  --cv-surface: var(--surface-1, #0b0b0e);
-  --cv-glass: var(--overlay-fill, rgba(9, 9, 12, .72));
-  --cv-glass-strong: var(--overlay-fill, rgba(9, 9, 12, .72));
-  --cv-node-fill: #111115;
-  --cv-glass-solid: var(--surface-solid, #111115);
-  --cv-popover-solid: var(--surface-raised, #18181f);
-  --cv-field: var(--field, rgba(255, 255, 255, .045));
-  --cv-border: var(--border, rgba(255, 255, 255, .085));
-  --cv-border-strong: var(--border-strong, rgba(255, 255, 255, .15));
-  --cv-text: var(--text, #f5f5f7);
-  --cv-secondary: var(--text-2, #a3a3ad);
-  --cv-green: #f4f4f6;
-  --cv-focus: #f4f4f6;
-  --cv-green-soft: rgba(255, 255, 255, .12);
-  --cv-green-rim: rgba(255, 255, 255, .30);
-  --cv-green-hover: rgba(255, 255, 255, .07);
-  --cv-ring-focus: 0 0 0 2px rgba(255, 255, 255, .32);
-  --cv-on-accent: #09090b;
-  --cv-danger: var(--danger, #f87171);
-  --cv-warning: var(--warning, #fbbf24);
+  --cv-bg: var(--bg);
+  --cv-surface: var(--surface-1);
+  --cv-glass: var(--overlay-fill);
+  --cv-glass-strong: var(--overlay-fill);
+  --cv-node-fill: var(--surface-2);
+  --cv-glass-solid: var(--surface-1);
+  --cv-popover-solid: var(--surface-3);
+  --cv-field: var(--field);
+  --cv-border: var(--border);
+  --cv-border-strong: var(--border-strong);
+  --cv-text: var(--text);
+  --cv-secondary: var(--text-2);
+  --cv-green: var(--accent);
+  --cv-focus: var(--focus-ring-color);
+  --cv-green-soft: var(--white-a12);
+  --cv-green-rim: var(--white-a30);
+  --cv-green-hover: var(--state-hover-bg);
+  --cv-ring-focus: var(--ring-focus);
+  --cv-on-accent: var(--on-accent);
+  --cv-danger: var(--danger);
+  --cv-warning: var(--warning);
   --cv-glass-shadow: var(--glass-float-shadow);
   background: transparent;
   color: var(--cv-text);
@@ -31,65 +34,71 @@
 }
 
 .canvas-studio ::selection {
-  background: rgba(255, 255, 255, .24);
-  color: #ffffff;
+  background: var(--white-a20);
+  color: var(--text-1);
 }
 
 .canvas-studio .cv-surface {
-  border-radius: var(--glass-radius, 14px);
-  border: 1px solid rgba(255, 255, 255, .08);
-  background-color: #08080a;
-  background-image: radial-gradient(rgba(255, 255, 255, .075) 1px, transparent 1px);
+  border-radius: var(--glass-radius);
+  border: 1px solid var(--border);
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--white-a08) 1px, transparent 1px);
 }
 
-/* Rounded translucent glass sidebar & topbar chrome. */
-.canvas-studio .cv-sidebar {
-  background: var(--glass-panel-bg);
-  border-color: var(--glass-rim);
+/* Docked chrome is solid (user 12-03): rail, pinned rail panel, sidebar, desktop properties panel.
+ * The topbar rule lives further below (.cv-topbar) and uses the same dock tokens. */
+.canvas-studio .cv-sidebar,
+.canvas-studio .cv-rail,
+.canvas-studio .cv-rail-panel-shell.is-pinned .cv-rail-panel,
+.canvas-studio .cv-layout > .cv-properties {
+  background: var(--surface-dock);
+  border-color: var(--dock-rim);
   color: var(--cv-text);
-  box-shadow: var(--glass-panel-shadow);
+  box-shadow: var(--dock-shadow);
+  -webkit-backdrop-filter: var(--dock-filter);
+  backdrop-filter: var(--dock-filter);
 }
 
 /* Floating canvas tool pills: Liquid Glass. */
 .canvas-studio :is(.cv-tools, .cv-bottom, .cv-image-toolbar) {
-  border-radius: var(--glass-radius, 14px);
-  background: var(--glass-pill-bg);
-  border-color: var(--glass-rim);
+  border-radius: var(--glass-radius);
+  background: var(--glass-float-pill-bg);
+  border-color: var(--glass-float-rim);
   color: var(--cv-text);
   box-shadow: var(--glass-pill-shadow);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-float-blur);
+  backdrop-filter: var(--glass-float-blur);
 }
 
 /* Floating menus & popovers: Liquid Glass. */
 .canvas-studio :is(.cv-node-panel, .cv-context-menu, .cv-sidebar-menu,
   .cv-history-popover, .cv-tree-editor, .cv-parameters-popover) {
   background: var(--glass-float-bg);
-  border-color: var(--glass-rim);
+  border-color: var(--glass-float-rim);
   color: var(--cv-text);
   box-shadow: var(--glass-float-shadow);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-float-blur);
+  backdrop-filter: var(--glass-float-blur);
 }
 
 /* Canvas modals & viewers: unified Liquid Glass dialog surface. */
 .canvas-studio :is(.cv-delete-dialog, .cv-shortcut-help, .cv-media-viewer, .cv-studio-overlay > div) {
-  background: var(--glass-modal-bg);
-  border-color: var(--glass-rim);
+  background: var(--glass-float-modal-bg);
+  border-color: var(--glass-float-rim);
   color: var(--cv-text);
   box-shadow: var(--glass-float-shadow);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-float-blur);
+  backdrop-filter: var(--glass-float-blur);
 }
 
 .canvas-studio :is(.cv-connection-note, .cv-multi-selection) {
-  border-radius: 12px;
-  background: var(--glass-pill-bg);
-  border-color: var(--glass-rim);
+  border-radius: var(--r-xl);
+  background: var(--glass-float-pill-bg);
+  border-color: var(--glass-float-rim);
   color: var(--cv-text);
   box-shadow: var(--glass-pill-shadow);
-  -webkit-backdrop-filter: var(--glass-blur-soft);
-  backdrop-filter: var(--glass-blur-soft);
+  -webkit-backdrop-filter: var(--glass-float-blur-soft);
+  backdrop-filter: var(--glass-float-blur-soft);
 }
 
 .canvas-studio :is(.cv-studio-overlay, .cv-media-overlay) {
@@ -129,7 +138,7 @@
 .canvas-studio button:where(:not(.btn)):hover:not(:disabled) {
   background-color: var(--btn-fill-hover);
   border-color: var(--btn-rim-hover);
-  color: #f5f5f7;
+  color: var(--btn-text);
 }
 
 .canvas-studio button:where(:not(.btn)):active:not(:disabled) {
@@ -143,8 +152,22 @@
 }
 
 .canvas-studio button:where(:not(.btn)):focus-visible {
-  outline: 2px solid rgba(255, 255, 255, .48);
+  outline: 2px solid var(--white-a40);
   outline-offset: 1px;
+}
+
+/* UI-W2-SIGNOFF-FIX P2-1: the stage is focused by script on node clicks (Chrome then reports :focus-visible), so a 2px
+   white outline round the whole stage stacked with the node's selection ring. Keep a faint inner rim instead: still
+   visible for keyboard users, but never reads as a selection or collides with node rings. */
+/* UI-W2-CANVAS-FOCUS-20261203: keyboard focus gets the full 2px ring (inset, the stage fills its area); after pointer
+   input (data-focus-mode=pointer, set in CanvasStudio) script focus shows nothing, so it never stacks with node rings. */
+.canvas-studio .cv-surface[tabindex]:not(.btn):focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+  box-shadow: none;
+}
+.canvas-studio .cv-surface[tabindex][data-focus-mode="pointer"]:not(.btn):focus-visible {
+  outline: none;
 }
 
 .canvas-studio :is(.cv-tools, .cv-bottom, .cv-sidebar-menu, .cv-sidebar) button:where(:not(.btn)) {
@@ -160,13 +183,13 @@
   .cv-sidebar-tabs button:where(:not(.btn))[aria-selected=true], .cv-sidebar-node.is-selected,
   .cv-tree-folder.is-selected, .cv-tree-asset-row.is-selected, .cv-candidates button:where(:not(.btn))[aria-pressed=true]) {
   background-color: var(--cv-green-soft);
-  color: #ffffff;
+  color: var(--text-1);
   border-color: var(--cv-green-rim);
   box-shadow: none;
 }
 
 .canvas-studio :is(.cv-sidebar-node:hover:not(.is-selected), .cv-sidebar .cv-tree-folder:hover) {
-  background-color: rgba(255, 255, 255, .04);
+  background-color: var(--white-a04);
 }
 
 .canvas-studio .cv-sidebar :is(.cv-sidebar-node-main, .cv-folder-name) {
@@ -198,22 +221,22 @@
 .canvas-studio .cv-node {
   background: var(--cv-node-fill);
   color: var(--cv-text);
-  border-color: rgba(255, 255, 255, .11);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, .52), inset 0 1px 0 rgba(255, 255, 255, .07);
+  border-color: var(--border);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .52), inset 0 1px 0 var(--white-a08);
 }
 
 .canvas-studio .cv-node.is-generating {
-  border-color: rgba(255, 255, 255, .42);
+  border-color: var(--white-a40);
 }
 
 .canvas-studio .cv-node.is-selected {
   border-color: var(--cv-focus);
-  box-shadow: 0 0 0 1px var(--cv-focus), 0 12px 32px rgba(0, 0, 0, .56), inset 0 1px 0 rgba(255, 255, 255, .12);
+  box-shadow: 0 0 0 1px var(--cv-focus), 0 12px 32px rgba(0, 0, 0, .56), inset 0 1px 0 var(--white-a12);
 }
 
 /* Media pixels stay 100% pure neutral: theme tint must not change a creator's preview. */
 .canvas-studio :is(.cv-media, .cv-media-empty) {
-  background-color: #060608;
+  background-color: var(--stage);
   border-color: var(--cv-border);
 }
 
@@ -227,7 +250,7 @@
 }
 
 .canvas-studio .cv-port::after {
-  background: #8b8f95;
+  background: var(--text-3);
   box-shadow: 0 0 0 2px var(--surface-1);
 }
 
@@ -241,27 +264,27 @@
 }
 
 .canvas-studio .cv-edge.selected {
-  stroke: #ffffff;
+  stroke: var(--text-1);
 }
 
 .canvas-studio .cv-edge-flow {
-  stroke: rgba(255, 255, 255, .75);
+  stroke: var(--text-2);
   filter: none;
 }
 
 .canvas-studio .cv-selection-box {
-  border-color: rgba(255, 255, 255, .48);
-  background: rgba(255, 255, 255, .09);
+  border-color: var(--white-a40);
+  background: var(--white-a10);
 }
 
 .canvas-studio :is(.cv-reference-role) {
-  background: #f4f4f6;
-  color: var(--cv-on-accent, #09090b);
+  background: var(--accent);
+  color: var(--cv-on-accent, var(--on-accent));
 }
 
 .canvas-studio .cv-reference-number {
   background: rgba(0, 0, 0, .72);
-  color: #f4f5f6;
+  color: var(--text-1);
 }
 
 .canvas-studio :is(.cv-node-kind, .cv-node-text, .cv-node-status, .cv-save-state, .cv-panel-params label, .cv-hint,
@@ -305,24 +328,24 @@
 
 /* Rounded surfaces share the Liquid Glass geometry without shifting layout boxes. */
 .canvas-studio .cv-sidebar {
-  border-radius: var(--glass-radius, 14px);
+  border-radius: var(--glass-radius);
 }
 
 .canvas-studio .cv-node {
-  border-radius: 12px;
+  border-radius: var(--r-xl);
 }
 
 .canvas-studio :is(.cv-delete-dialog, .cv-shortcut-help, .cv-media-viewer, .cv-studio-overlay > div) {
-  border-radius: var(--glass-radius, 14px);
+  border-radius: var(--glass-radius);
 }
 
 .canvas-studio :is(.cv-node-panel, .cv-context-menu, .cv-sidebar-menu, .cv-history-popover,
   .cv-tree-editor, .cv-parameters-popover) {
-  border-radius: var(--glass-radius, 14px);
+  border-radius: var(--glass-radius);
 }
 
 .canvas-studio :is(.cv-tools, .cv-bottom, .cv-image-toolbar) {
-  border-radius: var(--glass-radius, 14px);
+  border-radius: var(--glass-radius);
 }
 
 .canvas-studio :is(.cv-sidebar-tabs, .cv-sidebar-search, .cv-reference-thumb) {
@@ -330,7 +353,7 @@
 }
 
 .canvas-studio :is(input, select, textarea) {
-  border-radius: 8px;
+  border-radius: var(--r-md);
 }
 
 .canvas-studio button:where(:not(.btn)) {
@@ -346,22 +369,22 @@
 }
 
 .canvas-studio .cv-node-head {
-  border-radius: 11px 11px 0 0;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
 }
 
 .canvas-studio .cv-video-node-footer {
-  border-radius: 0 0 11px 11px;
+  border-radius: 0 0 var(--r-xl) var(--r-xl);
 }
 
 .canvas-studio input[type=checkbox] {
-  border-radius: 4px;
+  border-radius: var(--r-xs);
 }
 
 /* Output settings popover keeps crisp contrast over nodes with denser modal glass. */
 .canvas-studio .cv-parameters-popover.cv-output-parameters {
-  background: var(--glass-modal-bg);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: var(--glass-float-modal-bg);
+  -webkit-backdrop-filter: var(--glass-float-blur);
+  backdrop-filter: var(--glass-float-blur);
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -380,7 +403,7 @@
 @media (prefers-reduced-transparency: reduce) {
   .canvas-studio {
     --cv-glass: var(--cv-glass-solid);
-    --cv-field: #111116;
+    --cv-field: var(--surface-1);
     --cv-node-fill: var(--cv-glass-solid);
     --cv-glass-strong: var(--cv-glass-solid);
   }
@@ -418,9 +441,9 @@
 
 @media (prefers-contrast: more) {
   .canvas-studio {
-    --cv-border: rgba(255, 255, 255, .3);
-    --cv-border-strong: rgba(255, 255, 255, .5);
-    --cv-secondary: #cfd1d4;
+    --cv-border: var(--white-a30);
+    --cv-border-strong: var(--white-a60);
+    --cv-secondary: var(--text-2);
     --cv-glass: var(--cv-glass-solid);
     --cv-glass-strong: var(--cv-glass-solid);
     --cv-node-fill: var(--cv-glass-solid);
@@ -438,12 +461,12 @@
 /* The mention menu is portalled to body; opt in only from the canvas caller. */
 .prompt-mention-menu.cv-mention-menu {
   background: var(--glass-float-bg);
-  border-color: var(--glass-rim);
-  border-radius: 12px;
+  border-color: var(--glass-float-rim);
+  border-radius: var(--r-xl);
   color: var(--text);
   box-shadow: var(--glass-float-shadow);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-float-blur);
+  backdrop-filter: var(--glass-float-blur);
 }
 
 .cv-mention-menu .prompt-mention-option {
@@ -452,11 +475,11 @@
 }
 
 .cv-mention-menu .prompt-mention-option[aria-selected=true] {
-  background: rgba(255, 255, 255, .12);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .30);
+  background: var(--white-a12);
+  box-shadow: inset 0 0 0 1px var(--white-a30);
 }
 
-.cv-mention-menu .text-nexus-muted {
+.cv-mention-menu .text-fg-3 {
   color: var(--text-2);
 }
 
@@ -534,45 +557,45 @@
 
 /* CANVAS-UX-20261112: one-row top bar,readable failures,stale markers. */
 .cv-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.canvas-studio .cv-topbar { height: 44px; min-height: 44px; margin: 0 0 var(--glass-gap, 8px) 0; padding: 0 14px; border: 1px solid var(--glass-rim); border-radius: var(--glass-radius, 14px); background: var(--glass-bar-bg); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-panel-shadow); flex-wrap: nowrap; gap: 8px; min-width: 0; }
+.canvas-studio .cv-topbar { height: 44px; min-height: 44px; margin: 0 0 var(--glass-gap) 0; padding: 0 14px; border: 1px solid var(--glass-rim); border-radius: var(--glass-radius); background: var(--surface-dock-bar); -webkit-backdrop-filter: var(--dock-filter); backdrop-filter: var(--dock-filter); box-shadow: var(--dock-shadow); flex-wrap: nowrap; gap: 8px; min-width: 0; }
 .canvas-studio .cv-topbar .cv-project-name { min-width: 80px; min-height: 30px; height: 30px; padding: 2px 8px; flex: 0 1 320px; text-overflow: ellipsis; }
-.canvas-studio .cv-topbar .cv-save-state { flex-shrink: 0; max-width: none; white-space: nowrap; font-size: 12px; }
+.canvas-studio .cv-topbar .cv-save-state { flex-shrink: 0; max-width: none; white-space: nowrap; font-size: var(--fs-caption); }
 .canvas-studio .cv-edit-tools { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
-.canvas-studio .cv-retry-save { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--cv-warning); border-color: var(--cv-warning); font-size: 12px; }
+.canvas-studio .cv-retry-save { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--cv-warning); border-color: var(--cv-warning); font-size: var(--fs-caption); }
 .canvas-studio .cv-more-menu button:where(:not(.btn)),.cv-sidebar-menu.cv-more-menu button:where(:not(.btn)) { display: flex; align-items: center; gap: 8px; width: 100%; }
-.cv-sidebar-menu.cv-more-menu kbd { margin-left: auto; padding-left: 16px; font-family: var(--font-mono, monospace); font-size: 12px; color: var(--cv-secondary); }
+.cv-sidebar-menu.cv-more-menu kbd { margin-left: auto; padding-left: 16px; font-family: var(--font-mono, monospace); font-size: var(--fs-caption); color: var(--cv-secondary); }
 .canvas-studio .cv-bottom button:where(:not(.btn)) { display: inline-flex; align-items: center; gap: 5px; }
-.canvas-studio .cv-task-failure { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid rgba(248, 113, 113, .38); border-radius: var(--r-md); background: var(--danger-soft); color: var(--cv-danger); font-size: 12px; flex-shrink: 0; }
+.canvas-studio .cv-task-failure { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid rgba(248, 113, 113, .38); border-radius: var(--r-md); background: var(--danger-soft); color: var(--cv-danger); font-size: var(--fs-caption); flex-shrink: 0; }
 .canvas-studio .cv-task-failure.is-unknown { border-color: rgba(251, 191, 36, .48); background: rgba(251, 191, 36, .10); color: var(--cv-warning); }
 .canvas-studio .cv-task-failure { gap: 2px; padding: 6px 10px; }
 .canvas-studio .cv-task-failure strong span { font-weight: 400; }
 .canvas-studio .cv-task-failure p { margin: 0; color: var(--cv-text); white-space: pre-wrap; word-break: break-word; max-height: 40px; overflow: auto; }
 .canvas-studio .cv-task-check { display: flex; align-items: center; gap: 8px; color: var(--cv-secondary); }
-.canvas-studio .cv-task-check button:where(:not(.btn)) { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 8px; }
-.canvas-studio .cv-stale-notice { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid rgba(251, 191, 36, .45); border-radius: 10px; color: var(--cv-warning); font-size: 12px; flex-shrink: 0; }
-.canvas-studio .cv-stale-notice button:where(:not(.btn)) { margin-left: auto; white-space: nowrap; font-size: 12px; padding: 2px 8px; }
-.canvas-studio .cv-node-stale { position: absolute; top: 40px; right: 10px; z-index: 3; padding: 2px 8px; border: 1px solid rgba(251, 191, 36, .50); border-radius: 999px; background: rgba(17, 17, 21, .92); color: var(--cv-warning); font-size: 12px; pointer-events: none; }
+.canvas-studio .cv-task-check button:where(:not(.btn)) { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-caption); padding: 2px 8px; }
+.canvas-studio .cv-stale-notice { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid rgba(251, 191, 36, .45); border-radius: var(--r-md); color: var(--cv-warning); font-size: var(--fs-caption); flex-shrink: 0; }
+.canvas-studio .cv-stale-notice button:where(:not(.btn)) { margin-left: auto; white-space: nowrap; font-size: var(--fs-caption); padding: 2px 8px; }
+.canvas-studio .cv-node-stale { position: absolute; top: 40px; right: 10px; z-index: 3; padding: 2px 8px; border: 1px solid rgba(251, 191, 36, .50); border-radius: var(--r-pill); background: rgba(17, 17, 21, .92); color: var(--cv-warning); font-size: var(--fs-caption); pointer-events: none; }
 .canvas-studio .cv-node-status.is-unknown { color: var(--cv-warning); }
 .canvas-studio .cv-run-selected { display: inline-flex; align-items: center; gap: 5px; }
 .canvas-studio .cv-alert.cv-alert-stack{flex-direction:column;align-items:flex-start;gap:4px}
 .canvas-studio .cv-alert.cv-alert-stack button:where(:not(.btn)){align-self:flex-end}
 
 /* UI-ITER-R1 #1/#8: readable node text, low-zoom LOD, media-area task states. */
-.canvas-studio .cv-node-title { font-size: 14px; }
-.canvas-studio .cv-node :is(.cv-node-kind, .cv-node-status, .cv-video-estimate) { font-size: 12px; }
+.canvas-studio .cv-node-title { font-size: var(--fs-body); }
+.canvas-studio .cv-node :is(.cv-node-kind, .cv-node-status, .cv-video-estimate) { font-size: var(--fs-caption); }
 /* Below LOD_ZOOM (12px would render under 10px) keep only the title and the media state. */
 .canvas-studio .cv-world.is-lod-low .cv-node :is(.cv-node-kind, .cv-node-status, .cv-video-estimate, .cv-media-state-reason, .cv-media-state-elapsed, .cv-media-empty > span) { visibility: hidden; }
-.canvas-studio .cv-world.is-lod-low .cv-node-title { font-size: max(16px, calc(10px / var(--cv-zoom, 1))); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* L2: >=10px on screen */
+.canvas-studio .cv-world.is-lod-low .cv-node-title { font-size: max(var(--fs-title), calc(var(--fs-micro) / var(--cv-zoom, 1))); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* L2: >=10px on screen */
 .canvas-studio .cv-media-state { position: relative; z-index: 2; gap: 4px; padding: 8px 12px; text-align: center; }
-.canvas-studio .cv-media-state strong { font-size: 14px; font-weight: 600; }
-.canvas-studio .cv-media-state-reason { font-size: 12px; line-height: 1.4; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
-.canvas-studio .cv-media-state-elapsed { font-size: 12px; font-variant-numeric: tabular-nums; }
+.canvas-studio .cv-media-state strong { font-size: var(--fs-body); font-weight: 600; }
+.canvas-studio .cv-media-state-reason { font-size: var(--fs-caption); line-height: 1.4; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+.canvas-studio .cv-media-state-elapsed { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
 .canvas-studio .cv-media-state.is-failed { border-style: solid; border-color: rgba(248, 113, 113, .38); background-color: var(--danger-soft); color: var(--cv-danger); }
 .canvas-studio .cv-media-state.is-failed .cv-media-state-reason { color: var(--cv-text); }
-.canvas-studio .cv-media-state.is-failed button:where(:not(.btn)) { margin-top: 2px; font-size: 12px; padding: 2px 10px; min-height: 24px; color: var(--cv-danger); border-color: rgba(248, 113, 113, .38); }
+.canvas-studio .cv-media-state.is-failed button:where(:not(.btn)) { margin-top: 2px; font-size: var(--fs-caption); padding: 2px 10px; min-height: 24px; color: var(--cv-danger); border-color: rgba(248, 113, 113, .38); }
 .canvas-studio .cv-media-state.is-busy { color: var(--cv-green); background-color: rgba(0, 0, 0, .2); border-style: solid; }
 .canvas-studio .cv-media-state.is-busy strong { text-shadow: 0 0 8px rgba(0, 0, 0, .9); }
-.canvas-studio .cv-media-badge { position: absolute; z-index: 3; top: 8px; left: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: rgba(6, 6, 8, .86); border: 1px solid var(--cv-green-rim); color: var(--cv-green); pointer-events: none; }
+.canvas-studio .cv-media-badge { position: absolute; z-index: 3; top: 8px; left: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-pill); font-size: var(--fs-caption); background: rgba(6, 6, 8, .86); border: 1px solid var(--cv-green-rim); color: var(--cv-green); pointer-events: none; }
 .canvas-studio .cv-media-badge.is-failed { color: var(--cv-danger); border-color: rgba(248, 113, 113, .45); }
 .canvas-studio .cv-node.is-failed { border-color: var(--cv-danger); box-shadow: 0 0 0 1px rgba(248, 113, 113, .34), var(--shadow-1); }
 .canvas-studio .cv-node.is-unknown { border-color: var(--cv-warning); }
@@ -593,12 +616,12 @@
   display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; max-width: 220px;
   height: 28px; min-height: 28px; padding: 0 10px; margin: 0;
   border: 1px solid var(--btn-rim); border-radius: var(--r-pill); background: var(--btn-fill); color: var(--btn-text);
-  font: 500 13px/1 var(--font-sans, Inter, system-ui, sans-serif); letter-spacing: var(--btn-tracking);
+  font: 500 var(--fs-control)/1 var(--font-sans); letter-spacing: var(--btn-tracking);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: var(--btn-transition);
 }
 .canvas-studio .cv-panel-params .cv-chip:hover:not(:disabled) { border-color: var(--btn-rim-hover); background: var(--btn-fill-hover); color: var(--text); }
 .canvas-studio .cv-panel-params .cv-chip:focus-visible { outline: none; box-shadow: var(--cv-ring-focus); }
-.canvas-studio .cv-panel-params .cv-chip[aria-expanded=true] { border-color: var(--cv-green-rim); background: var(--cv-green-soft); color: #ffffff; }
+.canvas-studio .cv-panel-params .cv-chip[aria-expanded=true] { border-color: var(--cv-green-rim); background: var(--cv-green-soft); color: var(--text-1); }
 .canvas-studio .cv-panel-params .cv-chip:disabled { opacity: .4; cursor: not-allowed; }
 .canvas-studio .cv-panel-params .cv-chip svg { flex-shrink: 0; color: var(--text-2); }
 .canvas-studio .cv-panel-params .cv-output-summary span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -618,17 +641,17 @@
   .canvas-studio .cv-panel-params .cv-chip-select:open::picker-icon { rotate: 180deg; }
   .canvas-studio .cv-panel-params .cv-chip-select::picker(select) {
     margin-block: 6px; padding: 4px; min-width: anchor-size(width); max-height: 320px;
-    border: 1px solid var(--glass-rim); border-radius: 12px; background: var(--glass-float-bg); color: var(--text);
-    box-shadow: var(--glass-float-shadow); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-float-rim); border-radius: var(--r-xl); background: var(--glass-float-bg); color: var(--text);
+    box-shadow: var(--glass-float-shadow); -webkit-backdrop-filter: var(--glass-float-blur); backdrop-filter: var(--glass-float-blur);
   }
-  .canvas-studio .cv-panel-params .cv-chip-select option { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 10px; border-radius: var(--r-sm); background: transparent; color: var(--text); font-size: 13px; cursor: pointer; }
-  .canvas-studio .cv-panel-params .cv-chip-select option:is(:hover, :focus-visible) { background: rgba(255, 255, 255, .06); outline: none; }
-  .canvas-studio .cv-panel-params .cv-chip-select option:checked { color: #ffffff; background: var(--cv-green-soft); }
+  .canvas-studio .cv-panel-params .cv-chip-select option { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 10px; border-radius: var(--r-sm); background: transparent; color: var(--text); font-size: var(--fs-control); cursor: pointer; }
+  .canvas-studio .cv-panel-params .cv-chip-select option:is(:hover, :focus-visible) { background: var(--white-a06); outline: none; }
+  .canvas-studio .cv-panel-params .cv-chip-select option:checked { color: var(--text-1); background: var(--cv-green-soft); }
   .canvas-studio .cv-panel-params .cv-chip-select option::checkmark { content: '✓'; order: 1; margin-left: auto; color: var(--cv-green); }
   .canvas-studio .cv-panel-params .cv-chip-select option:disabled { color: var(--text-3); cursor: default; }
 }
 .canvas-studio .cv-generation-panel .cv-generation-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; flex-shrink: 0; }
-.canvas-studio .cv-generation-actions .cv-video-estimate { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.canvas-studio .cv-generation-actions .cv-video-estimate { font-size: var(--fs-caption); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .canvas-studio .cv-generation-actions .cv-generate svg { width: 16px; height: 16px; }
 @media (prefers-reduced-motion: reduce) { .canvas-studio .cv-panel-params .cv-chip-select::picker-icon { transition: none; } }
 /* UI-FIXES-20261113 keeps full video model names visible: the model chip never truncates. */
@@ -652,10 +675,10 @@
 /* LIQUID-GLASS-UI-20261122: floating node edit panel shares the Liquid Glass overlay family. */
 .canvas-studio .cv-node-panel {
   background: var(--glass-float-bg);
-  border-color: var(--glass-rim);
+  border-color: var(--glass-float-rim);
   box-shadow: var(--glass-float-shadow);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-float-blur);
+  backdrop-filter: var(--glass-float-blur);
 }
 
 /* M2/M4: prompt never collapses below 72px; failure card is one line; 8px 12px inset. */
@@ -686,7 +709,7 @@
 .canvas-studio .cv-world.is-lod-low .cv-node :is(.cv-media-state button, .cv-node-stale, .cv-reference-number, .cv-reference-role,
   .cv-audio-reference, .cv-play-asset b, .cv-node-text, .cv-media-player-time, .cv-media-player-volume, .cv-media-player-title) { visibility: hidden; }
 .canvas-studio .cv-world.is-lod-low .cv-node .cv-media-badge { font-size: 0; gap: 0; padding: 4px; }
-.canvas-studio .cv-world.is-lod-low .cv-node .cv-media-state strong { font-size: 16px; }
+.canvas-studio .cv-world.is-lod-low .cv-node .cv-media-state strong { font-size: var(--fs-title); }
 .canvas-studio .cv-world.is-lod-low .cv-node .cv-media-state svg { width: 32px; height: 32px; }
 /* V140 #4: floating notices never swallow clicks meant for node ports underneath; only their buttons are interactive. */
 .canvas-studio .cv-alert.cv-alert-stack{pointer-events:none}
@@ -699,9 +722,9 @@
 
 /* Informational overlap notice: neutral, parked at the top so it never covers node panel price/generate;
    uses its own class so .cv-alert stays reserved for actual error/status alerts. */
-.canvas-studio .cv-overlap-notice{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:9;background:var(--glass-float-bg);-webkit-backdrop-filter:var(--glass-blur-soft);backdrop-filter:var(--glass-blur-soft);border:1px solid var(--glass-rim);border-radius:var(--glass-radius, 14px);box-shadow:var(--glass-pill-shadow);padding:10px 14px;max-width:min(440px,calc(100% - 32px));display:flex;flex-direction:column;align-items:flex-start;gap:4px;color:var(--cv-secondary);pointer-events:none}
+.canvas-studio .cv-overlap-notice{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:9;background:var(--glass-float-bg);-webkit-backdrop-filter:var(--glass-float-blur-soft);backdrop-filter:var(--glass-float-blur-soft);border:1px solid var(--glass-float-rim);border-radius:var(--glass-radius);box-shadow:var(--glass-pill-shadow);padding:10px 14px;max-width:min(440px,calc(100% - 32px));display:flex;flex-direction:column;align-items:flex-start;gap:4px;color:var(--cv-secondary);pointer-events:none}
 .canvas-studio .cv-overlap-notice :is(button,a){pointer-events:auto}
-.canvas-studio .cv-overlap-notice button:where(:not(.btn)){font-size:12px;align-self:flex-end}
+.canvas-studio .cv-overlap-notice button:where(:not(.btn)){font-size:var(--fs-caption);align-self:flex-end}
 
 /* Late-cascade fallback for rules declared below line 370 (.cv-topbar, .cv-node-panel, .cv-overlap-notice). */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -715,4 +738,35 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
+
+/* UI-W2-SIGNOFF-FIX P2-2: context-menu items are borderless list rows (no box-in-box from the unclassed button rim);
+   hover = state-hover, keyboard focus ring drawn inside the row; a disabled item's reason sits under its label. */
+.canvas-studio .cv-context-menu button:where(:not(.btn)) {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.canvas-studio .cv-context-menu button:where(:not(.btn)):hover:not(:disabled) {
+  border-color: transparent;
+  background-color: var(--state-hover-bg);
+}
+
+.canvas-studio .cv-context-menu button:where(:not(.btn)):focus-visible {
+  outline-offset: -2px;
+}
+
+.canvas-studio .cv-context-menu button:has(> .cv-menu-note) {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 2px;
+  padding-block: 6px;
+}
+
+.canvas-studio .cv-context-menu button:has(> .cv-menu-note) .cv-menu-note {
+  flex: none;
+  width: 100%;
+  text-align: left;
 }

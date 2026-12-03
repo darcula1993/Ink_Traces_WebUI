@@ -189,7 +189,7 @@ const ImageToImage = ({ uploadedImages: rawImages, setUploadedImages, createPrev
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`relative flex flex-grow flex-col overflow-y-auto rounded-md border bg-nexus-bg p-2 custom-scrollbar transition-colors ${isDragging ? 'border-nexus-green bg-nexus-green/10 shadow-[inset_0_0_24px_rgba(53,208,138,0.12)]' : 'border-nexus-border'}`}
+        className={`relative flex flex-grow flex-col overflow-y-auto rounded-md border bg-surface-0 p-2 custom-scrollbar transition-colors ${isDragging ? 'border-accent bg-accent/10 shadow-[inset_0_0_24px_rgba(53,208,138,0.12)]' : 'border-line'}`}
       >
         <input ref={fileInputRef} aria-label="选择参考图片" type="file" accept="image/*" multiple onChange={handleFileChange} className="hidden" />
 
@@ -215,14 +215,14 @@ const ImageToImage = ({ uploadedImages: rawImages, setUploadedImages, createPrev
                 label="参考图片"
                 onMove={moveImage}
                 testId={`image-reference-item-${index}`}
-                className="group relative aspect-square min-w-0 overflow-hidden rounded border border-nexus-border bg-nexus-surface"
+                className="group relative aspect-square min-w-0 overflow-hidden rounded border border-line bg-surface-2"
               >
                 <button
                   type="button"
                   aria-label={`打开参考图片 ${index + 1}`}
                   title="查看全图"
                   onClick={() => onPreview?.({ type: 'image', src: img.preview, name: img.name || `参考图片 ${index + 1}` })}
-                  className="absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-nexus-green"
+                  className="absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
                 >
                   <img
                     src={img.thumbnail || img.preview}
@@ -232,7 +232,7 @@ const ImageToImage = ({ uploadedImages: rawImages, setUploadedImages, createPrev
                     }}
                     className="h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"
                   />
-                  <span className="absolute bottom-1 left-1 flex size-5 items-center justify-center rounded bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                  <span className="absolute bottom-1 left-1 flex size-5 items-center justify-center rounded bg-black/70 text-fg-1 opacity-0 transition-opacity group-hover:opacity-100">
                     <Maximize2 size={11} />
                   </span>
                 </button>
@@ -245,7 +245,7 @@ const ImageToImage = ({ uploadedImages: rawImages, setUploadedImages, createPrev
                       setUploadedImages(current => current.map(item => item.file === img.file ? { ...item, uploadError: false } : item))
                       uploadImage(img)
                     }}
-                    className="absolute bottom-1 left-1 z-10 rounded bg-black/80 p-1 text-nexus-red"
+                    className="absolute bottom-1 left-1 z-10 rounded bg-black/80 p-1 text-danger"
                   >
                     <RotateCw size={14} />
                   </button>
@@ -255,11 +255,11 @@ const ImageToImage = ({ uploadedImages: rawImages, setUploadedImages, createPrev
                   aria-label={`删除参考图片 ${index + 1}`}
                   title="删除图片"
                   onClick={(e) => { e.stopPropagation(); removeImage(index); }} 
-                  className="ref-delete-btn absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-nexus-text-light transition-colors hover:bg-nexus-red hover:text-white"
+                  className="ref-delete-btn absolute right-1 top-1 z-10 rounded bg-black/75 p-1 text-fg-1 transition-colors hover:bg-danger hover:text-fg-1"
                 >
                   <X size={12} />
                 </button>
-                <div className="pointer-events-none absolute bottom-1 right-1 rounded bg-black/80 px-1 font-mono text-xs text-nexus-text">
+                <div className="pointer-events-none absolute bottom-1 right-1 rounded bg-black/80 px-1 font-mono text-xs text-fg-2">
                   {img.hasAlpha ? 'α' : index + 1}
                 </div>
               </SortableReferenceItem>
@@ -271,7 +271,7 @@ const ImageToImage = ({ uploadedImages: rawImages, setUploadedImages, createPrev
                 aria-label="添加参考图片"
                 title="添加参考图片"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex aspect-square min-w-0 items-center justify-center rounded border border-dashed border-nexus-border text-nexus-text transition-colors hover:border-nexus-green hover:bg-nexus-green/5 hover:text-nexus-green"
+                className="flex aspect-square min-w-0 items-center justify-center rounded border border-dashed border-line text-fg-2 transition-colors hover:border-accent hover:bg-accent/5 hover:text-accent"
               >
                 <Plus size={16} />
               </button>
@@ -281,11 +281,11 @@ const ImageToImage = ({ uploadedImages: rawImages, setUploadedImages, createPrev
           <button 
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex min-h-[104px] flex-grow flex-col items-center justify-center gap-2 rounded border border-dashed border-nexus-border bg-nexus-surface/40 text-nexus-text transition-colors hover:border-nexus-green hover:bg-nexus-green/5 hover:text-nexus-green"
+            className="flex min-h-[104px] flex-grow flex-col items-center justify-center gap-2 rounded border border-dashed border-line bg-surface-2/40 text-fg-2 transition-colors hover:border-accent hover:bg-accent/5 hover:text-accent"
           >
             <UploadCloud size={20} />
             <span className="text-xs">添加参考图片</span>
-            <span className="font-mono text-xs text-nexus-muted">0 / {maxImages}</span>
+            <span className="tabular-nums text-xs text-fg-3">0 / {maxImages}</span>
           </button>
         )}
       </div>

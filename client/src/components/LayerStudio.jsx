@@ -29,6 +29,7 @@ import {
   requestCanvasAssetFromLayer,
   takePendingLayerSource,
 } from '../lib/canvasBridge.js'
+import { layerHistoryShortcut } from './layerHistoryShortcut.js'
 
 // Server in-flight statuses plus the optimistic local "submitting" placeholder.
 const ACTIVE_STATUSES = new Set(CLIENT_IN_FLIGHT_TASK_STATUSES)
@@ -651,6 +652,20 @@ export default function LayerStudio({ notify }) {
     setDocumentState(next)
     setDirty(true)
   }
+
+  // UI-W1-TASKS-20261203 (I-16): keyboard undo/redo, skipped while typing or with a dialog open.
+  const historyKeysRef = useRef({ undo, redo })
+  historyKeysRef.current = { undo, redo }
+  useEffect(() => {
+    const onKeyDown = event => {
+      const action = layerHistoryShortcut(event, { modalOpen: Boolean(document.querySelector('[aria-modal="true"]')) })
+      if (!action) return
+      event.preventDefault()
+      historyKeysRef.current[action]()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   // Loading a source stores it as a project right away (no task, no provider call),
   // so it is listed and shown at once; decomposition is queued only on the button.
@@ -1974,13 +1989,13 @@ export default function LayerStudio({ notify }) {
               <span>项目</span>
             </button>
           )}
-          <Layers3 size={16} className="text-nexus-green" aria-hidden="true" />
+          <Layers3 size={16} className="text-accent" aria-hidden="true" />
           <strong>{project?.name || '图层工作室'}</strong>
           {project && <span className={`layer-save-state state-${saveState}`}><Save size={11} />{saveState === 'saving' ? '保存中' : saveState === 'error' ? '保存失败' : '已保存'}</span>}
         </div>
         <div className="layer-command-tools">
-          <IconButton label="撤销" onClick={undo} disabled={history.current.length === 0}><Undo2 size={15} /></IconButton>
-          <IconButton label="重做" onClick={redo} disabled={future.current.length === 0}><Redo2 size={15} /></IconButton>
+          <IconButton label="撤销 (Ctrl+Z)" onClick={undo} disabled={history.current.length === 0}><Undo2 size={15} /></IconButton>
+          <IconButton label="重做 (Ctrl+Shift+Z)" onClick={redo} disabled={future.current.length === 0}><Redo2 size={15} /></IconButton>
           <span className="layer-command-divider" />
           <IconButton label="缩小" onClick={() => setZoom(value => Math.max(0.25, value - 0.15))}><ZoomOut size={15} /></IconButton>
           <button type="button" className="layer-zoom-value" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
@@ -2003,7 +2018,7 @@ export default function LayerStudio({ notify }) {
           <button type="button" className="btn btn-secondary btn-sm" data-testid="layer-save-composite-to-library" disabled={exporting || !documentState.layers.length} onClick={() => setSaveToLibraryMode('composite')}><Library size={14} /> 存到素材库</button>
           <button type="button" className="btn btn-secondary btn-sm" disabled={exporting||(!project?.document?.layers?.length && !documentState.layers.length)} onClick={() => exportCanvas('png')}><Download size={14} /> PNG</button>
           {!isTablet && <button type="button" className="btn btn-secondary btn-sm" disabled={exporting||!documentState.layers.length} onClick={() => exportCanvas('jpeg')}><Download size={14} /> JPEG</button>}
-          <a className={`btn btn-primary btn-sm ${!documentState.layers.length ? 'pointer-events-none opacity-40' : ''}`} href={project ? `/api/layer/projects/${project.id}/layers.zip` : '#'}><Download size={14} /> 图层包</a>
+          <a className={`btn btn-sm ${documentState.layers.length ? 'btn-primary' : 'btn-secondary pointer-events-none opacity-40'}`} href={project ? `/api/layer/projects/${project.id}/layers.zip` : '#'}><Download size={14} /> 图层包</a>
         </div>
       </header>
 
@@ -2160,7 +2175,7 @@ export default function LayerStudio({ notify }) {
           <strong>图层</strong>
           <span className="layer-count-badge">{documentState.layers.length}</span>
           {isTablet && (
-            <button type="button" onClick={() => setTabletPanel(null)} title="关闭图层与属性栏" aria-label="关闭图层与属性栏" className="ml-1 inline-flex items-center justify-center rounded p-1 text-nexus-text hover:text-white">
+            <button type="button" onClick={() => setTabletPanel(null)} title="关闭图层与属性栏" aria-label="关闭图层与属性栏" className="ml-1 inline-flex items-center justify-center rounded p-1 text-fg-2 hover:text-fg-1">
               <X size={14} />
             </button>
           )}

@@ -453,10 +453,10 @@ export default function PromptMentionTextarea({
         <MentionThumbnail item={item} />
       </span>
       <span className="min-w-0 flex-1 text-left">
-        <span className="block font-mono text-xs font-semibold text-nexus-text-light">{item.label}</span>
-        <span className="block truncate text-xs text-nexus-muted">{item.name || item.label}</span>
+        <span className="block font-mono text-xs font-semibold text-fg-1">{item.label}</span>
+        <span className="block truncate text-xs text-fg-3">{item.name || item.label}</span>
       </span>
-      <span className="font-mono text-xs text-nexus-green">
+      <span className="font-mono text-xs text-accent">
         {item.type === 'character' ? (item.kind === 'prop' ? '物件卡' : '角色卡') : item.token}
       </span>
     </button>
@@ -531,8 +531,8 @@ export default function PromptMentionTextarea({
                   <UserRound size={16} aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1 text-left">
-                  <span className="block font-mono text-xs font-semibold text-nexus-text-light">角色卡</span>
-                  <span className="block truncate text-xs text-nexus-muted">{entry.count} 张角色卡 · 展开选择</span>
+                  <span className="block font-mono text-xs font-semibold text-fg-1">角色卡</span>
+                  <span className="block truncate text-xs text-fg-3">{entry.count} 张角色卡 · 展开选择</span>
                 </span>
                 <span className="prompt-mention-group-chevron" aria-hidden="true">
                   <span className="prompt-mention-group-count">{entry.count}</span>
@@ -551,7 +551,7 @@ export default function PromptMentionTextarea({
             },
           )
         }) : (
-          <div className="px-3 py-4 text-center text-xs text-nexus-muted">
+          <div className="px-3 py-4 text-center text-xs text-fg-3">
             {directCharactersOnly
               ? '暂无可用角色卡'
               : (mentionItems.length ? '没有匹配的参考素材或角色卡' : '暂无参考素材或角色卡')}
@@ -626,8 +626,8 @@ export default function PromptMentionTextarea({
         <div id={peekId} role="tooltip" data-testid="prompt-reference-preview" className={`prompt-mention-menu prompt-reference-preview ${menuClassName}`} style={{ left: peek.left, top: peek.top, width: 240 }}>
           {peek.item ? <div className="prompt-mention-option">
             <span className={`prompt-mention-thumbnail prompt-mention-thumbnail-${peek.item.type}`}><MentionThumbnail item={peek.item} /></span>
-            <span className="min-w-0 flex-1 text-left"><span className="block font-mono text-xs font-semibold text-nexus-text-light">{peek.token}</span><span className="block truncate text-xs text-nexus-muted" title={peek.item.name}>{peek.item.name || peek.item.label}</span></span>
-          </div> : <div className="px-3 py-2 text-xs text-nexus-muted">{peek.token}：没有对应的参考素材</div>}
+            <span className="min-w-0 flex-1 text-left"><span className="block font-mono text-xs font-semibold text-fg-1">{peek.token}</span><span className="block truncate text-xs text-fg-3" title={peek.item.name}>{peek.item.name || peek.item.label}</span></span>
+          </div> : <div className="px-3 py-2 text-xs text-fg-3">{peek.token}：没有对应的参考素材</div>}
         </div>,
         document.body,
       )}

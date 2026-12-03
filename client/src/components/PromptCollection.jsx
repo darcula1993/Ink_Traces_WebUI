@@ -75,21 +75,21 @@ function PromptCollection({ onSelectPrompt }) {
 
   return (
     <div className="drawer-content flex h-full flex-col">
-      <div className="shrink-0 border-b border-nexus-border p-3">
+      <div className="shrink-0 border-b border-line p-3">
         <div className="relative">
-          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-nexus-muted" />
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />
           <input
             value={query}
             onChange={event => setQuery(event.target.value)}
             aria-label="搜索提示词"
             placeholder="搜索提示词"
-            className="prompt-collection-search h-9 w-full rounded-md border border-nexus-border bg-nexus-bg pl-9 pr-3 text-sm text-nexus-text-light outline-none placeholder:text-nexus-muted focus:border-nexus-blue"
+            className="prompt-collection-search h-9 w-full rounded-md border border-line bg-surface-0 pl-9 pr-3 text-sm text-fg-1 outline-none placeholder:text-fg-3 focus:border-fg-2"
           />
         </div>
         {error && (
-          <div className="mt-2 flex items-center justify-between rounded border border-nexus-red/25 bg-nexus-red/10 px-3 py-2 text-xs text-nexus-red">
+          <div className="mt-2 flex items-center justify-between rounded border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-danger">
             <span>{error}</span>
-            <button type="button" onClick={loadPrompts} className="font-medium hover:text-white">重试</button>
+            <button type="button" onClick={loadPrompts} className="font-medium hover:text-fg-1">重试</button>
           </div>
         )}
       </div>
@@ -97,10 +97,10 @@ function PromptCollection({ onSelectPrompt }) {
       <div className="flex-1 space-y-2 overflow-y-auto p-3 custom-scrollbar">
         {loading && prompts.length === 0 ? (
           <div className="flex h-32 items-center justify-center">
-            <div className="size-6 animate-spin rounded-full border-2 border-nexus-green border-t-transparent" />
+            <div className="size-6 animate-spin rounded-full border-2 border-accent border-t-transparent" />
           </div>
         ) : visiblePrompts.length === 0 ? (
-          <div className="flex h-48 flex-col items-center justify-center text-center text-nexus-muted">
+          <div className="flex h-48 flex-col items-center justify-center text-center text-fg-3">
             <PromptEmptyArt isSearch={Boolean(query.trim())} className="mb-2.5" />
             <p className="text-sm">{query ? '没有匹配的提示词' : '提示词库为空'}</p>
           </div>
@@ -113,7 +113,7 @@ function PromptCollection({ onSelectPrompt }) {
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.98 }}
-                className="overflow-hidden rounded-md border border-nexus-border bg-nexus-surface/55 transition-colors hover:border-nexus-border-hover hover:bg-nexus-surface"
+                className="overflow-hidden rounded-md border border-line bg-surface-2/55 transition-colors hover:border-line-strong hover:bg-surface-2"
               >
                 {editingId === prompt.id ? (
                   <div className="p-3">
@@ -122,7 +122,7 @@ function PromptCollection({ onSelectPrompt }) {
                       onChange={event => setEditingText(event.target.value)}
                       aria-label="编辑提示词"
                       rows={5}
-                      className="prompt-collection-textarea w-full resize-none rounded-md border border-nexus-border bg-nexus-bg p-2.5 text-sm leading-5 text-nexus-text-light outline-none focus:border-nexus-blue"
+                      className="prompt-collection-textarea w-full resize-none rounded-md border border-line bg-surface-0 p-2.5 text-sm leading-5 text-fg-1 outline-none focus:border-fg-2"
                       autoFocus
                     />
                     <div className="mt-2 flex justify-end gap-1">
@@ -142,12 +142,12 @@ function PromptCollection({ onSelectPrompt }) {
                           onSelectPrompt?.(prompt.text)
                         }
                       }}
-                      className="prompt-collection-card-body cursor-pointer px-3 py-3 focus-visible:outline-2 focus-visible:outline-nexus-blue"
+                      className="prompt-collection-card-body cursor-pointer px-3 py-3 focus-visible:outline-2 focus-visible:outline-fg-2"
                     >
-                      <p className="prompt-collection-text line-clamp-4 text-sm leading-5 text-nexus-text-light">{prompt.text}</p>
+                      <p className="prompt-collection-text line-clamp-4 text-sm leading-5 text-fg-1">{prompt.text}</p>
                     </div>
-                    <div className="flex items-center border-t border-nexus-border/70 px-2 py-1.5">
-                      <time className="px-1 text-xs text-nexus-muted">
+                    <div className="flex items-center border-t border-line/70 px-2 py-1.5">
+                      <time className="px-1 text-xs text-fg-3">
                         {new Date(prompt.createdAt).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })}
                       </time>
                       <div className="ml-auto flex items-center gap-1">
@@ -163,7 +163,7 @@ function PromptCollection({ onSelectPrompt }) {
         )}
       </div>
 
-      <div className="prompt-collection-footer shrink-0 border-t border-nexus-border px-3 py-2 text-xs text-nexus-muted">
+      <div className="prompt-collection-footer shrink-0 border-t border-line px-3 py-2 text-xs text-fg-3">
         {query ? `${visiblePrompts.length} 条匹配` : `共 ${prompts.length} 条提示词`}
       </div>
     </div>

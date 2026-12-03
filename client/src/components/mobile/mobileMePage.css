@@ -1,0 +1,162 @@
+/* MOB-M1-SHELL-20261203: 「我的」 page (phone + tablet shell only). Solid docked surfaces (scheme A tokens). */
+.me-page {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.me-page-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 12px max(16px, var(--safe-right, 0px)) 24px max(16px, var(--safe-left, 0px));
+}
+
+.app-shell.is-tablet .me-page-scroll {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding-top: 24px;
+}
+
+.me-group {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--surface-1);
+}
+
+.me-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px 0 16px;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-1);
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.me-row:last-child {
+  border-bottom: 0;
+}
+
+.me-row:active,
+.me-row:hover {
+  background: var(--surface-3);
+}
+
+.me-row:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+
+.me-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-md);
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+
+.me-row-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-body);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.me-row-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  color: var(--text-3);
+  font-size: var(--fs-control);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.me-row-chevron {
+  flex: 0 0 auto;
+  color: var(--text-3);
+}
+
+.me-row.is-danger .me-row-label,
+.me-row.is-danger .me-row-icon {
+  color: var(--danger);
+}
+
+.me-display-body {
+  padding: 4px 16px calc(16px + var(--safe-bottom, 0px));
+}
+
+.me-display-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  overflow: hidden;
+  background: var(--surface-1);
+}
+
+.me-display-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.me-display-list > div:last-child {
+  border-bottom: 0;
+}
+
+.me-display-list dt {
+  color: var(--text-1);
+  font-size: var(--fs-body);
+}
+
+.me-display-list dd {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-control);
+}
+
+.me-display-note {
+  margin: 12px 2px 0;
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .me-row {
+    transition: none;
+  }
+}

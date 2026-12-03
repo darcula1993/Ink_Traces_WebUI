@@ -29,8 +29,8 @@
   margin: 0 8px;
   padding: 8px;
   border: 1px solid var(--cv-border);
-  border-radius: 6px;
-  background: var(--surface-2, rgba(255, 255, 255, 0.03));
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
   flex: 0 0 auto;
 }
 .cv-panel-prompts-editor textarea {
@@ -40,14 +40,14 @@
   resize: vertical;
   padding: 6px 8px;
   border: 1px solid var(--cv-border);
-  border-radius: 6px;
-  background: var(--field, rgba(0, 0, 0, 0.25));
+  border-radius: var(--r-sm);
+  background: var(--field);
   color: inherit;
-  font: 12px/1.5 inherit;
+  font: var(--fs-caption)/1.5 inherit;
 }
 .cv-panel-prompts-editor textarea:focus-visible {
-  outline: 1px solid var(--cv-focus, #f4f4f6);
-  border-color: var(--cv-focus, #f4f4f6);
+  outline: 1px solid var(--cv-focus, var(--text-1));
+  border-color: var(--cv-focus, var(--text-1));
 }
 .cv-panel-prompts-editor-actions {
   display: flex;
@@ -64,7 +64,7 @@
   border-bottom: 1px solid var(--cv-border);
 }
 .cv-panel-prompts-preview-head span {
-  font-size: 11px;
+  font-size: var(--fs-micro);
   font-weight: 600;
   color: var(--cv-secondary);
 }

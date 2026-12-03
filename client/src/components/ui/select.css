@@ -1,23 +1,24 @@
-/* Themed dropdown: pure graphite studio surface, Liquid Glass popup menu, titanium white for focus/selection. */
+/* Themed dropdown (UI-W1-TOKENS-20261203): solid field trigger on the token surfaces, floating-glass popup menu,
+ * selected option = lifted surface + left indicator, focus = 2px solid ring. */
 .ui-select{display:inline-flex;min-width:0;max-width:100%;vertical-align:middle}
-.ui-select .ui-select-trigger{display:inline-flex;align-items:center;justify-content:space-between;gap:var(--sp-2);width:100%;min-width:0;min-height:32px;padding:5px 10px;font:inherit;font-size:var(--fs-control);color:var(--text);background:rgba(10,10,14,.58);border:1px solid var(--border-strong);border-radius:var(--r-md);box-shadow:inset 0 1px 0 rgba(255,255,255,.055);cursor:pointer;text-align:left;transition:border-color .12s,background .12s}
-.ui-select .ui-select-trigger:hover:not(:disabled){background:rgba(22,22,28,.82);border-color:rgba(255,255,255,.22)}
-.ui-select .ui-select-trigger:focus-visible,.ui-select .ui-select-trigger[aria-expanded=true]{outline:2px solid var(--border-focus);outline-offset:1px;border-color:rgba(255,255,255,.42)}
+.ui-select .ui-select-trigger{display:inline-flex;align-items:center;justify-content:space-between;gap:var(--sp-2);width:100%;min-width:0;min-height:32px;padding:5px 10px;font:inherit;font-size:var(--fs-control);color:var(--text);background:var(--field);border:1px solid var(--border-strong);border-radius:var(--r-md);box-shadow:inset 0 1px 0 var(--white-a04);cursor:pointer;text-align:left;transition:border-color .12s,background .12s}
+.ui-select .ui-select-trigger:hover:not(:disabled){background:var(--field-focus);border-color:var(--border-strong)}
+.ui-select .ui-select-trigger:focus-visible,.ui-select .ui-select-trigger[aria-expanded=true]{outline:var(--focus-ring-width) solid var(--border-focus);outline-offset:var(--focus-ring-offset);border-color:var(--border-strong)}
 .ui-select .ui-select-trigger:disabled{opacity:.45;cursor:default}
 .ui-select-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ui-select-value.is-placeholder{color:var(--text-3)}
 .ui-select-trigger svg{flex-shrink:0;color:var(--text-2)}
-.ui-select-menu{position:fixed;z-index:3500;margin:0;padding:4px;list-style:none;overflow:auto;background:var(--glass-float-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:1px solid var(--glass-rim);border-radius:12px;box-shadow:var(--glass-float-shadow);color:var(--text);font:var(--fs-control)/var(--lh-control) Inter,system-ui,sans-serif}
+.ui-select-menu{position:fixed;z-index:3500;margin:0;padding:4px;list-style:none;overflow:auto;background:var(--glass-float-bg);-webkit-backdrop-filter:var(--glass-float-blur);backdrop-filter:var(--glass-float-blur);border:1px solid var(--glass-float-rim);border-radius:var(--r-xl);box-shadow:var(--glass-float-shadow);color:var(--text);font:var(--fs-control)/var(--lh-control) var(--font-sans)}
 .ui-select-option{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);padding:6px 10px;border-radius:var(--r-sm);cursor:pointer;white-space:nowrap}
 .ui-select-option > span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.ui-select-option[data-active=true]{background:rgba(255,255,255,.08)}
-.ui-select-option[aria-selected=true]{color:#ffffff;background:rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.14);font-weight:500}
+.ui-select-option[data-active=true]{background:var(--state-hover-solid)}
+.ui-select-option[aria-selected=true]{color:var(--state-selected-text);background:var(--state-selected-bg);box-shadow:var(--state-selected-inset),inset var(--state-selected-indicator-w) 0 0 var(--state-selected-indicator);font-weight:500}
 .ui-select-option[aria-disabled=true]{opacity:.45;cursor:default}
 @media (max-width: 767px) {
-  .ui-select .ui-select-trigger { min-height: var(--touch-target, 44px); padding: 7px 12px; font-size: 16px; }
+  .ui-select .ui-select-trigger { min-height: var(--touch-target); padding: 7px 12px; font-size: 16px; }
   .ui-select-menu { max-width: calc(100vw - 16px); padding: 6px; }
-  .ui-select-option { min-height: var(--touch-target, 44px); padding: 10px 12px; font-size: 15px; }
+  .ui-select-option { min-height: var(--touch-target); padding: 10px 12px; font-size: var(--fs-body); }
 }
 
 @media (pointer: coarse) {
-  .ui-select-option { min-height: var(--touch-target, 44px); padding: 9px 12px; }
+  .ui-select-option { min-height: var(--touch-target); padding: 9px 12px; }
 }

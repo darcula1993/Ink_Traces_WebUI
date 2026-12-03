@@ -100,9 +100,10 @@ grows well beyond 50,000 rows.
   (`limit` up to 200, default 50, newest first) and filtered there by folder,
   kind, name and origin; select-all asks the server for the matching ids
   (at most 5,000) instead of loading every page.
-- Image thumbnails are 320-pixel WebP made on request and cached briefly by the
-  browser; video and audio have no thumbnail. Files are streamed with
-  conditional requests.
+- Image thumbnails are 320-pixel WebP made on request (applying EXIF
+  orientation) and cached briefly by the browser; video cover thumbnails are
+  extracted on demand via `ffmpeg` as cached 320-pixel WebP; audio has no
+  thumbnail. Files are streamed with conditional requests.
 - Generation results enter the library as hard links of the task output, so
   they take no extra disk space on the same file system (a copy is made only
   across file systems). Imports look up existing content by SHA-256. Since v2.2,
@@ -110,7 +111,9 @@ grows well beyond 50,000 rows.
   and uses a hard link where supported. Uploads do not reuse hidden history items.
 - Canvases store library IDs. Since v2.2, generation and group runs submit
   references by ID. The server prepares task snapshots, using hard links when
-  the bytes match. Image normalization can require a separate file.
+  the bytes match (images without non-identity EXIF orientation skip
+  re-encoding on hard-link paths; EXIF-rotated images are baked upright into a
+  separate copy without altering library originals).
 
 ## Worker settings
 

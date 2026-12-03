@@ -15,7 +15,7 @@
     height: calc(100dvh - 32px);
     max-width: 100%;
     grid-template-columns: minmax(0, 1fr) 310px;
-    border-color: rgba(255, 255, 255, .14);
+    border-color: var(--border-strong);
   }
 
   .reference-media-backdrop .reference-media-modal,
@@ -23,7 +23,7 @@
     width: calc(100vw - 32px);
     height: calc(100dvh - 32px);
     max-width: 100%;
-    border-color: rgba(255, 255, 255, .14);
+    border-color: var(--border-strong);
   }
 
   .reference-media-backdrop .reference-media-modal[data-media-type="audio"] {
@@ -36,33 +36,33 @@
     width: calc(100vw - 32px);
     height: calc(100dvh - 32px);
     max-width: 100%;
-    border-color: rgba(255, 255, 255, .14);
+    border-color: var(--border-strong);
   }
 }
 
 @media (max-width: 767px) {
   /* ConfirmDialog: safe width + >=44px touch targets */
   body .ink-confirm-backdrop {
-    padding: max(12px, var(--safe-top, 0px)) 12px max(12px, var(--safe-bottom, 0px));
+    padding: max(12px, var(--safe-top)) 12px max(12px, var(--safe-bottom));
   }
 
   .ink-confirm-backdrop .ink-confirm-dialog {
     width: min(420px, calc(100vw - 24px));
     max-width: calc(100vw - 24px);
-    max-height: calc(100dvh - 24px - var(--safe-top, 0px) - var(--safe-bottom, 0px));
+    max-height: calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom));
     padding: 18px 16px 14px;
-    border-color: rgba(255, 255, 255, .14);
-    border-radius: var(--glass-radius, 14px);
+    border-color: var(--border-strong);
+    border-radius: var(--glass-radius);
     overflow-x: hidden;
   }
 
   .ink-confirm-backdrop .ink-confirm-dialog h2 {
-    font-size: 16px;
+    font-size: var(--fs-title);
     line-height: 1.35;
   }
 
   .ink-confirm-backdrop .ink-confirm-dialog .ink-confirm-body {
-    font-size: 14px;
+    font-size: var(--fs-body);
     line-height: 1.6;
     overflow-wrap: anywhere;
   }
@@ -75,10 +75,10 @@
   }
 
   .ink-confirm-backdrop .ink-confirm-dialog footer button {
-    min-height: var(--touch-target, 44px);
+    min-height: var(--touch-target);
     flex: 1 1 120px;
     justify-content: center;
-    font-size: 14px;
+    font-size: var(--fs-body);
   }
 
   /* PngInfoModal: full-bleed 100vw x 100dvh respecting safe areas */
@@ -102,14 +102,14 @@
   .png-info-backdrop .png-info-modal > header {
     flex: 0 0 auto;
     height: auto;
-    min-height: calc(48px + var(--safe-top, 0px));
-    padding: calc(4px + var(--safe-top, 0px)) 8px 4px 12px;
+    min-height: calc(48px + var(--safe-top));
+    padding: calc(4px + var(--safe-top)) 8px 4px 12px;
     gap: 4px;
   }
 
   .png-info-backdrop .png-info-modal > header button {
-    min-width: var(--touch-target, 44px);
-    min-height: var(--touch-target, 44px);
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
   }
 
   .png-info-backdrop .png-info-preview {
@@ -117,7 +117,7 @@
     min-height: 30dvh;
     max-height: 40dvh;
     width: 100%;
-    background-color: #060608;
+    background-color: var(--stage);
     background-image: none;
   }
 
@@ -131,7 +131,7 @@
     max-height: none;
     width: 100%;
     border-left: 0;
-    border-top: 1px solid rgba(255, 255, 255, .12);
+    border-top: 1px solid var(--border-strong);
     background: rgba(8, 8, 12, .56);
     overflow-y: auto;
     overflow-x: hidden;
@@ -144,7 +144,7 @@
     min-height: 56px;
     flex-wrap: wrap;
     gap: 8px;
-    padding: 10px 12px calc(10px + var(--safe-bottom, 0px));
+    padding: 10px 12px calc(10px + var(--safe-bottom));
     background: rgba(8, 8, 12, .92);
   }
 
@@ -157,10 +157,10 @@
 
   .png-info-backdrop .png-info-modal > footer button {
     flex: 1 1 0;
-    min-height: var(--touch-target, 44px);
+    min-height: var(--touch-target);
     justify-content: center;
     padding-inline: 10px;
-    font-size: 13px;
+    font-size: var(--fs-control);
   }
 
   /* ReferenceMediaModal: full-bleed 100vw x 100dvh */
@@ -181,24 +181,24 @@
 
   .reference-media-backdrop .reference-media-modal > header {
     height: auto;
-    min-height: calc(48px + var(--safe-top, 0px));
-    padding: calc(4px + var(--safe-top, 0px)) 8px 4px 12px;
+    min-height: calc(48px + var(--safe-top));
+    padding: calc(4px + var(--safe-top)) 8px 4px 12px;
     gap: 4px;
   }
 
   .reference-media-backdrop .reference-media-modal > header button {
-    min-width: var(--touch-target, 44px);
-    min-height: var(--touch-target, 44px);
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
   }
 
   .reference-media-backdrop .reference-media-stage {
-    background-color: #060608;
+    background-color: var(--stage);
     background-image: none;
-    padding: 12px 12px calc(12px + var(--safe-bottom, 0px));
+    padding: 12px 12px calc(12px + var(--safe-bottom));
   }
 
   .reference-media-backdrop .reference-media-modal[data-media-type="video"] .reference-media-stage {
-    padding: 0 0 var(--safe-bottom, 0px);
+    padding: 0 0 var(--safe-bottom);
   }
 
   .reference-media-backdrop .reference-audio-player {
@@ -208,8 +208,8 @@
     width: calc(100vw - 24px);
     max-width: 100%;
     padding: 16px;
-    border: 1px solid rgba(255, 255, 255, .12);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07);
+    border: 1px solid var(--border-strong);
+    box-shadow: inset 0 1px 0 var(--white-a08);
   }
 
   /* Legacy CupsyAssetManager modal fallback classes */
@@ -228,10 +228,10 @@
 
   .cupsy-assets-backdrop .cupsy-assets-header {
     height: auto;
-    min-height: calc(48px + var(--safe-top, 0px));
-    padding: calc(4px + var(--safe-top, 0px)) 12px 4px;
-    border-bottom: 1px solid rgba(255, 255, 255, .10);
-    background: rgba(255, 255, 255, .025);
+    min-height: calc(48px + var(--safe-top));
+    padding: calc(4px + var(--safe-top)) 12px 4px;
+    border-bottom: 1px solid var(--border);
+    background: var(--white-a03);
   }
 
   .cupsy-assets-backdrop .cupsy-assets-toolbar {
@@ -240,20 +240,87 @@
     flex-wrap: wrap;
     gap: 8px;
     padding: 8px 12px;
-    border-bottom: 1px solid rgba(255, 255, 255, .10);
-    background: rgba(255, 255, 255, .025);
+    border-bottom: 1px solid var(--border);
+    background: var(--white-a03);
   }
 
   .cupsy-assets-backdrop .cupsy-assets-command.active {
-    border-color: rgba(255, 255, 255, .30);
-    background: rgba(255, 255, 255, .12);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
-    color: #ffffff;
+    border-color: transparent;
+    background: var(--state-selected-bg);
+    box-shadow: var(--state-selected-inset);
+    color: var(--state-selected-text);
   }
 
   .cupsy-assets-backdrop .cupsy-assets-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-    padding: 10px 10px calc(14px + var(--safe-bottom, 0px));
+    padding: 10px 10px calc(14px + var(--safe-bottom));
+  }
+}
+
+/* UI-W1-MOBILE-20261203 (#22): phone empty states collapse into one block.
+ * PNG Info: before a PNG is chosen the drop zone fills the sheet; the empty "未载入 PNG" pane and the
+ * (disabled) send bar are hidden. They come back as soon as a file, an error or the loading state exists.
+ * 接口管理: with no saved profile the hint and the 「新建配置」 button form one centred empty-state card. */
+@media (max-width: 767px) {
+  .png-info-backdrop .png-info-modal:has(.png-info-drop-trigger) .png-info-preview {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    padding: 16px;
+  }
+
+  .png-info-backdrop .png-info-modal:has(.png-info-drop-trigger) .png-info-drop-trigger {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+  }
+
+  .png-info-backdrop .png-info-modal:has(.png-info-drop-trigger) .png-info-data:not(:has(section, [role="alert"], .font-mono)) {
+    display: none;
+  }
+
+  .png-info-backdrop .png-info-modal:has(.png-info-drop-trigger):not(:has(.png-info-data [role="alert"])) > footer {
+    display: none;
+  }
+
+  .provider-settings .ps-layout .ps-sidebar:has(.ps-profile-list > .ps-muted:only-child) {
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    margin: 16px 12px;
+    padding: 28px 18px;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--glass-radius);
+    background: var(--white-a02);
+    flex: 0 0 auto;
+  }
+
+  .provider-settings .ps-layout .ps-sidebar:has(.ps-profile-list > .ps-muted:only-child) .ps-profile-list {
+    order: -1;
+    padding: 0;
+    overflow: visible;
+    text-align: center;
+  }
+
+  .provider-settings .ps-layout .ps-sidebar:has(.ps-profile-list > .ps-muted:only-child) .ps-profile-list .ps-muted {
+    margin: 0;
+    font-size: var(--fs-body);
+    line-height: 1.6;
+  }
+
+  .provider-settings .ps-layout .ps-sidebar:has(.ps-profile-list > .ps-muted:only-child) .ps-add {
+    width: auto;
+    min-width: 200px;
+  }
+}
+
+/* UI-W1-MOBILE-20261203: 接口管理 close button at touch size on phones (was 30x30). */
+@media (max-width: 767px) {
+  .provider-settings .ps-close-btn.btn.btn-icon {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
   }
 }

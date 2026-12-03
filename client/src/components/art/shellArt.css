@@ -3,22 +3,22 @@
 .art-svg {
   display: block;
   flex-shrink: 0;
-  color: var(--text, #f5f5f7);
+  color: var(--text);
   overflow: visible;
 }
 
 /* 45-degree dark subtle hatch for deleted / trashed / unavailable media placeholders */
 .art-hatch-surface {
-  background-color: #08080a;
+  background-color: var(--bg);
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(255, 255, 255, 0.024) 0 1px,
+    var(--white-a02) 0 1px,
     transparent 1px 9px
   );
 }
 
 .art-hatch-surface[data-trashed="true"] {
-  background-color: #09090b;
+  background-color: var(--bg);
   background-image: repeating-linear-gradient(
     -45deg,
     rgba(251, 191, 36, 0.04) 0 1px,
@@ -29,7 +29,7 @@
 /* Layer Studio isometric 3-layer hover / drag lift */
 .art-layer-explode .art-layer-mid,
 .art-layer-explode .art-layer-top {
-  transition: transform 220ms var(--ease-out, cubic-bezier(.2, .7, .3, 1));
+  transition: transform 220ms var(--ease-out);
 }
 
 .layer-studio-empty:hover .art-layer-explode .art-layer-top,
@@ -53,8 +53,8 @@
   align-items: center;
   justify-content: center;
   background:
-    radial-gradient(ellipse 68% 62% at 50% 50%, rgba(var(--accent-rgb, 244, 244, 246), 0.06), transparent 72%),
-    #060608;
+    radial-gradient(ellipse 68% 62% at 50% 50%, var(--white-a06), transparent 72%),
+    var(--stage);
 }
 
 .audio-waveform-svg {
@@ -80,12 +80,12 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px dashed rgba(var(--accent-rgb, 244, 244, 246), 0.48);
-  border-radius: var(--r-md, 8px);
+  border: 1px dashed var(--white-a40);
+  border-radius: var(--r-md);
   background: rgba(8, 8, 10, 0.80);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  color: var(--text, #f5f5f7);
+  -webkit-backdrop-filter: var(--glass-float-blur-soft);
+  backdrop-filter: var(--glass-float-blur-soft);
+  color: var(--text);
   padding: 12px;
   text-align: center;
 }
@@ -94,20 +94,20 @@
   position: absolute;
   width: 12px;
   height: 12px;
-  border-color: var(--accent, #f4f4f6);
+  border-color: var(--accent);
   border-style: solid;
   border-width: 0;
 }
 
-.drop-reticle-corner.is-tl { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 5px; }
-.drop-reticle-corner.is-tr { top: -1px; right: -1px; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 5px; }
-.drop-reticle-corner.is-bl { bottom: -1px; left: -1px; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 5px; }
-.drop-reticle-corner.is-br { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 5px; }
+.drop-reticle-corner.is-tl { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: var(--r-xs); }
+.drop-reticle-corner.is-tr { top: -1px; right: -1px; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: var(--r-xs); }
+.drop-reticle-corner.is-bl { bottom: -1px; left: -1px; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: var(--r-xs); }
+.drop-reticle-corner.is-br { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: var(--r-xs); }
 
 .drop-reticle-label {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 500;
-  color: var(--text, #f5f5f7);
+  color: var(--text);
   letter-spacing: 0.01em;
 }
 
@@ -122,17 +122,17 @@
   justify-content: center;
   gap: 10px;
   padding: 24px 28px;
-  border: 1px dashed rgba(255, 255, 255, 0.14);
-  border-radius: var(--r-lg, 8px);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-lg);
   background: rgba(16, 16, 19, 0.72);
-  color: var(--text-2, #a3a3ad);
-  transition: border-color var(--dur-fast, 120ms) ease, background-color var(--dur-fast, 120ms) ease, color var(--dur-fast, 120ms) ease;
+  color: var(--text-2);
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 
 .png-info-drop-trigger:hover {
-  border-color: rgba(var(--accent-rgb, 244, 244, 246), 0.42);
+  border-color: var(--white-a40);
   background: rgba(22, 22, 27, 0.86);
-  color: var(--text, #f5f5f7);
+  color: var(--text);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -151,7 +151,7 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .drop-reticle-overlay {
-    background: #101013;
+    background: var(--surface-1);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

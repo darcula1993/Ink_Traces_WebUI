@@ -25,6 +25,7 @@ export default function BottomSheet({
 }) {
   const sheetRef = useRef(null)
   const dragRef = useRef(null)
+  const backdropDownRef = useRef(false)
   const [dragOffset, setDragOffset] = useState(0)
 
   useModalFocus(sheetRef, open)
@@ -63,6 +64,8 @@ export default function BottomSheet({
 
   const handleDragStart = event => {
     if (!swipeToClose || closeDisabled) return
+    // UI-W1-MOBILE-20261203: the header is a drag zone too, but its buttons/inputs keep their own gestures.
+    if (event.target?.closest?.('button, a, input, select, textarea, [role="button"]')) return
     if (event.button != null && event.button !== 0 && event.pointerType === 'mouse') return
     dragRef.current = { pointerId: event.pointerId, startY: event.clientY }
     event.currentTarget.setPointerCapture?.(event.pointerId)
@@ -100,7 +103,14 @@ export default function BottomSheet({
       data-testid={testId ? `${testId}-backdrop` : undefined}
       onPointerDown={event => {
         event.stopPropagation()
-        if (event.target === event.currentTarget && !closeDisabled) {
+        backdropDownRef.current = event.target === event.currentTarget
+      }}
+      onClick={event => {
+        // UI-W1-MOBILE-20261203: close on the completed tap (down + up on the backdrop), not on
+        // pointerdown, so the tap's click never falls through to the content under the sheet.
+        const startedOnBackdrop = backdropDownRef.current
+        backdropDownRef.current = false
+        if (startedOnBackdrop && event.target === event.currentTarget && !closeDisabled) {
           onClose?.()
         }
       }}
@@ -129,7 +139,13 @@ export default function BottomSheet({
           </div>
         )}
         {(title || headerExtra || onClose) && (
-          <header className="ink-sheet-head">
+          <header
+            className="ink-sheet-head"
+            onPointerDown={handleDragStart}
+            onPointerMove={handleDragMove}
+            onPointerUp={handleDragEnd}
+            onPointerCancel={handleDragCancel}
+          >
             <div className="ink-sheet-heading">
               {title && <h2 className="ink-sheet-title">{title}</h2>}
               {subtitle && <p className="ink-sheet-subtitle">{subtitle}</p>}

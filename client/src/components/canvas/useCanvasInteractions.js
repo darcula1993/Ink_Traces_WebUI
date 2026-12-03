@@ -4,6 +4,7 @@ import {
   MIN_ZOOM,
   MAX_ZOOM,
   LONG_PRESS_DELAY_MS,
+  LONG_PRESS_MOVE_LIMIT,
   DOUBLE_TAP_DELAY_MS,
   DOUBLE_TAP_MAX_DIST,
   createTouchGestureState,
@@ -15,6 +16,7 @@ import {
 } from './canvasTouchGestures'
 
 const isTouchEvent = event => event?.pointerType === 'touch'
+export const hasSelectModifier = event => Boolean(event?.shiftKey || event?.ctrlKey || event?.metaKey)
 
 export default function useCanvasInteractions({
   rootRef,
@@ -32,6 +34,7 @@ export default function useCanvasInteractions({
   onGestureEnd,
   onGestureCancel,
   onNodeDouble,
+  touchMarquee = false,
 }) {
   const [selectedIds, setSelectedIds] = useState([])
   const idsRef = useRef([])
@@ -57,6 +60,40 @@ export default function useCanvasInteractions({
   }, [])
 
   useEffect(() => () => clearLongPressTimer(), [clearLongPressTimer])
+
+  // MOB-M3-TABLET-CANVAS-20261203: on tablets a one-finger long press on blank canvas (no movement) switches that
+  // finger to marquee selection; a plain drag still pans and two fingers still pinch. Phone/desktop: off.
+  const surfaceHoldRef = useRef(null)
+  const clearSurfaceHold = useCallback(() => {
+    if (surfaceHoldRef.current) {
+      clearTimeout(surfaceHoldRef.current.timer)
+      surfaceHoldRef.current = null
+    }
+  }, [])
+  useEffect(() => () => clearSurfaceHold(), [clearSurfaceHold])
+
+  function armSurfaceHold(event) {
+    clearSurfaceHold()
+    const hold = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, timer: null }
+    hold.timer = setTimeout(() => {
+      if (surfaceHoldRef.current !== hold) return
+      surfaceHoldRef.current = null
+      const touch = touchRef.current
+      if (blockedRef.current || tool === 'pan' || space.current || touch.pointers.size !== 1 || !touch.pointers.has(hold.pointerId) || touch.moved) return
+      const rect = rootRef.current?.getBoundingClientRect()
+      if (!rect) return
+      touchRef.current = createTouchGestureState()
+      drag.current = { type: 'marquee', touch: true, pointerId: hold.pointerId, startX: hold.x, startY: hold.y, rect, view: docRef.current.viewport, base: [] }
+      choose([])
+      setMarquee({ left: hold.x - rect.left, top: hold.y - rect.top, width: 0, height: 0 })
+    }, LONG_PRESS_DELAY_MS)
+    surfaceHoldRef.current = hold
+  }
+
+  function endTouchMarquee() {
+    drag.current = null
+    setMarquee(null)
+  }
 
   const choose = useCallback(ids => {
     idsRef.current = ids
@@ -106,6 +143,9 @@ export default function useCanvasInteractions({
     event.preventDefault()
     rootRef.current?.focus?.({ preventScroll: true })
     captureTouchPointer(event.pointerId)
+    // A second finger ends a touch marquee (selection kept) and starts a normal touch gesture.
+    if (drag.current?.touch) endTouchMarquee()
+    clearSurfaceHold()
 
     const effectiveTarget = target === 'node' && node && tool !== 'pan' && !space.current ? 'node' : 'surface'
     const { state, action } = touchPointerDown(
@@ -114,6 +154,7 @@ export default function useCanvasInteractions({
       { target: effectiveTarget, nodeId: effectiveTarget === 'node' ? node.id : null, viewport: docRef.current.viewport },
     )
     touchRef.current = state
+    if (touchMarquee && action.type === 'pan-start' && state.pointers.size === 1) armSurfaceHold(event)
 
     if (action.type === 'node-down') {
       if (!idsRef.current.includes(node.id)) selectSingle(node.id)
@@ -170,6 +211,7 @@ export default function useCanvasInteractions({
       startY: event.clientY,
       zoom: docRef.current.viewport.zoom,
       activate: options.activate,
+      modified: hasSelectModifier(event),
     }
     rootRef.current.setPointerCapture(event.pointerId)
   }
@@ -212,7 +254,11 @@ export default function useCanvasInteractions({
   }
 
   function move(event) {
-    if (isTouchEvent(event)) {
+    const touchMarqueeDrag = isTouchEvent(event) && drag.current?.touch
+    if (touchMarqueeDrag && event.pointerId !== drag.current.pointerId) return
+    if (isTouchEvent(event) && !touchMarqueeDrag) {
+      const hold = surfaceHoldRef.current
+      if (hold && hold.pointerId === event.pointerId && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > LONG_PRESS_MOVE_LIMIT) clearSurfaceHold()
       if (touchRef.current.pointers.size === 0) return
       const rect = rootRef.current?.getBoundingClientRect() || null
       const { state, action } = touchPointerMove(
@@ -296,7 +342,12 @@ export default function useCanvasInteractions({
   }
 
   function end(event) {
+    if (isTouchEvent(event) && drag.current?.touch) {
+      if (event.pointerId === drag.current.pointerId) endTouchMarquee()
+      return
+    }
     if (isTouchEvent(event)) {
+      if (surfaceHoldRef.current?.pointerId === event.pointerId) clearSurfaceHold()
       if (touchRef.current.pointers.size === 0) return
       const { state, action } = touchPointerUp(touchRef.current, event.pointerId, {
         currentViewport: docRef.current.viewport,
@@ -351,7 +402,11 @@ export default function useCanvasInteractions({
       lastNodeClick.current = null
       return
     }
-    if (state?.type === 'nodes' && !state.moved) {
+    if (state?.type === 'nodes' && !state.moved && (state.modified || hasSelectModifier(event))) {
+      // 修饰键点击（Shift/Ctrl/Meta）是多选操作，不参与双击判定：既不作为第一击，也不作为第二击。
+      lastNodeClick.current = null
+      if (idsRef.current.length === 1) reveal(state.nodeId)
+    } else if (state?.type === 'nodes' && !state.moved) {
       const last = lastNodeClick.current
       if (last?.id === state.nodeId && event.timeStamp - last.time < 400) {
         if (onNodeDouble) onNodeDouble(state.nodeId)
@@ -394,6 +449,11 @@ export default function useCanvasInteractions({
   }
 
   function cancel(event = null) {
+    clearSurfaceHold()
+    if (event && isTouchEvent(event) && drag.current?.touch) {
+      endTouchMarquee()
+      return
+    }
     if (event && isTouchEvent(event)) {
       if (touchRef.current.pointers.size === 0) return
       const { state, action } = touchPointerCancel(touchRef.current, event.pointerId, {

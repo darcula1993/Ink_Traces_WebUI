@@ -86,7 +86,7 @@ export default function CanvasNodePrompt({node,editable,inputAssets=[],editor,on
   return handled
  }:undefined
  const previewContent=displayText?(node.type==='text'?displayText:renderPromptPreviewTokens(displayText,referenceTokenState(node,inputAssets))):(node.type==='text'?'点击输入文本':PROMPT_PLACEHOLDER)
- const editorBox=editable?<PromptEditor node={node} inputAssets={inputAssets} editor={editor} onText={onText} valueOverride={displayText} onValueChangeOverride={handleEditText} onMentionSelectOverride={handleMentionSelect} className="cv-card-prompt" filterMentionItems={charactersOnly} isCharactersOnlyMention={isCharactersOnly} onBlur={()=>{characterAt.current=null}} onKeyDown={event=>{if(event.key==='@')characterAt.current=null;if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();rootRef.current?.closest('.cv-node')?.focus({preventScroll:true})}}}/>
+ const editorBox=editable?<PromptEditor node={node} inputAssets={inputAssets} editor={editor} onText={onText} valueOverride={displayText} onValueChangeOverride={handleEditText} onMentionSelectOverride={handleMentionSelect} className="cv-card-prompt" filterMentionItems={charactersOnly} isCharactersOnlyMention={isCharactersOnly} onBlur={()=>{characterAt.current=null}} onKeyDown={event=>{if(event.key==='@')characterAt.current=null;if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();rootRef.current?.closest('.cv-node')?.focus({preventScroll:true})}if(event.key==='Enter'&&event.shiftKey&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.defaultPrevented&&!event.nativeEvent?.isComposing&&event.keyCode!==229&&generate){event.preventDefault();event.stopPropagation();focusGenerate(rootRef.current)}}}/>
   :<button type="button" className={`cv-node-prompt-preview ${displayText?'':'is-empty'}`} aria-label={`编辑 ${node.title} ${node.type==='text'?'文本':'提示词'}`} title={text||(node.type==='text'?'点击输入文本':PROMPT_PLACEHOLDER)} onClick={event=>{event.stopPropagation();onActivate?.()}}>{previewContent}</button>
  // Legacy text nodes keep the plain editor (read-only compatibility, no new entry points).
  if(node.type==='text')return <div ref={rootRef} className={`cv-node-prompt ${editable?'is-editable':''}`} data-testid="node-prompt" onWheel={editable?stop:undefined}>{editorBox}</div>
@@ -122,6 +122,16 @@ export default function CanvasNodePrompt({node,editable,inputAssets=[],editor,on
 function EstimatedGenerateButton({node,provider,references,...props}) {
  const estimate=useCanvasEstimate({node,provider,references})
  return <GenerateButton {...props} estimate={estimate}/>
+}
+// UI-W1-CANVAS-20261203 #2 (user 12-03): Shift+Enter in the card prompt moves focus to this node's 生成 button; it
+// never submits (the user still presses the button). A disabled button cannot take focus: the panel's 生成 button is
+// tried next, else focus returns to the node card (as Esc does) so the reason stays readable on the button tooltip.
+export function focusGenerate(promptRoot){
+ const card=promptRoot?.querySelector('.cv-card-generate:not(:disabled)')
+ if(card){card.focus({preventScroll:true});return 'card'}
+ const panel=document.querySelector('.cv-properties .cv-generate:not(:disabled)')
+ if(panel){panel.focus({preventScroll:true});return 'panel'}
+ promptRoot?.closest('.cv-node')?.focus({preventScroll:true});return 'node'
 }
 // Card 生成 button: same handler, same disabled reason as the panel button; the tooltip / name carry the estimate.
 function GenerateButton({nodeId,label,disabledReason,estimate,onGenerate}) {

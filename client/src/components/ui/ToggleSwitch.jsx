@@ -14,14 +14,14 @@ export default function ToggleSwitch({ checked, onChange, label, disabled = fals
       onClick={() => onChange(!isChecked)}
       className={`liquid-toggle relative h-5 w-9 shrink-0 rounded-full border transition-colors ${
         isChecked
-          ? 'border-nexus-green/60 bg-nexus-green/25'
-          : 'border-nexus-border-hover bg-nexus-surface'
+          ? 'border-accent/60 bg-accent/25'
+          : 'border-line-strong bg-surface-2'
       } disabled:cursor-not-allowed disabled:opacity-40`}
     >
       <span
         aria-hidden="true"
         className={`pointer-events-none absolute left-[3px] top-[3px] size-3 rounded-full transition-transform ${
-          isChecked ? 'translate-x-4 bg-nexus-green' : 'translate-x-0 bg-nexus-muted'
+          isChecked ? 'translate-x-4 bg-accent' : 'translate-x-0 bg-fg-3'
         }`}
       />
     </button>

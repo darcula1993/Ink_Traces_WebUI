@@ -1,8 +1,11 @@
-/* STUDIO-MONO-CORE-20261202: single source of truth for Pure Studio Monochrome Liquid Glass tokens.
- * Direction (user 2026-12-02, Pure Studio Monochrome): neutral graphite-black canvas (#08080a) with
- * subtle cool-silver ambient refraction, unified 14px translucent smoked-glass panels, titanium-white
- * accent (#f4f4f6) & frosted titanium-gray selection states, 100% pure neutral media previews, and
- * solid fallback under reduced transparency. */
+/* STUDIO-MONO-CORE-20261202 + UI-W1-TOKENS-20261203: single source of truth for colour, surface and glass tokens.
+ * Direction (user 2026-12-03, scheme A "Titanium Refined", supersedes the 12-02 docked-glass detail):
+ * keep the pure monochrome #08080a canvas; 5 perceptually stepped neutral surfaces (OKLCH C <= .005,
+ * no violet cast), 4 text levels that all pass WCAG AA on every surface they sit on, white split into
+ * separate roles (primary = solid porcelain, selected = lifted surface + indicator, focus = 2px solid
+ * ring with 2px offset, hover = faint lift). Fixed docked chrome (header, rails, list columns, sidebars)
+ * is SOLID (--surface-dock*, no backdrop-filter); glass is reserved for floating layers (dialogs,
+ * popovers, menus, drawers, tooltips) via --glass-float-*. Media stage stays pure neutral #060608. */
 :root {
   /* spacing (4px base) */
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
@@ -13,43 +16,82 @@
   --fs-body: 14px; --lh-body: 22px;
   --fs-control: 13px; --lh-control: 20px;
   --fs-caption: 12px; --lh-caption: 18px;
+  --fs-micro: 11px;          /* badges / counters only (UI-W2: floor, nothing smaller) */
   --fs-mono: 12px;
 
-  /* surfaces: pure neutral graphite black with restrained cool-silver ambient sheen */
-  --bg: #08080a;
+  /* ---- surfaces: 5 levels, perceptually stepped, pure neutral (OKLCH C <= .005) ---- */
+  --stage: #060608;          /* media preview / review stage, never tinted */
+  --bg: #08080a;             /* app canvas (user 12-02, unchanged) */
+  --surface-1: #131315;      /* L1 docked panels, sidebars, header, list columns */
+  --surface-2: #1c1c1e;      /* L2 cards, fields, canvas nodes, solid sheets */
+  --surface-3: #262628;      /* L3 hover rows, raised popover content */
+  --surface-4: #313133;      /* L4 selected / pressed */
   --bg-ambient:
-    radial-gradient(56% 42% at 24% 0%, rgba(255, 255, 255, .048) 0%, rgba(255, 255, 255, .012) 45%, transparent 74%),
-    radial-gradient(50% 44% at 86% 14%, rgba(228, 228, 234, .032) 0%, transparent 72%),
-    radial-gradient(54% 48% at 50% 100%, rgba(161, 161, 170, .026) 0%, transparent 74%),
-    linear-gradient(180deg, #070709 0%, #0a0a0d 52%, #070709 100%);
-  --surface-1: #101013;      /* solid fallback panels & cards */
-  --surface-2: #16161b;      /* solid fallback dialogs, menus, popovers */
-  --surface-solid: #141418;
-  --surface-raised: #1e1e24; /* hover rows, popovers inside overlays */
+    radial-gradient(56% 42% at 24% 0%, rgba(255, 255, 255, .040) 0%, rgba(255, 255, 255, .010) 45%, transparent 74%),
+    radial-gradient(54% 48% at 50% 100%, rgba(255, 255, 255, .018) 0%, transparent 74%),
+    linear-gradient(180deg, #070709 0%, #09090b 52%, #070709 100%);
+  /* legacy aliases (kept so existing consumers keep compiling) */
+  --surface-solid: var(--surface-1);
+  --surface-raised: var(--surface-3);
   /* Keep --overlay-fill as a pure color so any background-color consumer remains valid CSS. */
-  --overlay-fill: rgba(14, 14, 18, .78);
-  --field: rgba(255, 255, 255, .045);
+  --overlay-fill: rgba(20, 20, 21, .90);
+  --field: rgba(255, 255, 255, .06);
+  --field-focus: rgba(255, 255, 255, .09);
 
-  /* borders: crisp 1px neutral rims on graphite */
-  --border: rgba(255, 255, 255, .085);
-  --border-strong: rgba(255, 255, 255, .15);
-  --border-focus: rgba(255, 255, 255, .52);
+  /* ---- docked chrome: solid, no backdrop-filter (user 12-03) ---- */
+  --surface-dock: var(--surface-1);
+  --surface-dock-bar: var(--surface-1);
+  --surface-dock-inner: var(--surface-2);
+  --dock-filter: none;
+  --dock-rim: rgba(255, 255, 255, .08);
+  --dock-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 8px 24px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .06);
 
-  /* text: crisp high-contrast neutral scale */
-  --text: #f5f5f7;
-  --text-2: #a3a3ad;
-  --text-3: #686873;
+  /* ---- white overlay ladder (UI-W2-SWEEP): the only alphas allowed for white washes, sheens,
+   * rings and shadows outside the semantic border/text tokens. 13 steps replace ~60 ad-hoc alphas. ---- */
+  --white-a02: rgba(255, 255, 255, .02); --white-a03: rgba(255, 255, 255, .03); --white-a04: rgba(255, 255, 255, .04);
+  --white-a06: rgba(255, 255, 255, .06); --white-a08: rgba(255, 255, 255, .08);
+  --white-a10: rgba(255, 255, 255, .10); --white-a12: rgba(255, 255, 255, .12);
+  --white-a16: rgba(255, 255, 255, .16); --white-a20: rgba(255, 255, 255, .20);
+  --white-a30: rgba(255, 255, 255, .30); --white-a40: rgba(255, 255, 255, .40);
+  --white-a60: rgba(255, 255, 255, .60); --white-a80: rgba(255, 255, 255, .80);
 
-  /* accent titanium white: focus, selection, primary, generating, key figures only */
+  /* ---- borders: only 3 tiers ---- */
+  --border-subtle: rgba(255, 255, 255, .05);
+  --border: rgba(255, 255, 255, .08);
+  --border-strong: rgba(255, 255, 255, .14);
+  --border-focus: #f4f4f6;
+
+  /* ---- text: 4 levels, all AA on the surfaces they are used on (see change log table) ---- */
+  --text-1: #f4f4f6;         /* titles, values, active labels */
+  --text: var(--text-1);
+  --text-2: #cacacd;         /* body copy, labels (new light-grey reading level) */
+  --text-3: #98989b;         /* captions, secondary meta (>= 4.5:1 even on --surface-4) */
+  --text-4: #6c6c6f;         /* disabled / placeholder only (WCAG exempt) */
+
+  /* ---- accent titanium white: primary CTA, focus ring, key figures ---- */
   --accent: #f4f4f6;
   --accent-hover: #ffffff;
   --accent-deep: #d4d4d8;
   --accent-rgb: 244, 244, 246;
-  --accent-soft: rgba(255, 255, 255, .11);
-  --accent-glow: rgba(255, 255, 255, .20);
+  --accent-soft: rgba(255, 255, 255, .10);
+  --accent-glow: rgba(255, 255, 255, .16);
   --on-accent: #09090b;
 
-  /* status: strictly semantic */
+  /* ---- interaction states: each role has its own visual language ---- */
+  --state-hover-bg: rgba(255, 255, 255, .05);
+  --state-hover-solid: var(--surface-3);
+  --state-press-bg: rgba(0, 0, 0, .24);
+  --state-selected-bg: var(--surface-4);
+  --state-selected-text: var(--text-1);
+  --state-selected-inset: inset 0 1px 0 rgba(255, 255, 255, .10);
+  --state-selected-indicator: var(--text-1);   /* 2px left (lists) or bottom (tabs) bar */
+  --state-selected-indicator-w: 2px;
+  --focus-ring-color: #f4f4f6;
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring-gap: var(--bg);
+
+  /* ---- status: strictly semantic (values unchanged) ---- */
   --success: #34d399;
   --success-soft: rgba(52, 211, 153, .14);
   --danger: #f87171;
@@ -57,39 +99,56 @@
   --warning: #fbbf24;
   --info: var(--text-2);
 
+  /* ---- canvas reference port colours (values unchanged, user 12-02) ---- */
+  --port-image: #34D399;
+  --port-video: #7DD3F5;
+  --port-audio: #A47CF3;
+
   /* media kinds use neutral icons; colour is reserved for state */
   --kind-image: var(--text-2);
   --kind-video: var(--text-2);
   --kind-audio: var(--text-2);
 
-  /* radius: 6-8px controls; 14px unified Liquid Glass panels; pill for chips */
-  --r-sm: 6px; --r-md: 8px; --r-lg: 8px; --r-xl: 10px; --r-pill: 999px;
+  /* radius: tiers only - tiny 4 / chip 6 / control 8 / panel+dialog 14 / pill (circles keep 50%) */
+  --r-xs: 4px; --r-sm: 6px; --r-md: 8px; --r-lg: 8px; --r-xl: 14px; --r-pill: 999px;
   --glass-radius: 14px;
   --glass-gap: 8px;
 
-  /* elevation & Pure Studio Graphite Liquid Glass tokens (use --glass-*-bg with `background:`, never `background-color:`) */
+  /* ---- elevation ---- */
   --shadow-1: 0 1px 2px rgba(0, 0, 0, .3);
-  --shadow-2: 0 8px 24px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .04);
-  --glass-blur: blur(24px) saturate(165%);
-  --glass-blur-soft: blur(16px) saturate(150%);
-  --glass-rim: rgba(255, 255, 255, .11);
-  --glass-rim-strong: rgba(255, 255, 255, .22);
-  --glass-highlight-top: inset 0 1px 0 rgba(255, 255, 255, .13);
-  --glass-highlight-soft: inset 0 1px 0 rgba(255, 255, 255, .06);
-  --glass-sheen: linear-gradient(155deg, rgba(255, 255, 255, .045) 0%, rgba(255, 255, 255, .014) 34%, rgba(255, 255, 255, 0) 100%);
-  --glass-panel-bg: linear-gradient(155deg, rgba(255, 255, 255, .045) 0%, rgba(255, 255, 255, .012) 32%, rgba(0, 0, 0, 0) 100%), rgba(14, 14, 18, .72);
-  --glass-bar-bg: linear-gradient(180deg, rgba(255, 255, 255, .05) 0%, rgba(255, 255, 255, .01) 100%), rgba(15, 15, 19, .76);
-  --glass-float-bg: linear-gradient(155deg, rgba(255, 255, 255, .05) 0%, rgba(255, 255, 255, .014) 32%, rgba(0, 0, 0, 0) 100%), rgba(16, 16, 20, .80);
-  --glass-pill-bg: linear-gradient(180deg, rgba(255, 255, 255, .055) 0%, rgba(255, 255, 255, .014) 55%, rgba(0, 0, 0, 0) 100%), rgba(17, 17, 21, .82);
-  --glass-modal-bg: linear-gradient(155deg, rgba(255, 255, 255, .05) 0%, rgba(255, 255, 255, .012) 32%, rgba(0, 0, 0, 0) 100%), rgba(18, 18, 22, .88);
+  --shadow-2: 0 0 0 1px rgba(0, 0, 0, .6), 0 8px 24px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .05);
+
+  /* ---- floating glass: dialogs, popovers, menus, drawers, tooltips (use with `background:`) ---- */
+  --glass-float-blur: blur(20px) saturate(118%);
+  --glass-float-blur-soft: blur(14px) saturate(112%);
+  --glass-float-rim: rgba(255, 255, 255, .10);
+  --glass-float-highlight: inset 0 1px 0 rgba(255, 255, 255, .10);
+  --glass-float-bg: linear-gradient(155deg, rgba(255, 255, 255, .035) 0%, rgba(255, 255, 255, .01) 32%, rgba(0, 0, 0, 0) 100%), rgba(20, 20, 21, .88);
+  --glass-float-modal-bg: linear-gradient(155deg, rgba(255, 255, 255, .035) 0%, rgba(255, 255, 255, .01) 32%, rgba(0, 0, 0, 0) 100%), rgba(22, 22, 23, .92);
+  --glass-float-pill-bg: linear-gradient(180deg, rgba(255, 255, 255, .04) 0%, rgba(255, 255, 255, .01) 55%, rgba(0, 0, 0, 0) 100%), rgba(22, 22, 23, .88);
+  --glass-float-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 16px 40px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .10);
+  --glass-float-solid: var(--surface-2);      /* reduced-transparency fallback */
+
+  /* legacy glass names, re-pointed: blur/float/modal/pill => floating glass; panel/bar => SOLID dock.
+   * New code should use --surface-dock* or --glass-float-* directly. */
+  --glass-blur: var(--glass-float-blur);
+  --glass-blur-soft: var(--glass-float-blur-soft);
+  --glass-rim: var(--dock-rim);
+  --glass-rim-strong: rgba(255, 255, 255, .18);
+  --glass-highlight-top: inset 0 1px 0 rgba(255, 255, 255, .10);
+  --glass-highlight-soft: inset 0 1px 0 rgba(255, 255, 255, .05);
+  --glass-sheen: linear-gradient(155deg, rgba(255, 255, 255, .035) 0%, rgba(255, 255, 255, .01) 34%, rgba(255, 255, 255, 0) 100%);
+  --glass-panel-bg: var(--surface-dock);
+  --glass-bar-bg: var(--surface-dock-bar);
+  --glass-pill-bg: var(--glass-float-pill-bg);
+  --glass-modal-bg: var(--glass-float-modal-bg);
   --glass-backdrop: rgba(2, 2, 4, .62);
-  --glass-panel-shadow: 0 14px 36px rgba(0, 0, 0, .54), inset 0 1px 0 rgba(255, 255, 255, .13), inset 0 -1px 0 rgba(255, 255, 255, .04);
-  --glass-float-shadow: 0 22px 52px rgba(0, 0, 0, .64), 0 2px 12px rgba(0, 0, 0, .40), inset 0 1px 0 rgba(255, 255, 255, .15), inset 0 -1px 0 rgba(255, 255, 255, .05);
-  --glass-pill-shadow: 0 12px 32px rgba(0, 0, 0, .56), 0 1px 4px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .15);
-  --glass-panel-inset: inset 0 1px 0 rgba(255, 255, 255, .11);
+  --glass-panel-shadow: var(--dock-shadow);
+  --glass-pill-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 10px 28px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .10);
+  --glass-panel-inset: inset 0 1px 0 rgba(255, 255, 255, .06);
 
   --ring-selected: 0 0 0 1px rgba(255, 255, 255, .40);
-  --ring-focus: 0 0 0 2px rgba(255, 255, 255, .34);
+  --ring-focus: 0 0 0 var(--focus-ring-offset) var(--focus-ring-gap), 0 0 0 calc(var(--focus-ring-offset) + var(--focus-ring-width)) var(--focus-ring-color);
 
   /* motion */
   --dur-fast: 120ms;
@@ -105,34 +164,30 @@
   --touch-target: 44px;
 }
 
-/* Lighter glass refraction on phone viewports to preserve 60fps scroll & crisp legibility over media. */
+/* Phone viewports: floating glass slightly lighter blur and more opaque for 60fps scroll over media. */
 @media (max-width: 767px) {
   :root {
-    --glass-blur: blur(14px) saturate(145%);
-    --glass-blur-soft: blur(10px) saturate(135%);
-    --glass-panel-bg: linear-gradient(155deg, rgba(255, 255, 255, .042) 0%, rgba(255, 255, 255, .01) 34%, rgba(0, 0, 0, 0) 100%), rgba(16, 16, 20, .90);
-    --glass-bar-bg: linear-gradient(180deg, rgba(255, 255, 255, .048) 0%, rgba(255, 255, 255, .01) 100%), rgba(17, 17, 21, .92);
-    --glass-float-bg: linear-gradient(155deg, rgba(255, 255, 255, .048) 0%, rgba(255, 255, 255, .012) 34%, rgba(0, 0, 0, 0) 100%), rgba(18, 18, 22, .93);
-    --glass-modal-bg: linear-gradient(155deg, rgba(255, 255, 255, .048) 0%, rgba(255, 255, 255, .012) 32%, rgba(0, 0, 0, 0) 100%), rgba(19, 19, 24, .95);
+    --glass-float-blur: blur(14px) saturate(112%);
+    --glass-float-blur-soft: blur(10px) saturate(108%);
+    --glass-float-bg: linear-gradient(155deg, rgba(255, 255, 255, .03) 0%, rgba(255, 255, 255, .008) 34%, rgba(0, 0, 0, 0) 100%), rgba(22, 22, 23, .94);
+    --glass-float-modal-bg: linear-gradient(155deg, rgba(255, 255, 255, .03) 0%, rgba(255, 255, 255, .008) 32%, rgba(0, 0, 0, 0) 100%), rgba(24, 24, 25, .96);
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
   :root {
-    --glass-blur: none;
-    --glass-blur-soft: none;
-    --glass-float-bg: #141418;
-    --glass-pill-bg: #141418;
-    --glass-modal-bg: #141418;
-    --glass-panel-bg: #101013;
-    --glass-bar-bg: #101013;
-    --overlay-fill: #141418;
+    --glass-float-blur: none;
+    --glass-float-blur-soft: none;
+    --glass-float-bg: var(--glass-float-solid);
+    --glass-float-modal-bg: var(--glass-float-solid);
+    --glass-float-pill-bg: var(--glass-float-solid);
+    --overlay-fill: #1c1c1e;
     --glass-backdrop: rgba(2, 2, 4, .88);
   }
 }
 
 @media (prefers-contrast: more) {
-  :root { --border: rgba(255, 255, 255, .3); --border-strong: rgba(255, 255, 255, .5); --glass-rim: rgba(255, 255, 255, .45); --glass-rim-strong: rgba(255, 255, 255, .65); --text-2: #cfd1d4; --text-3: #a3a3ad; }
+  :root { --border-subtle: rgba(255, 255, 255, .2); --border: rgba(255, 255, 255, .3); --border-strong: rgba(255, 255, 255, .5); --dock-rim: rgba(255, 255, 255, .3); --glass-float-rim: rgba(255, 255, 255, .45); --glass-rim-strong: rgba(255, 255, 255, .65); --text-2: #dedee0; --text-3: #b4b4b7; --text-4: #8e8e91; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -93,7 +93,7 @@ export default function EmptyTrashButton({ mode, revision, onEmptied }) {
       >
         <Trash2 size={13} aria-hidden="true" /> 清空回收站
       </button>
-      <span role="status" aria-live="polite" className="text-xs text-nexus-text" data-testid="empty-trash-status">{notice}</span>
+      <span role="status" aria-live="polite" className="text-xs text-fg-2" data-testid="empty-trash-status">{notice}</span>
       {confirming && (
         <ConfirmDialog title="清空回收站" confirmLabel="彻底删除" danger onConfirm={confirm} onClose={() => setConfirming(false)}>
           {preview

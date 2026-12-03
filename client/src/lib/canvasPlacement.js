@@ -61,3 +61,22 @@ export function freeNodePositionInView(document, node, start, visible, { gap = G
   const found = candidates.find(point => !blocked(point))
   return found ? { x: Math.round(found.x), y: Math.round(found.y) } : freeNodePosition(document, node, start)
 }
+
+// UI-W1-CANVAS-20261203 #3: the smallest viewport change that keeps every rect (world units) visible — pan only when
+// they fit at the current zoom, otherwise zoom out (never in) and centre them. `size` is the surface size in px.
+export function viewportShowing(viewport, rects, size, { margin = 40, bottom = 96, minZoom = .2 } = {}) {
+  if (!rects?.length || !size?.width || !size?.height) return viewport
+  const minX = Math.min(...rects.map(r => r.x)), minY = Math.min(...rects.map(r => r.y))
+  const maxX = Math.max(...rects.map(r => r.x + r.width)), maxY = Math.max(...rects.map(r => r.y + r.height))
+  const availW = Math.max(1, size.width - 2 * margin), availH = Math.max(1, size.height - margin - bottom)
+  const fitZoom = Math.min(availW / Math.max(1, maxX - minX), availH / Math.max(1, maxY - minY))
+  if (fitZoom < viewport.zoom) {
+    const zoom = Math.max(minZoom, fitZoom)
+    return { zoom, x: margin + (availW - (maxX - minX) * zoom) / 2 - minX * zoom, y: margin + (availH - (maxY - minY) * zoom) / 2 - minY * zoom }
+  }
+  const zoom = viewport.zoom, axis = (offset, min, max, avail) => {
+    const start = min * zoom + offset, end = max * zoom + offset
+    return start < margin ? offset + margin - start : end > margin + avail ? offset + margin + avail - end : offset
+  }
+  return { zoom, x: axis(viewport.x, minX, maxX, availW), y: axis(viewport.y, minY, maxY, availH) }
+}

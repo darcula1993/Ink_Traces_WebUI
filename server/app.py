@@ -1364,7 +1364,7 @@ def _snapshot_layer_source(src_path, target_path):
     os.makedirs(os.path.dirname(target_path), exist_ok=True)
     temp_path = f'{target_path}.{uuid.uuid4().hex}.tmp'
     try:
-        if os.path.splitext(src_path)[1].lower() == '.png':
+        if os.path.splitext(src_path)[1].lower() == '.png' and not storage.needs_exif_transpose(src_path):
             try:
                 os.link(src_path, temp_path)
             except OSError:
@@ -2117,12 +2117,14 @@ def create_cupsy_asset_from_upload(file_storage, kind=None):
     if inferred_kind != kind:
         raise ValueError('素材类型与文件 MIME 类型不一致')
     _cupsy_source_url({'id': 0, 'sha256': 'configuration-check'})
-    persisted = storage.persist_workspace_upload('cupsy_assets', file_storage)
+    persisted = storage.persist_workspace_upload('cupsy_assets', file_storage, bake_exif=(kind == 'image'))
     local_path = storage.resolve_workspace_asset_url('cupsy_assets', persisted['url'])
     if not local_path:
         raise ValueError('保存 Cupsy 素材失败')
     if profile_runtime.current_profile():
-        return create_cupsy_asset_from_path(local_path, kind, persisted['name'])
+        return create_cupsy_asset_from_path(
+            local_path, kind, persisted['name'], mime_type=persisted['mime_type'],
+        )
     sha256 = os.path.basename(local_path).split('.', 1)[0]
     return task_db.create_provider_asset(
         profile_runtime.asset_provider(), kind, sha256, persisted['name'], persisted['mime_type'],
@@ -2130,36 +2132,53 @@ def create_cupsy_asset_from_upload(file_storage, kind=None):
     )
 
 
-def create_cupsy_asset_from_path(path, kind, original_name=None):
+def create_cupsy_asset_from_path(path, kind, original_name=None, mime_type=None):
     if kind not in {'image', 'video', 'audio'} or not os.path.isfile(path):
         raise ValueError('Cupsy 本地素材无效')
-    digest = hashlib.sha256()
-    with open(path, 'rb') as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b''):
-            digest.update(chunk)
-    mime_type = mimetypes.guess_type(original_name or path)[0] or f'{kind}/octet-stream'
     directory = os.path.join(storage.WORKSPACE_ASSET_DIR, 'cupsy_assets')
     if profile_runtime.current_profile():
         directory = os.path.join(directory, profile_runtime.asset_provider().replace(':', '_'))
     os.makedirs(directory, exist_ok=True)
-    extension = os.path.splitext(original_name or path)[1].lower() or mimetypes.guess_extension(mime_type) or '.bin'
-    local_path = os.path.join(directory, f'{digest.hexdigest()}{extension}')
-    if not os.path.isfile(local_path):
-        temp_path = f'{local_path}.{uuid.uuid4().hex}.tmp'
-        try:
-            # GEN-RESULT-LIFECYCLE point 2: hard link when possible, copy across file systems.
-            try:
-                os.link(path, temp_path)
-            except OSError:
-                shutil.copyfile(path, temp_path)
-            os.replace(temp_path, local_path)
-        finally:
-            if os.path.exists(temp_path):
-                os.remove(temp_path)
-    return task_db.create_provider_asset(
-        profile_runtime.asset_provider(), kind, digest.hexdigest(), original_name or os.path.basename(path),
-        mime_type, os.path.getsize(local_path), local_path,
-    )
+    staged_oriented_path = None
+    try:
+        source_path = path
+        if kind == 'image' and storage.needs_exif_transpose(path):
+            staged_oriented_path = os.path.join(directory, f'.{uuid.uuid4().hex}.oriented.tmp')
+            mime_type, extension = storage.save_exif_oriented_image(path, staged_oriented_path)
+            source_path = staged_oriented_path
+        elif mime_type:
+            extension = os.path.splitext(path)[1].lower() or storage._workspace_asset_extension(mime_type)
+        else:
+            mime_type = mimetypes.guess_type(original_name or path)[0] or f'{kind}/octet-stream'
+            extension = os.path.splitext(original_name or path)[1].lower() or mimetypes.guess_extension(mime_type) or '.bin'
+        digest = hashlib.sha256()
+        with open(source_path, 'rb') as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b''):
+                digest.update(chunk)
+        local_path = os.path.join(directory, f'{digest.hexdigest()}{extension}')
+        if not os.path.isfile(local_path):
+            if staged_oriented_path is not None:
+                os.replace(staged_oriented_path, local_path)
+                staged_oriented_path = None
+            else:
+                temp_path = f'{local_path}.{uuid.uuid4().hex}.tmp'
+                try:
+                    # GEN-RESULT-LIFECYCLE point 2: hard link when possible, copy across file systems.
+                    try:
+                        os.link(source_path, temp_path)
+                    except OSError:
+                        shutil.copyfile(source_path, temp_path)
+                    os.replace(temp_path, local_path)
+                finally:
+                    if os.path.exists(temp_path):
+                        os.remove(temp_path)
+        return task_db.create_provider_asset(
+            profile_runtime.asset_provider(), kind, digest.hexdigest(), original_name or os.path.basename(path),
+            mime_type, os.path.getsize(local_path), local_path,
+        )
+    finally:
+        if staged_oriented_path and os.path.exists(staged_oriented_path):
+            os.remove(staged_oriented_path)
 
 
 @profile_runtime.asset_context
@@ -2914,15 +2933,24 @@ def _reference_image_data_url(file_storage):
     raw = file_storage.read()
     if len(raw) >= ARK_VIDEO_MAX_IMAGE_BYTES:
         raise ValueError('单张参考图片必须小于 30 MB')
-    image = Image.open(io.BytesIO(raw))
-    width, height = image.size
-    if not 300 <= width <= 6000 or not 300 <= height <= 6000:
-        raise ValueError('参考图片宽高必须在 300 到 6000 像素之间')
-    ratio = width / height
-    if not 0.4 <= ratio <= 2.5:
-        raise ValueError('参考图片宽高比必须在 0.4 到 2.5 之间')
-    image = image.convert('RGB')
-    return f'data:image/png;base64,{image_to_base64(image)}'
+    with Image.open(io.BytesIO(raw)) as raw_image:
+        image = storage.apply_exif_orientation(raw_image)
+        try:
+            width, height = image.size
+            if not 300 <= width <= 6000 or not 300 <= height <= 6000:
+                raise ValueError('参考图片宽高必须在 300 到 6000 像素之间')
+            ratio = width / height
+            if not 0.4 <= ratio <= 2.5:
+                raise ValueError('参考图片宽高比必须在 0.4 到 2.5 之间')
+            rgb = image.convert('RGB')
+            try:
+                return f'data:image/png;base64,{image_to_base64(rgb)}'
+            finally:
+                if rgb is not image:
+                    rgb.close()
+        finally:
+            if image is not raw_image:
+                image.close()
 
 
 def _reference_audio_data_url(file_storage):
@@ -2941,15 +2969,24 @@ def _reference_audio_data_url(file_storage):
 def _reference_image_data_url_from_path(path):
     if os.path.getsize(path) >= ARK_VIDEO_MAX_IMAGE_BYTES:
         raise _ReferenceMediaError('单张参考图片必须小于 30 MB', 400)
-    with Image.open(path) as image:
-        width, height = image.size
-        if not 300 <= width <= 6000 or not 300 <= height <= 6000:
-            raise _ReferenceMediaError('参考图片宽高必须在 300 到 6000 像素之间', 400)
-        ratio = width / height
-        if not 0.4 <= ratio <= 2.5:
-            raise _ReferenceMediaError('参考图片宽高比必须在 0.4 到 2.5 之间', 400)
-        rgb = image.convert('RGB')
-        return f'data:image/png;base64,{image_to_base64(rgb)}'
+    with Image.open(path) as raw_image:
+        image = storage.apply_exif_orientation(raw_image)
+        try:
+            width, height = image.size
+            if not 300 <= width <= 6000 or not 300 <= height <= 6000:
+                raise _ReferenceMediaError('参考图片宽高必须在 300 到 6000 像素之间', 400)
+            ratio = width / height
+            if not 0.4 <= ratio <= 2.5:
+                raise _ReferenceMediaError('参考图片宽高比必须在 0.4 到 2.5 之间', 400)
+            rgb = image.convert('RGB')
+            try:
+                return f'data:image/png;base64,{image_to_base64(rgb)}'
+            finally:
+                if rgb is not image:
+                    rgb.close()
+        finally:
+            if image is not raw_image:
+                image.close()
 
 
 def _reference_audio_data_url_from_path(path, filename=''):
@@ -4284,7 +4321,7 @@ def api_png_info():
         with Image.open(upload.stream) as image:
             if image.format != 'PNG':
                 return jsonify({'success': False, 'error': '文件不是有效的 PNG'}), 400
-            width, height = image.size
+            width, height = storage.oriented_size(image)
             entries = dict(getattr(image, 'text', {}) or {})
         parsed = png_metadata.parse_text_entries(entries)
         return jsonify({

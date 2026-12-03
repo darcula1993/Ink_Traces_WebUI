@@ -70,10 +70,10 @@ export default function ReferenceMediaModal({ media, onClose }) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98, y: 8 }}
           >
-            <header className="flex h-12 shrink-0 items-center border-b border-white/10 px-3">
-              <MediaIcon size={16} className="text-nexus-green" />
-              <span className="ml-2 text-sm font-semibold text-nexus-text-light">{label}</span>
-              {media.name && <span className="ml-3 min-w-0 truncate font-mono text-xs text-nexus-muted">{media.name}</span>}
+            <header className="flex h-12 shrink-0 items-center border-b border-line px-3">
+              <MediaIcon size={16} className="text-accent" />
+              <span className="ml-2 text-sm font-semibold text-fg-1">{label}</span>
+              {media.name && <span className="ml-3 min-w-0 truncate font-mono text-xs text-fg-3">{media.name}</span>}
               <div className="ml-auto">
                 <IconButton label={`关闭${label}`} onClick={onClose}><X size={17} /></IconButton>
               </div>
@@ -94,16 +94,16 @@ export default function ReferenceMediaModal({ media, onClose }) {
               )}
               {type === 'audio' && source && (
                 <div className="reference-audio-player flex w-full max-w-xl items-center gap-4 p-5">
-                  <div className="flex size-12 shrink-0 items-center justify-center rounded-md border border-nexus-cyan/25 bg-nexus-cyan/10 text-nexus-cyan">
+                  <div className="flex size-12 shrink-0 items-center justify-center rounded-md border border-fg-2/25 bg-fg-2/10 text-fg-2">
                     <AudioLines size={22} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="mb-3 truncate text-sm text-nexus-text-light">{media.name || '参考音频'}</div>
+                    <div className="mb-3 truncate text-sm text-fg-1">{media.name || '参考音频'}</div>
                     <audio data-testid="reference-audio-player" src={source} controls preload="metadata" className="w-full" />
                   </div>
                 </div>
               )}
-              {!source && <div className="text-sm text-nexus-muted">素材尚未准备完成</div>}
+              {!source && <div className="text-sm text-fg-3">素材尚未准备完成</div>}
             </div>
           </motion.section>
         </motion.div>

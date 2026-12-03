@@ -82,23 +82,23 @@ export function LoginPage({ onLogin }) {
             <BrandMark size={28} variant="hero" />
           </div>
           <div>
-            <h1 className="text-base font-semibold tracking-[-0.01em] text-nexus-text-light">Ink Traces</h1>
-            <p className="mt-0.5 text-xs text-nexus-muted">本地视觉创作工作台</p>
+            <h1 className="text-base font-semibold tracking-[-0.01em] text-fg-1">Ink Traces</h1>
+            <p className="mt-0.5 text-xs text-fg-3">本地视觉创作工作台</p>
           </div>
         </div>
-        <label className="mb-1.5 block text-xs font-medium text-nexus-text" htmlFor="login-username">用户名</label>
+        <label className="mb-1.5 block text-xs font-medium text-fg-2" htmlFor="login-username">用户名</label>
         <div className="relative mb-4">
-          <User size={15} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-nexus-muted" />
+          <User size={15} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-fg-3" />
           <input id="login-username" name="username" autoComplete="username" required autoFocus disabled={submitting}
-            className="glass-input h-10 w-full pl-9 pr-3 text-sm text-nexus-text-light outline-none" />
+            className="glass-input h-10 w-full pl-9 pr-3 text-sm text-fg-1 outline-none" />
         </div>
-        <label className="mb-1.5 block text-xs font-medium text-nexus-text" htmlFor="login-password">密码</label>
+        <label className="mb-1.5 block text-xs font-medium text-fg-2" htmlFor="login-password">密码</label>
         <div className="relative mb-4">
-          <LockKeyhole size={15} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-nexus-muted" />
+          <LockKeyhole size={15} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-fg-3" />
           <input id="login-password" name="password" type="password" autoComplete="current-password" required disabled={submitting}
-            className="glass-input h-10 w-full pl-9 pr-3 text-sm text-nexus-text-light outline-none" />
+            className="glass-input h-10 w-full pl-9 pr-3 text-sm text-fg-1 outline-none" />
         </div>
-        {error && <div role="alert" className="mb-3 rounded border border-nexus-red/25 bg-nexus-red/10 px-3 py-2 text-xs text-nexus-red">{error}</div>}
+        {error && <div role="alert" className="mb-3 rounded border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-danger">{error}</div>}
         <button type="submit" disabled={submitting} aria-busy={submitting} className="btn btn-primary btn-block h-10 min-h-10 text-sm">
           {submitting ? <><LoaderCircle size={15} className="animate-spin" /> 登录中…</> : '登录'}
         </button>

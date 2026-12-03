@@ -216,13 +216,13 @@ export function TaskPlaceholderArt({ kind = 'deleted', compact = true, className
     >
       {kind === 'trashed' ? (
         <>
-          {/* Folded restorable archive box (neutral + subtle warm-amber cue) */}
-          <rect x="12" y="18" width="40" height="24" rx="4" fill="#ffffff" fillOpacity="0.035" stroke="#fbbf24" strokeOpacity="0.46" strokeWidth="1.2" />
-          <path d="M9 14.5C9 12.567 10.567 11 12.5 11H51.5C53.433 11 55 12.567 55 14.5V18H9V14.5Z" fill="#fbbf24" fillOpacity="0.07" stroke="#fbbf24" strokeOpacity="0.58" strokeWidth="1.2" strokeLinejoin="round" />
+          {/* Folded restorable archive box (neutral titanium/gray only; amber reserved for warning semantics) */}
+          <rect x="12" y="18" width="40" height="24" rx="4" fill="#ffffff" fillOpacity="0.035" stroke="#f5f5f7" strokeOpacity="0.30" strokeWidth="1.2" />
+          <path d="M9 14.5C9 12.567 10.567 11 12.5 11H51.5C53.433 11 55 12.567 55 14.5V18H9V14.5Z" fill="#f5f5f7" fillOpacity="0.06" stroke="#f5f5f7" strokeOpacity="0.40" strokeWidth="1.2" strokeLinejoin="round" />
           <path d="M25 26H39" stroke="#f5f5f7" strokeOpacity="0.42" strokeWidth="1.3" strokeLinecap="round" />
           {/* Subtle return/restore arc inside */}
-          <path d="M28 33.5C29.4 31.8 31.1 31 33 31C35.2 31 37 32.3 37.8 34.2" stroke="#fbbf24" strokeOpacity="0.65" strokeWidth="1.15" strokeLinecap="round" />
-          <path d="M26.5 31.2V34.2H29.5" stroke="#fbbf24" strokeOpacity="0.65" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M28 33.5C29.4 31.8 31.1 31 33 31C35.2 31 37 32.3 37.8 34.2" stroke="#f5f5f7" strokeOpacity="0.55" strokeWidth="1.15" strokeLinecap="round" />
+          <path d="M26.5 31.2V34.2H29.5" stroke="#f5f5f7" strokeOpacity="0.55" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" />
         </>
       ) : kind === 'unavailable' ? (
         <>

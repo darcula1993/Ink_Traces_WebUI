@@ -20,6 +20,7 @@ import {positionalMentionRebinds} from '../../lib/canvasReferences'
 import {FAILURE_ACTION_LABELS,formatTaskError} from '../../lib/canvasTaskEcho'
 import {decodeProviderError,sanitizeErrorText} from '../../lib/providerErrorHints'
 import {formatCostRange} from '../../lib/canvasBatchRun'
+import {clearCanvasFailureFocus,historicalFailureFor,useCanvasFailureFocus} from './canvasFailureFocus'
 import {RatioGlyph,CollapsibleAdvanced,imageRatioPrefix} from '../properties/PropertiesPrimitives'
 import './propertiesPanel.css'
 import './propertiesForm.css'
@@ -48,6 +49,7 @@ export function usePropertiesPanelPrefs(){
 }
 
 const KIND_LABEL={text:'文本',image:'画面',video:'视频',audio:'音频'}
+const GENERATE_KIND_LABEL={image:'图片',video:'视频',audio:'音频'}
 const KIND_ICON={text:FileText,image:Image,video:Film,audio:Music,asset:Layers}
 const Section=({id,title,children,className='',actions=null})=><section className={`cv-prop-section ${className}`} aria-labelledby={id}><div className="cv-prop-section-head"><h3 id={id}>{title}</h3>{actions&&<div className="cv-prop-section-actions">{actions}</div>}</div>{children}</section>
 
@@ -241,7 +243,9 @@ function BatchParamsSection({nodes,capabilities,disabled,onBatchChange}) {
  </Section>
 }
 
-export function multiContent({nodes,plan,capabilities,onBatchChange,onLocate,onMakeGroup,onRun,groupDisabled,runDisabledReason}) {
+// MOB-M4-CANVAS-20261203: readOnly (phone light edit) shows the overview and run preview only — no batch edits,
+// no grouping and no 运行所选 (scheme A §5: 节点组/多选运行 are read-only on phones).
+export function multiContent({nodes,plan,capabilities,onBatchChange,onLocate,onMakeGroup,onRun,groupDisabled,runDisabledReason,readOnly=false}) {
  const counts=Object.entries(nodes.reduce((all,node)=>{const key=node.type==='asset'?'素材':KIND_LABEL[node.type]||node.type;all[key]=(all[key]||0)+1;return all},{}))
  const generation=nodes.some(node=>['image','video','audio'].includes(node.type))
  const reasonId='cv-run-selected-reason',reason=generation?(runDisabledReason||(plan&&!plan.ready.length?'所选节点中没有可运行的生成节点':'')):''
@@ -250,16 +254,16 @@ export function multiContent({nodes,plan,capabilities,onBatchChange,onLocate,onM
    <Section id="cv-prop-multi-overview" title="选区概览" className="cv-pf-section">
     <p className="cv-prop-hint">{counts.map(([kind,count])=>`${kind} ${count}`).join(' · ')} · 拖动任一标题一起移动</p>
    </Section>
-   <BatchParamsSection nodes={nodes} capabilities={capabilities} disabled={groupDisabled} onBatchChange={onBatchChange}/>
+   {!readOnly&&<BatchParamsSection nodes={nodes} capabilities={capabilities} disabled={groupDisabled} onBatchChange={onBatchChange}/>}
    {generation&&plan&&<Section id="cv-prop-batch" title="运行预览" className="cv-pf-section"><p className="cv-prop-summary" data-testid="batch-preview-summary">可运行 {plan.ready.length} 个，跳过 {plan.skipped.length} 个{plan.ready.length?` · 合计预估 ${plan.total.text}`:''}</p>
     {plan.ready.length>0&&<ul className="cv-prop-list">{plan.ready.map(({node,cost})=><li key={node.id}><button type="button" className="cv-prop-link" title="定位节点" onClick={()=>onLocate(node.id)}>{node.title}</button><span>{cost.known?formatCostRange(cost.min,cost.max):'费用未知'}</span></li>)}</ul>}
     {plan.skipped.length>0&&<><p className="cv-prop-sublabel">跳过：</p><ul className="cv-prop-list" data-testid="batch-preview-skipped">{plan.skipped.map(({node,reason})=><li key={node.id}><button type="button" className="cv-prop-link" title="定位节点" onClick={()=>onLocate(node.id)}>{node.title}</button><span>{reason}</span></li>)}</ul></>}
     <p className="cv-prop-hint">每个节点创建一个独立任务；不会自动运行下游节点。</p></Section>}
-   <Section id="cv-prop-multi-actions" title="组织" className="cv-pf-section">
+   {readOnly?<p className="cv-prop-hint" data-testid="properties-readonly-note">手机上多选为只读：批量修改、成组与运行所选请在平板或电脑上操作。</p>:<Section id="cv-prop-multi-actions" title="组织" className="cv-pf-section">
     <div className="cv-prop-actions"><button type="button" className="btn btn-secondary btn-sm" disabled={groupDisabled} onClick={onMakeGroup}>创建节点组</button></div>
-   </Section>
+   </Section>}
   </div>,
-  footer:generation?<MultiRunFooter plan={plan} reason={reason} reasonId={reasonId} onRun={onRun}/>:null}
+  footer:generation&&!readOnly?<MultiRunFooter plan={plan} reason={reason} reasonId={reasonId} onRun={onRun}/>:null}
 }
 
 function MultiRunFooter({plan,reason,reasonId,onRun}) {
@@ -268,7 +272,7 @@ function MultiRunFooter({plan,reason,reasonId,onRun}) {
  return <>{plan&&plan.ready.length>0&&<div className="cv-pf-estimate"><span>合计预估</span><span>{plan.total.text}</span></div>}{warning.exceeds&&<div className="cv-budget-soft-warning" role="status" data-testid="budget-soft-warning"><AlertTriangle size={14} aria-hidden="true"/><span>{warning.message}</span></div>}{reason&&<span id={reasonId} className="cv-sr-only">{reason}</span>}<button type="button" className="btn btn-primary btn-block cv-pf-primary cv-run-selected" aria-describedby={reason?reasonId:undefined} title={reason?`无法运行：${reason}`:'一次提交所选节点中输入已就绪的生成节点，每个节点独立任务，不连锁下游'} disabled={!!reason} onClick={onRun}><Play size={14} aria-hidden="true"/>运行所选</button></>
 }
 
-export function groupContent({group,nodes,run,titleOf,disabled,onRename,onColor,onUngroup,onRun,onCancelRun}) {
+export function groupContent({group,nodes,run,titleOf,disabled,onRename,onColor,onUngroup,onRun,onCancelRun,readOnly=false}) {
  const active=isActiveRun(run),runnable=nodes.some(node=>group.nodeIds.includes(node.id)&&['image','video','audio'].includes(node.type))
  const colorLabel=GROUP_COLORS[group.color||'green']||'绿色'
  return {kind:'group',label:`节点组 ${group.title}`,head:<><span className="cv-properties-kind-box"><Layers size={14} aria-hidden="true" className="cv-properties-kind"/></span><h2 className="cv-properties-title">{group.title}</h2></>,
@@ -277,11 +281,11 @@ export function groupContent({group,nodes,run,titleOf,disabled,onRename,onColor,
     <dl className="cv-prop-stats"><div><dt>成员节点</dt><dd>{group.nodeIds.length} 个</dd></div><div><dt>底色</dt><dd>{colorLabel}</dd></div></dl>
     <GroupRunBadge run={run} titleOf={titleOf}/>
    </Section>
-   <Section id={`cv-prop-group-actions-${group.id}`} title="操作" className="cv-pf-section">
+   {readOnly?<p className="cv-prop-hint" data-testid="properties-readonly-note">手机上节点组为只读：改名、换色、解散与运行组请在平板或电脑上操作。</p>:<Section id={`cv-prop-group-actions-${group.id}`} title="操作" className="cv-pf-section">
     <div className="cv-prop-actions"><button type="button" className="btn btn-secondary btn-sm" onClick={()=>onRename(group)}>重命名</button><CanvasGroupColors variant="panel" group={group} disabled={disabled} onChange={onColor}/><button type="button" className="btn btn-ghost btn-sm" onClick={()=>onUngroup(group)}>解散组</button></div>
-   </Section>
+   </Section>}
   </div>,
-  footer:onRun&&runnable?(active?<button type="button" className="btn btn-secondary btn-block cv-pf-primary" title="只停止尚未提交的节点，已提交任务照常跑完写回" onClick={()=>onCancelRun(run)}>取消整组</button>:<button type="button" className="btn btn-primary btn-block cv-pf-primary" disabled={disabled} title="按依赖顺序逐个提交组内生成节点；每个节点独立任务" onClick={()=>onRun(group)}><Play size={14} aria-hidden="true"/>运行组</button>):null}
+  footer:onRun&&runnable&&!readOnly?(active?<button type="button" className="btn btn-secondary btn-block cv-pf-primary" title="只停止尚未提交的节点，已提交任务照常跑完写回" onClick={()=>onCancelRun(run)}>取消整组</button>:<button type="button" className="btn btn-primary btn-block cv-pf-primary" disabled={disabled} title="按依赖顺序逐个提交组内生成节点；每个节点独立任务" onClick={()=>onRun(group)}><Play size={14} aria-hidden="true"/>运行组</button>):null}
 }
 
 const NodeHead=({node,label,onChange,children})=>{const Icon=KIND_ICON[node.type]||Layers;return <><span className="cv-properties-kind-box"><Icon size={14} aria-hidden="true" className="cv-properties-kind"/></span><input className="cv-panel-title" aria-label={node.type==='asset'?'素材名称':'节点名称'} title={`${label}：${node.title}`} value={node.title} onChange={event=>onChange({title:event.target.value})}/>{children}</>}
@@ -325,11 +329,12 @@ export function generationContent(props) {
   footer:<GenerateBar {...props}/>}
 }
 
+// UI-W1-CANVAS-20261203 #9 (I-06): the button reads 生成图片 / 生成视频 / 生成音频 (name, text and tooltip agree).
 function GenerateBar({node,gen,estimate,onGenerate}) {
- const label=KIND_LABEL[node.type],reasonId=`cv-generate-reason-${node.id}`,reason=gen.disabledReason
+ const label=GENERATE_KIND_LABEL[node.type]||KIND_LABEL[node.type],reasonId=`cv-generate-reason-${node.id}`,reason=gen.disabledReason
  const budget=useProjectBudget({enabled:true,refreshKey:`${node.id}:${node.task?.id||''}:${node.task?.status||''}`})
  const warning=evaluateBudgetWarning({spent:budget?.billable,incoming:estimate,budgetUsd:budget?.budget_usd??null})
- return <div className="cv-generation-actions"><div className="cv-pf-estimate"><span>费用估算</span><CanvasVideoEstimate estimate={estimate}/></div>{warning.exceeds&&<div className="cv-budget-soft-warning" role="status" data-testid="budget-soft-warning"><AlertTriangle size={14} aria-hidden="true"/><span>{warning.message}</span></div>}{reason&&<span id={reasonId} className="cv-sr-only" data-testid="generate-disabled-reason">{reason}</span>}<button type="button" className="btn btn-primary btn-block cv-pf-primary cv-generate" aria-label={`生成${label}`} title={reason?`无法生成：${reason}`:`生成${label}`} aria-describedby={reason?reasonId:undefined} disabled={!!reason} onClick={onGenerate}><Sparkles size={14} aria-hidden="true"/>生成</button></div>
+ return <div className="cv-generation-actions"><div className="cv-pf-estimate"><span>费用估算</span><CanvasVideoEstimate estimate={estimate}/></div>{warning.exceeds&&<div className="cv-budget-soft-warning" role="status" data-testid="budget-soft-warning"><AlertTriangle size={14} aria-hidden="true"/><span>{warning.message}</span></div>}{reason&&<span id={reasonId} className="cv-sr-only" data-testid="generate-disabled-reason">{reason}</span>}<button type="button" className="btn btn-primary btn-block cv-pf-primary cv-generate" aria-label={`生成${label}`} title={reason?`无法生成：${reason}`:`生成${label}`} aria-describedby={reason?reasonId:undefined} disabled={!!reason} onClick={onGenerate}><Sparkles size={14} aria-hidden="true"/>生成{label}</button></div>
 }
 
 const copyText=(text,onDone)=>{
@@ -383,6 +388,7 @@ function GenerationBody({node,provider,providerOptions=[],gen,editor,inputAssets
  const rawError=failure?sanitizeErrorText(formatTaskError(task?.error)||''):''
  const errorDisplayText=rawError||'服务端未返回失败原因'
  const isLongError=Boolean(rawError)&&(rawError.length>140||rawError.split(/\r?\n/).length>3)
+ const failureFocus=useCanvasFailureFocus(),historical=historicalFailureFor(failureFocus,node,{currentParams:params,ratio:ratio.value})
  const decodedHint=failure?decodeProviderError(task?.error,{resultUnknown,status:task?.status,failureCategory:failureClass?.category||'',nodeType:node.type,ratio:ratio.value,params}):null
  const referenceVideos=inputAssets.filter(asset=>asset?.kind==='video')
  const videoGuardrail=node.type==='video'?videoAdaptiveRatioGuardrail({model,ratio:ratio.value,duration:params.duration??5,videoMode:params.video_mode,params,referenceVideos,prompt:node.text||''}):null
@@ -398,7 +404,7 @@ function GenerationBody({node,provider,providerOptions=[],gen,editor,inputAssets
  const hasAudioSubtitle=node.type==='audio'&&Boolean(subtitleMeta?.has_subtitle&&subtitleMeta?.download_url)
  const subtitleFormatText=String(subtitleMeta?.subtitle_format||'srt').trim().toUpperCase()
  return <div ref={rootRef} className="cv-generation-body" data-testid="properties-generation">
-  {(inFlight||failure||node.upstreamStale||recovery||hasAudioSubtitle)&&<Section id={`cv-prop-status-${node.id}`} title="状态">
+  {(inFlight||failure||historical||node.upstreamStale||recovery||hasAudioSubtitle)&&<Section id={`cv-prop-status-${node.id}`} title="状态">
    {inFlight&&<div className="cv-task-active" data-testid="panel-task-active" data-task-status={task.status}>
     <div className="cv-task-active-head">
      <span className="cv-task-active-meta">
@@ -431,6 +437,24 @@ function GenerationBody({node,provider,providerOptions=[],gen,editor,inputAssets
     </div>
     {failureClass&&failureClass.action!=='none'&&<div className="cv-task-failure-actions">{failureClass.action==='regenerate_confirm'&&<button type="button" className="btn btn-secondary btn-sm" data-testid="panel-failure-action" data-action="regenerate_confirm" disabled={!!disabledReason} title={disabledReason?`无法生成：${disabledReason}`:'重新生成会提交新任务并再次计费，需先确认'} onClick={()=>setRegenerateConfirm(true)}>{FAILURE_ACTION_LABELS.regenerate_confirm}</button>}{failureClass.action==='edit_params'&&<button type="button" className="btn btn-secondary btn-sm" data-testid="panel-failure-action" data-action="edit_params" onClick={showOutput}>{FAILURE_ACTION_LABELS.edit_params}</button>}{failureClass.action==='check_task'&&task.id&&<button type="button" className="btn btn-secondary btn-sm" data-testid="panel-failure-action" data-action="check_task" onClick={()=>onOpenTask?.(task)}>{FAILURE_ACTION_LABELS.check_task}</button>}</div>}
     {task.id&&<span className="cv-task-check">任务 #{task.id} · 可在任务记录中按编号核查<button type="button" title="复制任务编号" aria-label={`复制任务编号 ${task.id}`} onClick={()=>copyText(String(task.id),setCopied)}><Copy size={12}/>{copied?'已复制':'复制编号'}</button></span>}
+   </div>}
+   {historical&&<div className="cv-task-failure is-historical" data-testid="panel-historical-failure" data-task-id={historical.taskId}>
+    <strong>{historical.title} · 任务 #{historical.taskId}（非最新任务）</strong>
+    <p className="cv-task-failure-hint">这是从任务中心定位来的历史失败；节点当前显示的是之后的任务。修正只改节点参数，不会自动生成。</p>
+    {historical.hint&&<p className="cv-task-failure-hint">{historical.hint}</p>}
+    {historical.decoded&&<div className="cv-provider-error-hint" data-testid="panel-historical-error-hint" data-hint-code={historical.decoded.code}>
+     <span className="cv-provider-error-hint-title"><AlertTriangle size={13} aria-hidden="true"/>{historical.decoded.title}</span>
+     <p className="cv-provider-error-hint-text">{historical.decoded.suggestion}</p>
+     <div className="cv-provider-error-hint-actions">
+      {historical.decoded.quickFix&&<button type="button" className="btn btn-secondary btn-sm" data-testid="panel-historical-quickfix" onClick={()=>{onChange({params:{...params,...historical.decoded.quickFix.patch}});focusTargetField(historical.decoded.targetField)}}>{historical.decoded.quickFix.label}</button>}
+      {historical.decoded.targetField&&<button type="button" className="btn btn-ghost btn-sm" onClick={()=>focusTargetField(historical.decoded.targetField)}>定位参数</button>}
+     </div>
+    </div>}
+    <p className="cv-task-failure-raw is-clamped" title={historical.rawError||undefined}>{historical.rawError||'服务端未返回失败原因'}</p>
+    <div className="cv-task-failure-tools">
+     {onOpenTask&&<button type="button" onClick={()=>onOpenTask({id:historical.taskId})}>在任务中心查看 #{historical.taskId}</button>}
+     <button type="button" data-testid="panel-historical-dismiss" onClick={clearCanvasFailureFocus}>收起</button>
+    </div>
    </div>}
    {node.upstreamStale&&<div className="cv-stale-notice" role="status"><span>上游已更新：此节点的结果基于旧输入，重新生成成功后标记消失；不会自动生成。</span>{onDismissStale&&<button type="button" onClick={onDismissStale}>忽略标记</button>}</div>}
    {recovery&&<div className="cv-task-recovery"><span>请核查并关联已有任务，不会重新生成。</span><label>本地任务编号<input type="number" min="1" value={taskNumber} onChange={e=>setTaskNumber(e.target.value)}/></label><button type="button" disabled={!taskNumber} onClick={()=>onLinkTask(taskNumber)}>关联已有任务</button></div>}

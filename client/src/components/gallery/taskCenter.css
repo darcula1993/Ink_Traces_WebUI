@@ -1,0 +1,484 @@
+/* UI-W1-TASKS-20261203: task center failure recovery, feedback toast, merged toolbar, audio rows,
+ * phone result cards / filter chips / detail footer. Desktop rules first, phone overrides at the end.
+ * Colors stay within the titanium monochrome tokens; status colors only for failure / success. */
+
+/* ---------- Task detail: failure recovery (I-03) ---------- */
+.task-failure-recovery {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-failure-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-control);
+  color: #fca5a5;
+}
+
+.task-failure-title strong { font-weight: 600; }
+
+.task-failure-hint,
+.task-provider-error-hint-text {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.task-provider-error-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid rgba(251, 191, 36, .28);
+  border-radius: var(--r-md);
+  background: rgba(251, 191, 36, .06);
+}
+
+.task-provider-error-hint-title {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: #fde68a;
+}
+
+.task-failure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.task-failure-recover-row { margin-top: 4px; }
+
+.task-failure-raw {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: rgba(0, 0, 0, .28);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--fs-caption);
+  line-height: 1.55;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.task-failure-raw.is-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.task-failure-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.task-failure-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.task-failure-tools button:hover { color: var(--text); }
+
+/* "定位参数" highlights the matching row of 输入参数 / 参考素材 */
+.task-param-row {
+  border-radius: var(--r-sm);
+  transition: background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+.task-param-row.is-highlighted {
+  background: var(--white-a08);
+  box-shadow: 0 0 0 1px var(--white-a30);
+}
+
+div.task-param-row.is-highlighted { margin-inline: -6px; padding-inline: 6px; }
+
+/* I-21: initial focus lands on a non-interactive title, so no tooltip pops up on open */
+.task-detail-focus-anchor:focus { outline: none; }
+.task-detail-focus-anchor:focus-visible { outline: 2px solid var(--white-a60); outline-offset: 2px; border-radius: var(--r-xs); }
+
+/* mobile #23: tiny results are upscaled to at least half of the stage */
+.task-detail-stage .task-detail-main-image[data-small="true"] {
+  min-width: 50%;
+  min-height: 50%;
+  image-rendering: pixelated;
+}
+
+/* ---------- Feedback toast (I-14) ---------- */
+.task-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(560px, calc(100vw - 24px));
+  min-height: 44px;
+  padding: 6px 8px 6px 14px;
+  transform: translateX(-50%);
+  border: 1px solid var(--glass-float-rim);
+  border-radius: var(--r-xl);
+  background: var(--glass-float-bg);
+  -webkit-backdrop-filter: var(--glass-float-blur);
+  backdrop-filter: var(--glass-float-blur);
+  box-shadow: var(--glass-float-shadow);
+  color: var(--text-1);
+  font-size: var(--fs-control);
+  animation: task-toast-in 160ms ease-out;
+}
+
+.task-toast[data-tone="danger"] .task-toast-icon { color: #fca5a5; }
+.task-toast-icon { flex-shrink: 0; color: #86efac; }
+.task-toast-text { min-width: 0; line-height: 1.45; }
+
+.task-toast-action {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--white-a30);
+  border-radius: var(--r-md);
+  background: var(--white-a10);
+  color: var(--text-1);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+}
+
+.task-toast-action:hover { background: var(--white-a16); }
+
+.task-toast-close {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-md);
+  color: var(--text-2);
+}
+
+.task-toast-close:hover { color: var(--text-1); background: var(--white-a08); }
+
+@keyframes task-toast-in {
+  from { opacity: 0; transform: translate(-50%, 6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .task-toast { background: var(--surface-1); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* ---------- Desktop: global task center single toolbar row (desktop #9) ---------- */
+.task-gallery-type-slot .global-task-type-tabs { flex-shrink: 0; }
+.task-gallery-type-slot + .task-view-segment { padding-left: 10px; border-left: 1px solid var(--border); }
+
+/* ---------- Audio compact rows (desktop #12, decision 12-03) ---------- */
+.task-gallery .task-gallery-grid.is-row-layout,
+.task-gallery[data-mode="audio"][data-card-size][data-card-details] .task-gallery-grid.is-row-layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.task-gallery-card.audio-task-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  padding: 10px 12px;
+  contain-intrinsic-size: auto 72px;
+  text-align: left;
+}
+
+.task-gallery-card.audio-task-row:hover { transform: none; }
+
+.audio-task-row-lead { display: flex; align-items: center; justify-content: center; }
+
+.audio-task-row-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--white-a20);
+  border-radius: 50%;
+  background: var(--white-a08);
+  color: var(--text-1);
+  box-shadow: inset 0 1px 0 var(--white-a16);
+}
+
+.audio-task-row-play:hover { background: var(--white-a16); border-color: var(--white-a40); }
+.audio-task-row-play[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--text-1); }
+.audio-task-row-play.is-disabled { opacity: .35; }
+
+.audio-task-row-main { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
+
+.audio-task-row-title {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-control);
+  line-height: 1.35;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audio-task-row-track { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+.audio-task-row-progress {
+  position: relative;
+  flex: 1 1 auto;
+  height: 6px;
+  min-width: 40px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background:
+    repeating-linear-gradient(90deg, rgba(164, 124, 243, .32) 0 2px, transparent 2px 5px),
+    var(--white-a06);
+  cursor: pointer;
+}
+
+.audio-task-row-progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--kind-audio);
+}
+
+.audio-task-row-time,
+.audio-task-row-note,
+.audio-task-row-id,
+.audio-task-row-provider,
+.audio-task-row-time-created {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.audio-task-row-note {
+  margin: 0;
+  overflow: hidden;
+  font-family: inherit;
+  text-overflow: ellipsis;
+}
+
+.task-gallery-card.audio-task-row[data-status="failed"] .audio-task-row-note { color: #fca5a5; }
+
+.audio-task-row-meta { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+
+.audio-task-row-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: var(--white-a08);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--fs-micro);
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+.audio-task-row-actions { display: flex; align-items: center; gap: 4px; }
+
+.task-gallery-card.audio-task-row .audio-task-row-actions { opacity: .55; transition: opacity 140ms ease; }
+.task-gallery-card.audio-task-row:hover .audio-task-row-actions,
+.task-gallery-card.audio-task-row:focus-within .audio-task-row-actions { opacity: 1; }
+
+@media (hover: none), (pointer: coarse) {
+  .task-gallery-card.audio-task-row .audio-task-row-actions { opacity: 1; }
+}
+
+/* ---------- Phone result card "…" button (mobile #5) ---------- */
+.task-card-more-fab {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: rgba(10, 10, 14, .78);
+  color: var(--text-1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .35);
+}
+
+.task-card-more-fab::before { content: ''; position: absolute; inset: -5px; }
+.task-card-more-fav { position: absolute; top: 3px; right: 3px; color: #ff5c7c; }
+
+.task-card-more-option.is-danger {
+  margin-top: 8px;
+  border-color: rgba(248, 113, 113, .28);
+  color: #fca5a5;
+}
+
+/* ---------- Phone filter sheet chips (mobile #15) ---------- */
+.task-filter-chip-field { display: flex; flex-direction: column; gap: 8px; }
+.task-filter-chip-label { font-size: var(--fs-caption); color: var(--text-2); }
+.task-filter-chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.task-filter-choice {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: var(--white-a04);
+  color: var(--text);
+  font-size: var(--fs-body);
+}
+
+.task-filter-choice.is-active {
+  border-color: var(--white-a40);
+  background: var(--white-a16);
+  color: var(--text-1);
+  box-shadow: inset 0 1px 0 var(--white-a20);
+}
+
+/* ---------- Phone overrides ---------- */
+@media (max-width: 767px) {
+  .task-toast {
+    bottom: calc(76px + var(--safe-bottom));
+    width: calc(100vw - 24px);
+  }
+
+  /* Global task center: swipeable type chips above the single-row compact bar (mobile #6) */
+  body .task-gallery .task-compact-type-row {
+    flex: 0 0 auto;
+    padding: 6px 8px 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  body .task-gallery .task-compact-type-row::-webkit-scrollbar { display: none; }
+
+  body .task-gallery .task-compact-type-row .global-task-type-tabs.is-chips {
+    display: flex;
+    width: max-content;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  body .task-gallery .task-compact-type-row .global-task-type-tabs.is-chips .global-task-type-tab {
+    height: 32px;
+    min-height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-pill);
+    font-size: var(--fs-control);
+    flex: 0 0 auto;
+  }
+
+  body .task-gallery .task-compact-type-row .global-task-type-tabs.is-chips .global-task-type-tab.is-active {
+    border-color: var(--white-a30);
+    background: var(--white-a16);
+    color: var(--text-1);
+  }
+
+  /* Slim cards: long press must not trigger text selection / iOS callout */
+  body .task-gallery .task-gallery-card {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* Audio rows on phones: play | title + progress | meta+… */
+  body .task-gallery .task-gallery-card.audio-task-row {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-areas: "lead main actions" "lead meta actions";
+    row-gap: 2px;
+    column-gap: 10px;
+    min-height: 72px;
+    padding: 8px 8px 8px 10px;
+  }
+
+  body .task-gallery .task-gallery-card.audio-task-row .audio-task-row-lead { grid-area: lead; }
+  body .task-gallery .task-gallery-card.audio-task-row .audio-task-row-main { grid-area: main; }
+  body .task-gallery .task-gallery-card.audio-task-row .audio-task-row-meta { grid-area: meta; justify-content: flex-start; }
+  body .task-gallery .task-gallery-card.audio-task-row .audio-task-row-actions { grid-area: actions; }
+  body .task-gallery .task-gallery-card.audio-task-row .audio-task-row-play { width: 44px; height: 44px; }
+  body .task-gallery .task-gallery-card.audio-task-row .task-card-action-more { width: 44px; height: 44px; min-height: 44px; flex: 0 0 44px; }
+
+  body .task-gallery.task-gallery .task-gallery-grid.is-row-layout.is-row-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  /* Task detail footer (mobile #2): 44px labelled actions; trash separated to the right.
+   * Specificity beats buttons.css `.btn.btn-icon.btn-sm` and the older taskMobile.css footer rules. */
+  .task-detail-backdrop .task-detail-footer.task-detail-footer {
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .task-detail-backdrop .task-detail-footer .btn.task-detail-footer-action {
+    display: inline-flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: auto;
+    min-width: 64px;
+    height: auto;
+    min-height: 44px;
+    padding: 4px 8px;
+    font-size: var(--fs-caption);
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .task-detail-backdrop .task-detail-footer .task-detail-footer-danger {
+    display: flex;
+    flex: 0 0 auto;
+    margin-left: auto;
+    padding-left: 12px;
+    border-left: 1px solid var(--border-strong);
+  }
+
+  .task-detail-backdrop .task-detail-footer .task-detail-footer-danger .btn.task-detail-footer-action { flex: 0 0 auto; }
+
+  /* TASK-TRASH-FOOTER-20261204: in the trash the phone footer only keeps 彻底删除 (恢复 is in the top bar).
+   * With nothing to its left, drop the divider / right alignment and let it fill the row as one 44px button. */
+  .task-detail-backdrop .task-detail-footer .task-detail-footer-danger:first-child {
+    flex: 1 1 100%;
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .task-detail-backdrop .task-detail-footer .task-detail-footer-danger:first-child .btn.task-detail-footer-action {
+    flex: 1 1 auto;
+    flex-direction: row;
+    gap: 6px;
+    min-height: 44px;
+    font-size: var(--fs-body);
+  }
+
+  .task-detail-backdrop .task-failure-actions .btn { min-height: 40px; }
+}
+
+/* TASK-TRASH-PREVIEW-20261204: “结果在回收站” placeholder, same amber-edged archive box as the canvas node. */
+.task-result-trashed { box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.28); }
+.task-result-trashed strong { font-weight: 500; }
+.audio-task-row-play.is-trashed {
+  border-color: rgba(251, 191, 36, 0.32);
+  background: var(--white-a04);
+  cursor: default;
+}
