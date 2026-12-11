@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import axios from 'axios'
 import { AnimatePresence, motion } from 'framer-motion'
-import { FolderInput, AlertTriangle, ArchiveRestore, Check, CheckCheck, ChevronRight, Columns3, Download, Filter, FolderHeart, FolderPlus, Heart, Image as ImageIcon, LoaderCircle, LayoutGrid, ListChecks, Pencil, RefreshCw, Search, SortDesc, Trash2, X } from 'lucide-react'
+import { FolderInput, AlertTriangle, ArchiveRestore, Check, CheckCheck, ChevronDown, ChevronRight, Columns3, Download, Filter, FolderHeart, FolderPlus, Heart, Image as ImageIcon, LoaderCircle, LayoutGrid, ListChecks, MoreHorizontal, Pencil, RefreshCw, Search, SortDesc, Trash2, X } from 'lucide-react'
 import IconButton from './ui/IconButton'
 import { useWorkspaceState } from '../lib/useWorkspaceState'
 import { ACTIVE_STATUSES, TASK_PAGE_SIZE, STATUS_BATCH_SIZE, STATUS_POLL_DELAY, sameValue, mergeTaskStatus, DEFAULT_GALLERY_PREFERENCES, CARD_SIZE_OPTIONS, CARD_DETAIL_OPTIONS, SORT_OPTIONS, DEFAULT_TASK_FILTERS, STATUS_FILTER_OPTIONS, DATE_FILTER_OPTIONS, GROUP_COLORS, EMPTY_NAVIGATION, providerLabel, createdAfterForRange, serverItem, revealTarget, taskTypeLabel, needsRetryConfirmation, selectionToken } from './gallery/taskModel.js'
@@ -25,7 +25,25 @@ import { collectMedia, listMediaFolders, systemFolderId } from './gallery/taskLi
 import { notifyLibraryChanged } from '../lib/librarySync.js'
 import useViewportMode from '../lib/useViewportMode'
 import BottomSheet from './ui/BottomSheet'
+import MobileHeaderSlot, { MOBILE_HEADER_SLOT_EVENT, MOBILE_HEADER_SLOT_ID } from './mobile/MobileHeaderSlot.jsx'
 import './gallery/taskMobile.css'
+
+function useHeaderSlotReady(active) {
+  const [ready, setReady] = useState(() =>
+    Boolean(active && typeof document !== 'undefined' && document.getElementById(MOBILE_HEADER_SLOT_ID))
+  )
+  useEffect(() => {
+    if (!active || typeof document === 'undefined') {
+      setReady(false)
+      return undefined
+    }
+    const sync = () => setReady(Boolean(document.getElementById(MOBILE_HEADER_SLOT_ID)))
+    sync()
+    window.addEventListener(MOBILE_HEADER_SLOT_EVENT, sync)
+    return () => window.removeEventListener(MOBILE_HEADER_SLOT_EVENT, sync)
+  }, [active])
+  return ready
+}
 
 // MOB-M3-TABLET-20261203: on the tablet task page the gallery (toolbar + list) becomes the 340px left
 // column of a 列表 + 详情 split; on every other layout this renders its children unchanged.
@@ -67,7 +85,10 @@ function TaskGallery({
   // MOB-M1-SHELL-20261203: phone 「任务」 tab page — one row of status chips (type moves into a 「类型」 chip
   // with a sheet) and a row list of tasks.
   const isMobilePage = Boolean(isCompactMobile && mobilePage)
+  const useHeaderSlot = Boolean(viewport.isMobile && isMobilePage)
+  const headerSlotReady = useHeaderSlotReady(useHeaderSlot)
   const [typeSheetOpen, setTypeSheetOpen] = useState(false)
+  const [bulkMoreOpen, setBulkMoreOpen] = useState(false)
   const typeTabs = typeTab ? <TaskTypeTabs active={typeTab} onChange={value => { setTypeSheetOpen(false); onTypeTabChange?.(value) }} chips={isCompactMobile} /> : null
   const [compactSearchOpen, setCompactSearchOpen] = useState(false)
   const compactSearchInputRef = useRef(null)
@@ -498,6 +519,7 @@ function TaskGallery({
     setSelectionMode(false)
     setBulkDownloadMenuOpen(false)
     setBulkGroupMenuOpen(false)
+    setBulkMoreOpen(false)
   }, [effectiveView, mode])
 
   useEffect(() => {
@@ -994,6 +1016,8 @@ function TaskGallery({
       setSelectedKeys(new Set())
       setSelectionUniverse(new Set())
       setBulkDownloadMenuOpen(false)
+      setBulkGroupMenuOpen(false)
+      setBulkMoreOpen(false)
       setSelectionMode(false)
       return
     }
@@ -1364,20 +1388,46 @@ function TaskGallery({
           </select>
         </label>
       )}
-      <label className="task-filter-field">
-        <span>接口</span>
-        <select aria-label="按任务端点筛选" value={filters.provider} onChange={event => setFilters(previous => ({ ...previous, provider: event.target.value }))}>
-          <option value="">全部接口</option>
-          {filterOptions.providers.map(provider => <option key={provider} value={provider}>{providerLabel(provider)}</option>)}
-        </select>
-      </label>
-      <label className="task-filter-field">
-        <span>模型</span>
-        <select aria-label="按任务模型筛选" value={filters.model} onChange={event => setFilters(previous => ({ ...previous, model: event.target.value }))}>
-          <option value="">全部模型</option>
-          {filterOptions.models.map(model => <option key={model} value={model}>{model}</option>)}
-        </select>
-      </label>
+      {isMobile ? (
+        <ChipGroup
+          label="接口"
+          testId="mobile-filter-provider-chips"
+          options={[
+            { value: '', label: '全部接口' },
+            ...filterOptions.providers.map(provider => ({ value: provider, label: providerLabel(provider) })),
+          ]}
+          value={filters.provider}
+          onChange={value => setFilters(previous => ({ ...previous, provider: value }))}
+        />
+      ) : (
+        <label className="task-filter-field">
+          <span>接口</span>
+          <select aria-label="按任务端点筛选" value={filters.provider} onChange={event => setFilters(previous => ({ ...previous, provider: event.target.value }))}>
+            <option value="">全部接口</option>
+            {filterOptions.providers.map(provider => <option key={provider} value={provider}>{providerLabel(provider)}</option>)}
+          </select>
+        </label>
+      )}
+      {isMobile ? (
+        <ChipGroup
+          label="模型"
+          testId="mobile-filter-model-chips"
+          options={[
+            { value: '', label: '全部模型' },
+            ...filterOptions.models.map(model => ({ value: model, label: model })),
+          ]}
+          value={filters.model}
+          onChange={value => setFilters(previous => ({ ...previous, model: value }))}
+        />
+      ) : (
+        <label className="task-filter-field">
+          <span>模型</span>
+          <select aria-label="按任务模型筛选" value={filters.model} onChange={event => setFilters(previous => ({ ...previous, model: event.target.value }))}>
+            <option value="">全部模型</option>
+            {filterOptions.models.map(model => <option key={model} value={model}>{model}</option>)}
+          </select>
+        </label>
+      )}
       {isMobile ? (
         <ChipGroup label="创建时间" testId="mobile-filter-date-chips" options={DATE_FILTER_OPTIONS} value={filters.dateRange} onChange={value => setFilters(previous => ({ ...previous, dateRange: value }))} />
       ) : (
@@ -1510,6 +1560,70 @@ function TaskGallery({
     </>
   )
 
+  const slottedHeader = Boolean(useHeaderSlot && headerSlotReady)
+  const compactToolbarButtons = (
+    <>
+      <IconButton
+        label={compactSearchOpen ? '收起搜索' : '搜索任务'}
+        aria-expanded={compactSearchOpen}
+        data-testid="mobile-compact-search-toggle"
+        onClick={() => {
+          setCompactSearchOpen(open => !open)
+          setFilterMenuOpen(false)
+          setLayoutMenuOpen(false)
+          setGroupMenuOpen(false)
+        }}
+        className={`task-compact-icon-btn ${slottedHeader ? 'task-header-slot-btn' : ''} ${compactSearchOpen || query.trim() ? 'is-active' : ''}`.trim()}
+      >
+        <Search size={16} />
+        {query.trim() && (
+          <span className="task-compact-dot" data-testid="mobile-compact-search-dot" aria-hidden="true" />
+        )}
+      </IconButton>
+      <IconButton
+        label="筛选任务"
+        aria-haspopup="dialog"
+        aria-expanded={filterMenuOpen}
+        data-testid="mobile-compact-filter-toggle"
+        onClick={() => {
+          setFilterMenuOpen(open => !open)
+          setLayoutMenuOpen(false)
+          setGroupMenuOpen(false)
+        }}
+        className={`task-compact-icon-btn ${slottedHeader ? 'task-header-slot-btn' : ''} ${filterMenuOpen || activeFilters.length > 0 ? 'is-active' : ''}`.trim()}
+      >
+        <Filter size={16} />
+        {activeFilters.length > 0 && (
+          <span className="task-compact-dot" data-testid="mobile-compact-filter-dot" aria-hidden="true" />
+        )}
+      </IconButton>
+      {isMobilePage ? (
+        <button
+          type="button"
+          aria-label="批量选择任务"
+          title="批量选择（也可长按一行）"
+          aria-pressed={selectionMode}
+          data-testid="mobile-compact-select-toggle"
+          onClick={toggleSelectionMode}
+          className={`btn task-compact-text-btn ${slottedHeader ? 'task-header-slot-select' : ''}`.trim()}
+        >
+          <ListChecks size={15} aria-hidden="true" />
+          <span>选择</span>
+        </button>
+      ) : (
+        <IconButton
+          label="批量选择任务"
+          aria-pressed={selectionMode}
+          data-testid="mobile-compact-select-toggle"
+          onClick={toggleSelectionMode}
+          className="task-compact-icon-btn"
+        >
+          <ListChecks size={16} />
+        </IconButton>
+      )}
+    </>
+  )
+
   return (
     <div
       className={`task-gallery relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden ${isCompactMobile ? 'is-compact-mobile' : ''}`}
@@ -1517,11 +1631,45 @@ function TaskGallery({
       data-card-details={cardDetails}
       data-compact-mobile={isCompactMobile ? 'true' : undefined}
       data-mobile-page={isMobilePage ? 'true' : undefined}
+      data-header-slotted={slottedHeader ? 'true' : undefined}
       data-selection-bar={isMobilePage && selectionMode ? 'true' : undefined}
       data-task-view={isMobilePage ? effectiveView : undefined}
       data-mode={mode}
       data-tablet-split={isTabletSplit ? 'true' : undefined}
     >
+      {useHeaderSlot && (
+        <MobileHeaderSlot active={useHeaderSlot}>
+          {selectionMode ? (
+            <button
+              type="button"
+              aria-label="退出批量选择"
+              data-testid="task-selection-done"
+              onClick={toggleSelectionMode}
+              className="btn task-compact-text-btn task-header-slot-done is-done"
+            >
+              完成
+            </button>
+          ) : (
+            <div className="task-header-slot-actions" data-testid="task-header-slot-actions">
+              {typeTabs && (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={typeSheetOpen}
+                  data-testid="task-type-chip"
+                  onClick={() => setTypeSheetOpen(true)}
+                  className={`task-header-slot-type ${typeTab && typeTab !== 'all' ? 'is-active' : ''}`}
+                >
+                  <TaskTypeIcon type={typeTab && typeTab !== 'all' ? typeTab : 'all'} size={13} />
+                  <span>{typeTab && typeTab !== 'all' ? taskTypeLabel(typeTab) : '类型'}</span>
+                  <ChevronDown size={11} aria-hidden="true" />
+                </button>
+              )}
+              {compactToolbarButtons}
+            </div>
+          )}
+        </MobileHeaderSlot>
+      )}
       <SplitListColumn split={isTabletSplit}>
       {isCompactMobile ? (
         <>
@@ -1534,7 +1682,7 @@ function TaskGallery({
           >
             {selectionMode ? (
               <>
-                {isMobilePage && (
+                {isMobilePage && !slottedHeader && (
                   <button
                     type="button"
                     aria-label="退出批量选择"
@@ -1550,27 +1698,27 @@ function TaskGallery({
                   <span className="text-fg-3/60">/</span>
                   <span className="text-fg-3">{categoryTotal}</span>
                 </div>
+                {isMobilePage && slottedHeader && (
+                  <span className="task-selection-hint">点按条目切换选择</span>
+                )}
+                {!isMobilePage && (
                 <div className="task-compact-actions task-compact-selection-actions">
-                  {!isMobilePage && (
-                    <IconButton
-                      label="退出批量选择"
-                      aria-pressed={selectionMode}
-                      onClick={toggleSelectionMode}
-                      className="task-compact-icon-btn is-active"
-                    >
-                      <X size={16} />
-                    </IconButton>
-                  )}
-                  {!isMobilePage && (
-                    <IconButton
-                      label={allCategorySelected ? '取消全选' : '全选当前分类'}
-                      onClick={toggleSelectAll}
-                      disabled={selectingAll || categoryTotal === 0}
-                      className={`task-compact-icon-btn ${allCategorySelected ? 'is-active' : ''}`}
-                    >
-                      <CheckCheck size={16} className={selectingAll ? 'animate-pulse' : ''} />
-                    </IconButton>
-                  )}
+                  <IconButton
+                    label="退出批量选择"
+                    aria-pressed={selectionMode}
+                    onClick={toggleSelectionMode}
+                    className="task-compact-icon-btn is-active"
+                  >
+                    <X size={16} />
+                  </IconButton>
+                  <IconButton
+                    label={allCategorySelected ? '取消全选' : '全选当前分类'}
+                    onClick={toggleSelectAll}
+                    disabled={selectingAll || categoryTotal === 0}
+                    className={`task-compact-icon-btn ${allCategorySelected ? 'is-active' : ''}`}
+                  >
+                    <CheckCheck size={16} className={selectingAll ? 'animate-pulse' : ''} />
+                  </IconButton>
                   <IconButton
                     label={selectedTaskCount >= 2 && selectedTaskCount <= 4 ? '对比已选任务' : '选择 2 到 4 个任务进行对比'}
                     onClick={openSelectedComparison}
@@ -1612,7 +1760,7 @@ function TaskGallery({
                       <FolderHeart size={16} />
                     </IconButton>
                   )}
-                  {!isMobilePage && effectiveView !== 'trash' && (
+                  {effectiveView !== 'trash' && (
                     <IconButton
                       label="已选任务结果复制到文件夹"
                       onClick={moveSelectedResults}
@@ -1622,7 +1770,7 @@ function TaskGallery({
                       <FolderInput size={16} />
                     </IconButton>
                   )}
-                  {!isMobilePage && allowTrash && effectiveView === 'trash' && (
+                  {allowTrash && effectiveView === 'trash' && (
                     <IconButton
                       label="恢复已选任务"
                       onClick={restoreSelected}
@@ -1632,17 +1780,16 @@ function TaskGallery({
                       <ArchiveRestore size={16} />
                     </IconButton>
                   )}
-                  {!isMobilePage && (
-                    <IconButton
-                      label={allowTrash && effectiveView === 'trash' ? '彻底删除已选任务' : '将已选任务移到回收站'}
-                      onClick={deleteSelected}
-                      disabled={!selectedKeys.size}
-                      className="task-compact-icon-btn hover:text-danger"
-                    >
-                      <Trash2 size={16} />
-                    </IconButton>
-                  )}
+                  <IconButton
+                    label={allowTrash && effectiveView === 'trash' ? '彻底删除已选任务' : '将已选任务移到回收站'}
+                    onClick={deleteSelected}
+                    disabled={!selectedKeys.size}
+                    className="task-compact-icon-btn hover:text-danger"
+                  >
+                    <Trash2 size={16} />
+                  </IconButton>
                 </div>
+                )}
               </>
             ) : (
               <>
@@ -1721,6 +1868,7 @@ function TaskGallery({
                     </button>
                   )}
                 </div>
+                {!slottedHeader && (
                 <div className="task-compact-actions">
                   {isMobilePage && typeTabs && (
                     <button
@@ -1733,67 +1881,12 @@ function TaskGallery({
                     >
                       <TaskTypeIcon type={typeTab && typeTab !== 'all' ? typeTab : 'all'} size={13} />
                       <span>{typeTab && typeTab !== 'all' ? taskTypeLabel(typeTab) : '类型'}</span>
+                      <ChevronDown size={11} aria-hidden="true" />
                     </button>
                   )}
-                  <IconButton
-                    label={compactSearchOpen ? '收起搜索' : '搜索任务'}
-                    aria-expanded={compactSearchOpen}
-                    data-testid="mobile-compact-search-toggle"
-                    onClick={() => {
-                      setCompactSearchOpen(open => !open)
-                      setFilterMenuOpen(false)
-                      setLayoutMenuOpen(false)
-                      setGroupMenuOpen(false)
-                    }}
-                    className={`task-compact-icon-btn ${compactSearchOpen || query.trim() ? 'is-active' : ''}`}
-                  >
-                    <Search size={16} />
-                    {query.trim() && (
-                      <span className="task-compact-dot" data-testid="mobile-compact-search-dot" aria-hidden="true" />
-                    )}
-                  </IconButton>
-                  <IconButton
-                    label="筛选任务"
-                    aria-haspopup="dialog"
-                    aria-expanded={filterMenuOpen}
-                    data-testid="mobile-compact-filter-toggle"
-                    onClick={() => {
-                      setFilterMenuOpen(open => !open)
-                      setLayoutMenuOpen(false)
-                      setGroupMenuOpen(false)
-                    }}
-                    className={`task-compact-icon-btn ${filterMenuOpen || activeFilters.length > 0 ? 'is-active' : ''}`}
-                  >
-                    <Filter size={16} />
-                    {activeFilters.length > 0 && (
-                      <span className="task-compact-dot" data-testid="mobile-compact-filter-dot" aria-hidden="true" />
-                    )}
-                  </IconButton>
-                  {isMobilePage ? (
-                    <button
-                      type="button"
-                      aria-label="批量选择任务"
-                      title="批量选择（也可长按一行）"
-                      aria-pressed={selectionMode}
-                      data-testid="mobile-compact-select-toggle"
-                      onClick={toggleSelectionMode}
-                      className="btn task-compact-text-btn"
-                    >
-                      <ListChecks size={16} aria-hidden="true" />
-                      <span>选择</span>
-                    </button>
-                  ) : (
-                    <IconButton
-                      label="批量选择任务"
-                      aria-pressed={selectionMode}
-                      data-testid="mobile-compact-select-toggle"
-                      onClick={toggleSelectionMode}
-                      className="task-compact-icon-btn"
-                    >
-                      <ListChecks size={16} />
-                    </IconButton>
-                  )}
+                  {compactToolbarButtons}
                 </div>
+                )}
               </>
             )}
           </div>
@@ -2275,6 +2368,18 @@ function TaskGallery({
                 <Trash2 size={19} aria-hidden="true" />
                 <span>移到回收站{selectedKeys.size ? `（${selectedKeys.size}）` : ''}</span>
               </button>
+              <button
+                type="button"
+                className="task-selection-bar-btn"
+                data-testid="task-selection-bar-more"
+                aria-haspopup="dialog"
+                aria-expanded={bulkMoreOpen}
+                onClick={() => setBulkMoreOpen(true)}
+                disabled={selectedTaskCount === 0}
+              >
+                <MoreHorizontal size={19} aria-hidden="true" />
+                <span>更多</span>
+              </button>
             </>
           )}
         </div>
@@ -2336,6 +2441,7 @@ function TaskGallery({
             onReveal={revealTaskResults}
             onMove={moveTaskResults}
             onUseAsReference={isMobilePage ? onUseAsReference : null}
+            onDecompose={isMobilePage ? onDecompose : null}
             favoriteGroups={favoriteGroups}
             trash={allowTrash && effectiveView === 'trash'}
           />
@@ -2471,6 +2577,85 @@ function TaskGallery({
               ))}
             </div>
           </BottomSheet>
+          {isMobilePage && (
+            <BottomSheet
+              open={bulkMoreOpen}
+              onClose={() => setBulkMoreOpen(false)}
+              title={`更多批量操作（已选 ${selectedTaskCount} 项）`}
+              height="auto"
+              testId="mobile-task-bulk-more-sheet"
+            >
+              <div className="task-card-more-actions">
+                <button
+                  type="button"
+                  className="task-card-more-option"
+                  disabled={compareLoading || selectedTaskCount < 2 || selectedTaskCount > 4}
+                  onClick={() => { setBulkMoreOpen(false); openSelectedComparison() }}
+                >
+                  <Columns3 size={18} aria-hidden="true" />
+                  <span>
+                    <strong>对比已选任务</strong>
+                    <small>{selectedTaskCount >= 2 && selectedTaskCount <= 4 ? `并排查看 ${selectedTaskCount} 项结果与参数差异` : '需选择 2 到 4 个任务进行对比'}</small>
+                  </span>
+                </button>
+                {mode === 'image' ? (
+                  <>
+                    <button
+                      type="button"
+                      className="task-card-more-option"
+                      disabled={selectedTaskCount === 0}
+                      onClick={() => { setBulkMoreOpen(false); downloadSelected(false) }}
+                    >
+                      <Download size={18} aria-hidden="true" />
+                      <span>
+                        <strong>批量下载（带生成参数）</strong>
+                        <small>打包下载所选图片，保留 PNG Info 元数据</small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="task-card-more-option"
+                      disabled={selectedTaskCount === 0}
+                      onClick={() => { setBulkMoreOpen(false); downloadSelected(true) }}
+                    >
+                      <ImageIcon size={18} aria-hidden="true" />
+                      <span>
+                        <strong>批量下载（原始生成图）</strong>
+                        <small>打包下载未重写元数据的原始文件</small>
+                      </span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="task-card-more-option"
+                    disabled={selectedTaskCount === 0}
+                    onClick={() => { setBulkMoreOpen(false); downloadSelected(false) }}
+                  >
+                    <Download size={18} aria-hidden="true" />
+                    <span>
+                      <strong>批量下载任务结果</strong>
+                      <small>将所选任务结果打包下载</small>
+                    </span>
+                  </button>
+                )}
+                {effectiveView !== 'trash' && favoriteGroups.length > 0 && (
+                  <button
+                    type="button"
+                    className="task-card-more-option"
+                    disabled={selectedTaskCount === 0}
+                    onClick={() => { setBulkMoreOpen(false); setBulkGroupMenuOpen(true) }}
+                  >
+                    <FolderHeart size={18} aria-hidden="true" />
+                    <span>
+                      <strong>加入收藏分组…</strong>
+                      <small>将所选任务批量归入指定收藏分组</small>
+                    </span>
+                  </button>
+                )}
+              </div>
+            </BottomSheet>
+          )}
         </>
       )}
     </div>

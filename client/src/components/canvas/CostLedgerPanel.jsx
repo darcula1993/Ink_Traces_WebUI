@@ -6,6 +6,7 @@ import {fetchCostLedger,describeBucket,describeNotBilled,ledgerTaskAmount,taskTi
 import {evaluateBudgetProgress,formatBudgetUsd,parseBudgetInput,PROJECT_BUDGET_EVENT} from '../../lib/projectBudget'
 import {requestTaskCenter,TASK_CENTER_MODES} from '../../lib/taskCenterLink'
 import Select from '../ui/Select'
+import useViewportMode from '../../lib/useViewportMode'
 import './costLedger.css'
 
 const VIEWS=[['canvas','按画布'],['type','按类型'],['date','按日期'],['tasks','明细']]
@@ -35,6 +36,7 @@ function GroupTable({caption,children}){
 }
 
 export default function CostLedgerPanel({projectId,projectTitle,workflowId,workflowTitle,onClose}){
+ const {isMobile}=useViewportMode()
  const ref=useRef(null),[scope,setScope]=useState(projectId?'project':'all'),[from,setFrom]=useState(''),[to,setTo]=useState(''),[view,setView]=useState('canvas'),[state,setState]=useState({loading:true,data:null,error:''}),[reload,setReload]=useState(0)
  const [budgetInput,setBudgetInput]=useState(''),[budgetSaving,setBudgetSaving]=useState(false),[budgetError,setBudgetError]=useState(''),[budgetNotice,setBudgetNotice]=useState('')
  useEffect(()=>{const previous=document.activeElement;ref.current?.focus({preventScroll:true});return()=>{if(previous?.isConnected)previous.focus({preventScroll:true})}},[])
@@ -133,7 +135,30 @@ export default function CostLedgerPanel({projectId,projectTitle,workflowId,workf
     {data.tasks_total>0&&view==='canvas'&&<GroupTable caption="按项目、画布、节点分组">{data.projects.flatMap(p=>[<Row key={p.id} name={p.title} totals={p.totals} meta={p.deleted?'已删除':''}/>,...p.workflows.flatMap(w=>[<Row key={`${p.id}/${w.id}`} level={1} name={w.title} totals={w.totals} meta={w.deleted?'已删除':''}/>,...w.nodes.map(n=><Row key={`${w.id}/${n.node_id||''}`} level={2} name={n.node_id?(n.title||`${typeLabel(n.type)}节点`):'节点未知'} totals={n.totals} meta={`${typeLabel(n.type)}${n.missing?' · 已移除':''}`}/>)])])}</GroupTable>}
     {data.tasks_total>0&&view==='type'&&<GroupTable caption="按任务类型分组">{data.types.map(t=><Row key={t.type} name={typeLabel(t.type)} totals={t.totals}/>)}</GroupTable>}
     {data.tasks_total>0&&view==='date'&&<GroupTable caption="按日期分组">{data.dates.map(d=><Row key={d.date} name={d.date} totals={d.totals}/>)}</GroupTable>}
-    {data.tasks_total>0&&view==='tasks'&&<div className="cv-ledger-table-wrap"><table className="cv-ledger-table is-tasks"><caption className="cv-ledger-sr">任务明细</caption><thead><tr><th scope="col">任务</th><th scope="col">类型</th><th scope="col">项目 / 画布</th><th scope="col">接口 / 模型</th><th scope="col">状态</th><th scope="col">估算</th><th scope="col">提交时间</th></tr></thead><tbody>{data.tasks.map(t=><tr key={t.id} data-task-id={t.id}><th scope="row">{TASK_CENTER_MODES.includes(t.type)?<button type="button" className="cv-ledger-task-link" data-testid={`ledger-task-link-${t.id}`} aria-label={`在${typeLabel(t.type)}任务中心查看任务 #${t.id}`} title={`跳转到${typeLabel(t.type)}任务中心查看 #${t.id}`} onClick={()=>openLedgerTask(t)}>#{t.id}</button>:`#${t.id}`}</th><td>{typeLabel(t.type)}</td><td><span className="cv-ledger-place" title={taskPlace(t,places)}>{taskPlace(t,places)}</span></td><td><span className="cv-ledger-place" title={taskSourceLabel(t)}>{taskSourceLabel(t)}</span></td><td><span className={`cv-ledger-status is-${t.bucket}`} title={BUCKET_LABELS[t.bucket]}>{STATUS_LABELS[t.status]||t.status}{t.bucket==='result_unknown'?' · 结果未知':''}</span></td><td><span className={NOT_BILLED_BUCKETS.includes(t.bucket)?'cv-ledger-muted':t.estimate_usd?'':'cv-ledger-unknown'}>{ledgerTaskAmount(t)}</span>{basisLabel(t)&&<span className="cv-ledger-tag" title={basisTitle(t)||undefined}>{basisLabel(t)}</span>}</td><td><time dateTime={t.created_at||t.date}>{taskTime(t)}</time></td></tr>)}</tbody></table>{data.tasks_truncated&&<p className="cv-ledger-muted">仅显示最近 {data.tasks.length} 条，合计覆盖全部 {data.tasks_total} 条。</p>}</div>}
+    {data.tasks_total>0&&view==='tasks'&&(isMobile?(
+     <div className="cv-ledger-task-cards" data-testid="cost-ledger-mobile-cards">
+      {data.tasks.map(t=>{
+       const canOpen=TASK_CENTER_MODES.includes(t.type)
+       return <article key={t.id} className="cv-ledger-task-card" data-task-id={t.id}>
+        <div className="cv-ledger-task-card-head">
+         {canOpen?<button type="button" className="cv-ledger-task-link is-mobile-pill" data-testid={`ledger-task-link-${t.id}`} aria-label={`在${typeLabel(t.type)}任务中心查看任务 #${t.id}`} onClick={()=>openLedgerTask(t)}>#{t.id}</button>:<span className="cv-ledger-task-id">#{t.id}</span>}
+         <span className="cv-ledger-task-type">{typeLabel(t.type)}</span>
+         <span className={`cv-ledger-status is-${t.bucket}`} title={BUCKET_LABELS[t.bucket]}>{STATUS_LABELS[t.status]||t.status}{t.bucket==='result_unknown'?' · 结果未知':''}</span>
+        </div>
+        <div className="cv-ledger-task-card-amount">
+         <strong className={NOT_BILLED_BUCKETS.includes(t.bucket)?'cv-ledger-muted':t.estimate_usd?'':'cv-ledger-unknown'}>{ledgerTaskAmount(t)}</strong>
+         {basisLabel(t)&&<span className="cv-ledger-tag" title={basisTitle(t)||undefined}>{basisLabel(t)}</span>}
+        </div>
+        <div className="cv-ledger-task-card-meta">
+         <span className="cv-ledger-task-card-source" title={taskSourceLabel(t)}>{taskSourceLabel(t)}</span>
+         <span className="cv-ledger-task-card-place" title={taskPlace(t,places)}>{taskPlace(t,places)}</span>
+         <time dateTime={t.created_at||t.date}>{taskTime(t)}</time>
+        </div>
+       </article>
+      })}
+      {data.tasks_truncated&&<p className="cv-ledger-muted">仅显示最近 {data.tasks.length} 条，合计覆盖全部 {data.tasks_total} 条。</p>}
+     </div>
+    ):<div className="cv-ledger-table-wrap"><table className="cv-ledger-table is-tasks"><caption className="cv-ledger-sr">任务明细</caption><thead><tr><th scope="col">任务</th><th scope="col">类型</th><th scope="col">项目 / 画布</th><th scope="col">接口 / 模型</th><th scope="col">状态</th><th scope="col">估算</th><th scope="col">提交时间</th></tr></thead><tbody>{data.tasks.map(t=><tr key={t.id} data-task-id={t.id}><th scope="row">{TASK_CENTER_MODES.includes(t.type)?<button type="button" className="cv-ledger-task-link" data-testid={`ledger-task-link-${t.id}`} aria-label={`在${typeLabel(t.type)}任务中心查看任务 #${t.id}`} title={`跳转到${typeLabel(t.type)}任务中心查看 #${t.id}`} onClick={()=>openLedgerTask(t)}>#{t.id}</button>:`#${t.id}`}</th><td>{typeLabel(t.type)}</td><td><span className="cv-ledger-place" title={taskPlace(t,places)}>{taskPlace(t,places)}</span></td><td><span className="cv-ledger-place" title={taskSourceLabel(t)}>{taskSourceLabel(t)}</span></td><td><span className={`cv-ledger-status is-${t.bucket}`} title={BUCKET_LABELS[t.bucket]}>{STATUS_LABELS[t.status]||t.status}{t.bucket==='result_unknown'?' · 结果未知':''}</span></td><td><span className={NOT_BILLED_BUCKETS.includes(t.bucket)?'cv-ledger-muted':t.estimate_usd?'':'cv-ledger-unknown'}>{ledgerTaskAmount(t)}</span>{basisLabel(t)&&<span className="cv-ledger-tag" title={basisTitle(t)||undefined}>{basisLabel(t)}</span>}</td><td><time dateTime={t.created_at||t.date}>{taskTime(t)}</time></td></tr>)}</tbody></table>{data.tasks_truncated&&<p className="cv-ledger-muted">仅显示最近 {data.tasks.length} 条，合计覆盖全部 {data.tasks_total} 条。</p>}</div>)}
    </div>
   </>}
  </section></div>,document.body)

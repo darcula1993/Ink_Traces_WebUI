@@ -16,6 +16,7 @@ import {
 import CodeRainCanvas from './CodeRainCanvas'
 import { LayerExplodeArt } from './art/ShellEmptyArt'
 import BottomSheet from './ui/BottomSheet'
+import MobileHeaderSlot, { MOBILE_HEADER_SLOT_EVENT, MOBILE_HEADER_SLOT_ID } from './mobile/MobileHeaderSlot.jsx'
 import IconButton from './ui/IconButton'
 import Select from './ui/Select'
 import askConfirm from './ui/askConfirm'
@@ -353,6 +354,9 @@ function downloadDataUrl(dataUrl, filename) {
 
 export default function LayerStudio({ notify }) {
   const { isMobile, isTablet } = useViewportMode()
+  const [hasMobileHeaderSlot, setHasMobileHeaderSlot] = useState(() =>
+    typeof document !== 'undefined' && Boolean(document.getElementById(MOBILE_HEADER_SLOT_ID))
+  )
   const [tabletPanel, setTabletPanel] = useState(null)
   const [mobileCompositeUrl, setMobileCompositeUrl] = useState('')
   const [mobilePreviewLoading, setMobilePreviewLoading] = useState(false)
@@ -385,6 +389,17 @@ export default function LayerStudio({ notify }) {
   const [exporting, setExporting] = useState(false)
   const [restoringProject, setRestoringProject] = useState(() => Boolean(readSessionValue(LAST_PROJECT_STORAGE_KEY)))
   const providerLoadSeq = useRef(0)
+
+  useEffect(() => {
+    if (!isMobile || typeof document === 'undefined') {
+      setHasMobileHeaderSlot(false)
+      return undefined
+    }
+    const syncSlot = () => setHasMobileHeaderSlot(Boolean(document.getElementById(MOBILE_HEADER_SLOT_ID)))
+    syncSlot()
+    window.addEventListener(MOBILE_HEADER_SLOT_EVENT, syncSlot)
+    return () => window.removeEventListener(MOBILE_HEADER_SLOT_EVENT, syncSlot)
+  }, [isMobile])
 
   const loadLayerProviders = useCallback(async () => {
     const seq = ++providerLoadSeq.current
@@ -1090,46 +1105,59 @@ export default function LayerStudio({ notify }) {
           ? ''
           : 'is-muted'
     const reversedLayers = [...documentState.layers].reverse()
+    const mobileHeaderControls = (
+      <>
+        <button
+          type="button"
+          className="ml-project-trigger"
+          data-testid="layer-mobile-project-trigger"
+          aria-haspopup="dialog"
+          aria-expanded={mobileProjectSheetOpen}
+          aria-label={project ? `切换图层项目，当前：${project.name}` : '选择或新建图层项目'}
+          onClick={() => setMobileProjectSheetOpen(true)}
+        >
+          <Layers3 size={15} className="ml-project-trigger-icon" aria-hidden="true" />
+          <span className="ml-project-trigger-name">
+            {project ? project.name : (projectsLoaded ? '选择项目' : '载入中…')}
+          </span>
+          {project && saveState !== 'saved' && (
+            <span
+              className={`ml-save-dot ${saveState === 'error' ? 'is-error' : ''}`}
+              title={saveState === 'saving' ? '自动保存中' : '保存失败'}
+              aria-label={saveState === 'saving' ? '自动保存中' : '保存失败'}
+            />
+          )}
+          <span className={`ml-project-badge ${projectBadgeTone}`.trim()}>{projectBadgeText}</span>
+          <ChevronDown size={14} className="ml-project-chevron" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          className={`btn ${project ? 'btn-primary' : 'btn-secondary'} ml-new-btn`}
+          data-testid="layer-mobile-new-btn"
+          onClick={() => openMobileDecomposeSheet()}
+        >
+          <Plus size={15} aria-hidden="true" />
+          <span>分解</span>
+        </button>
+      </>
+    )
 
     return (
-      <section className="layer-studio is-mobile" data-testid="layer-studio">
+      <section className={`layer-studio is-mobile ${hasMobileHeaderSlot ? 'has-header-slot' : ''}`.trim()} data-testid="layer-studio">
         <div className="layer-mobile-readonly" data-testid="layer-mobile-readonly">
           <div className="ml-studio" data-testid="layer-mobile-studio">
-            <header className="ml-topbar">
-              <button
-                type="button"
-                className="ml-project-trigger"
-                data-testid="layer-mobile-project-trigger"
-                aria-haspopup="dialog"
-                aria-expanded={mobileProjectSheetOpen}
-                aria-label={project ? `切换图层项目，当前：${project.name}` : '选择或新建图层项目'}
-                onClick={() => setMobileProjectSheetOpen(true)}
-              >
-                <Layers3 size={15} className="ml-project-trigger-icon" aria-hidden="true" />
-                <span className="ml-project-trigger-name">
-                  {project ? project.name : (projectsLoaded ? '选择图层项目' : '载入中…')}
-                </span>
-                {project && saveState !== 'saved' && (
-                  <span
-                    className={`ml-save-dot ${saveState === 'error' ? 'is-error' : ''}`}
-                    title={saveState === 'saving' ? '自动保存中' : '保存失败'}
-                    aria-label={saveState === 'saving' ? '自动保存中' : '保存失败'}
-                  />
-                )}
-                <span className={`ml-project-badge ${projectBadgeTone}`.trim()}>{projectBadgeText}</span>
-                <ChevronDown size={14} className="ml-project-chevron" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-primary ml-new-btn"
-                data-testid="layer-mobile-new-btn"
-                onClick={() => openMobileDecomposeSheet()}
-              >
-                <Plus size={15} aria-hidden="true" />
-                <span>分解</span>
-              </button>
-            </header>
+            {hasMobileHeaderSlot ? (
+              <MobileHeaderSlot active={isMobile}>
+                <div className="ml-header-actions" data-testid="layer-mobile-header-actions">
+                  {mobileHeaderControls}
+                </div>
+              </MobileHeaderSlot>
+            ) : (
+              <header className="ml-topbar">
+                {mobileHeaderControls}
+              </header>
+            )}
 
             <div className="ml-scroll">
               {!project ? (
@@ -1433,12 +1461,12 @@ export default function LayerStudio({ notify }) {
               )}
             </div>
 
-            <div className="ml-bottom-bar" data-testid="layer-mobile-bottom-bar">
+            <div className={`ml-bottom-bar ${!project ? 'is-empty' : ''}`.trim()} data-testid="layer-mobile-bottom-bar">
               <button
                 type="button"
                 className="btn btn-primary ml-bar-primary"
                 data-testid="layer-mobile-export-png"
-                disabled={exporting || (!project?.document?.layers?.length && !hasLayers)}
+                disabled={!project || exporting || (!project?.document?.layers?.length && !hasLayers)}
                 onClick={() => exportCanvas('png')}
               >
                 <Download size={15} aria-hidden="true" />
@@ -1448,7 +1476,7 @@ export default function LayerStudio({ notify }) {
                 type="button"
                 className="btn btn-secondary ml-bar-secondary"
                 data-testid="layer-save-composite-to-library"
-                disabled={exporting || !hasLayers}
+                disabled={!project || exporting || !hasLayers}
                 onClick={() => setSaveToLibraryMode(soloLayer ? 'layer' : 'composite')}
               >
                 <Library size={15} aria-hidden="true" />

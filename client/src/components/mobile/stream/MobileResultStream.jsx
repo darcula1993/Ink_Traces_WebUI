@@ -1,10 +1,12 @@
-// MOB-M2-STREAM-20261203: the result stream above the input dock (spec §4.1, prototype A create).
-// Task cards of one tool type in server order with in-flight tasks pinned on top; image grids,
-// video posters, compact audio waveform rows; failed cards offer 「填回编辑」 (fill back only —
-// never retries). Tapping a result opens the full-screen review (MobileResultDetail).
+// MOB-M2-STREAM-20261203 + MOBILE-APP-V3: the result stream above the input dock (spec §4.1, scheme A).
+// Single-image hero framing, platinum code rain for running cards, quick in-card reuse button,
+// video posters, compact audio waveform rows, and immediate-trash + 8s undo toast integration.
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { AlertTriangle, Ban, LoaderCircle, Pause, Play, RotateCcw } from 'lucide-react'
+import CodeRainCanvas from '../../CodeRainCanvas'
+import TaskToast from '../../gallery/TaskToast.jsx'
+import { announceMediaStatusChange } from '../../gallery/taskDeletePreview.js'
 import { formatTime, serverItem, STATUS, taskStatusInfo } from '../../gallery/taskModel.js'
 import { taskFailureRecovery } from '../../gallery/taskFailureRecovery.js'
 import { formatClock } from '../../gallery/audioRowModel.js'
@@ -20,9 +22,9 @@ function modelLabel(item) {
   return params.model || params.model_name || item.provider || ''
 }
 
-function CardMeta({ item }) {
+function CardMeta({ item, state, onFillBack }) {
   const info = taskStatusInfo(item)
-  const state = streamCardState(item)
+  const canQuickReuse = state === 'done' && Boolean(onFillBack && item?.source)
   return (
     <div className="mts-card-meta">
       <span className={`mts-kind-dot is-${item.type || 'image'}`} aria-hidden="true" />
@@ -33,6 +35,18 @@ function CardMeta({ item }) {
         : state === 'failed'
           ? <span className="mts-card-status is-fail">{item.resultUnknown ? '结果未知' : '失败'}</span>
           : <span className="mts-card-time">{formatTime(item.createdAt)}</span>}
+      {canQuickReuse && (
+        <button
+          type="button"
+          className="mts-card-reuse-btn"
+          data-testid={`mobile-stream-fill-${item.taskId}`}
+          aria-label={`复用任务 #${item.taskId} 参数`}
+          title="把这次的提示词与参数填回输入坞（不会自动重新生成）"
+          onClick={() => onFillBack(item)}
+        >
+          <RotateCcw size={14} aria-hidden="true" />
+        </button>
+      )}
     </div>
   )
 }
@@ -101,11 +115,20 @@ const StreamCard = React.memo(function StreamCard({ item, onOpen, onFillBack }) 
   let body = null
   if (state === 'running') {
     const label = STATUS[item.status]?.label || '生成中'
+    const pct = item.progress > 0 ? Math.min(100, item.progress) : 0
     body = (
-      <div className="mts-runbox" role="status" aria-label={`任务 #${item.taskId} ${label}`}>
-        <LoaderCircle size={16} className="mts-spin" aria-hidden="true" />
-        <span>{label}</span>
-        <span className="mts-run-bar" aria-hidden="true"><span style={{ width: `${item.progress > 0 ? Math.min(100, item.progress) : 32}%` }} /></span>
+      <div className={`mts-runbox is-${item.type || 'image'}`} role="status" aria-label={`任务 #${item.taskId} ${label}`}>
+        <CodeRainCanvas status={item.status} compact useLayoutSize className="mts-run-rain" />
+        <div className="mts-run-capsule">
+          <div className="mts-run-capsule-head">
+            <LoaderCircle size={15} className="mts-spin" aria-hidden="true" />
+            <span className="mts-run-label">{label}</span>
+            {pct > 0 && <span className="mts-run-pct">{pct}%</span>}
+          </div>
+          <span className="mts-run-bar" aria-hidden="true">
+            <span style={{ width: `${pct > 0 ? pct : 32}%` }} />
+          </span>
+        </div>
       </div>
     )
   } else if (state === 'failed' || state === 'cancelled') {
@@ -163,7 +186,7 @@ const StreamCard = React.memo(function StreamCard({ item, onOpen, onFillBack }) 
   }
   return (
     <article className={`mts-card is-${state}`} data-testid={`mobile-stream-card-${item.taskId}`} data-state={state}>
-      <CardMeta item={item} />
+      <CardMeta item={item} state={state} onFillBack={onFillBack} />
       {body}
     </article>
   )
@@ -172,9 +195,11 @@ const StreamCard = React.memo(function StreamCard({ item, onOpen, onFillBack }) 
 export default function MobileResultStream({ mode, refreshToken, onReuseTask, onUseAsReference, notify, layout = 'phone', onScrollTop }) {
   const stream = useResultStream({ mode, refreshToken })
   const [detail, setDetail] = useState(null)
+  const [toast, setToast] = useState(null)
+  const dismissToast = useCallback(() => setToast(null), [])
   const scrollRef = useRef(null)
   const sentinelRef = useRef(null)
-  const { hasMore, loadMore, loadingMore, patchTask, dropTask } = stream
+  const { hasMore, loadMore, loadingMore, patchTask, dropTask, reload } = stream
 
   // A new submit (refreshToken) brings the pinned in-flight card into view.
   const tokenRef = useRef(refreshToken)
@@ -222,6 +247,27 @@ export default function MobileResultStream({ mode, refreshToken, onReuseTask, on
     notify?.(`已把任务 #${item.taskId} 填回输入坞，确认后再点「生成」`)
   }, [notify, onReuseTask])
 
+  const undoTrash = useCallback(async taskId => {
+    try {
+      await axios.post(`/api/tasks/${taskId}/restore`)
+      announceMediaStatusChange()
+      reload()
+      setToast({ text: `已恢复任务 #${taskId}，生成历史结果已恢复` })
+    } catch (requestError) {
+      notify?.(requestError.response?.data?.error || '恢复任务失败', 'error')
+    }
+  }, [notify, reload])
+
+  const handleTrashed = useCallback(taskId => {
+    dropTask(taskId)
+    setToast({
+      text: `已将任务 #${taskId} 移到回收站，生成历史结果已隐藏`,
+      actionLabel: '撤销',
+      onAction: () => undoTrash(taskId),
+      duration: 8000,
+    })
+  }, [dropTask, undoTrash])
+
   const { items, loading, error } = stream
   const kindLabel = STREAM_KIND_LABELS[mode] || '图片'
   const onScroll = onScrollTop ? event => onScrollTop(event.currentTarget.scrollTop) : undefined
@@ -262,10 +308,11 @@ export default function MobileResultStream({ mode, refreshToken, onReuseTask, on
           onReuse={onReuseTask}
           onUseAsReference={onUseAsReference}
           onFavoriteChanged={(taskId, favorite, groups) => patchTask(taskId, { favorite, favorite_groups: groups })}
-          onTrashed={dropTask}
+          onTrashed={handleTrashed}
           notify={notify}
         />
       )}
+      <TaskToast toast={toast} onDismiss={dismissToast} />
     </section>
   )
 }

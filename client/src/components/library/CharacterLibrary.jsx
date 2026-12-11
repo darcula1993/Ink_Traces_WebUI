@@ -226,7 +226,13 @@ export default function CharacterLibrary({openPicker,onBusy,onChanged,onBeforeDe
    </button></li>})}</ul>
   </aside>
   <section className="cl-detail" aria-label={character?`角色卡详情 ${character.name}`:'角色卡详情'}>
-   {isMobile&&<div className="cl-mobile-back-bar"><button type="button" className="btn btn-secondary btn-sm cl-mobile-back-btn" disabled={busy} onClick={backToList}><ChevronLeft size={15} aria-hidden="true"/>返回角色卡列表</button></div>}
+   {isMobile&&<div className="cl-mobile-back-bar cl-mobile-detail-topbar">
+    <button type="button" className="btn btn-secondary btn-sm cl-mobile-back-btn" disabled={busy} onClick={backToList}><ChevronLeft size={15} aria-hidden="true"/>返回角色卡列表</button>
+    {character&&<div className="cl-mobile-topbar-actions">
+     <button type="button" className={`btn btn-sm ${canSave?'btn-primary':'btn-secondary'} cl-save-btn`} disabled={!canSave} onClick={saveChanges}><Save size={14}/>保存</button>
+     <button type="button" className="btn btn-icon btn-outlined btn-danger cl-delete" aria-label={`删除角色卡 ${character.name}`} title="删除角色卡" disabled={busy} onClick={()=>setConfirmDelete(true)}><Trash2 size={16}/></button>
+    </div>}
+   </div>}
    {error&&<p className="ul-error" role="alert">{error}</p>}{notice&&<p className="ul-notice" role="status">{notice}</p>}
    {!character?(loading?null:<div className="ul-empty-center cl-detail-empty ila-empty-block"><CharacterEmptyArt variant="guide"/><p className="ul-muted">选择或新建一个角色卡</p><span className="ila-empty-sub">支持最多 {CHARACTER_IMAGE_LIMIT} 张多视角参考图与 1 段参考音频，在画布提示词中用 @角色卡名 引用</span>{!characters.length&&<button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={openCreate}>创建第一个角色卡</button>}</div>):<>
     <header className="cl-detail-header">
@@ -241,10 +247,10 @@ export default function CharacterLibrary({openPicker,onBusy,onChanged,onBeforeDe
        <span className="cl-detail-stats">{images.length}/{CHARACTER_IMAGE_LIMIT} 张参考图 · {voiceIsAudio(character.voice)?'已设置参考音频':'未设声音'}</span>
       </div>
      </div>
-     <div className="cl-detail-actions">
+     {!isMobile&&<div className="cl-detail-actions">
       <button type="button" className={`btn btn-sm ${canSave?'btn-primary':'btn-secondary'} cl-save-btn`} disabled={!canSave} onClick={saveChanges}><Save size={14}/>保存</button>
       <button type="button" className="btn btn-icon btn-outlined btn-danger cl-delete" aria-label={`删除角色卡 ${character.name}`} title="删除角色卡" disabled={busy} onClick={()=>setConfirmDelete(true)}><Trash2 size={16}/></button>
-     </div>
+     </div>}
     </header>
     <div className="cl-card-panel cl-identity-panel">
      <div className="cl-identity-top">

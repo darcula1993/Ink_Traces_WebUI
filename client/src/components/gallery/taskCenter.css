@@ -118,7 +118,7 @@ div.task-param-row.is-highlighted { margin-inline: -6px; padding-inline: 6px; }
   position: fixed;
   left: 50%;
   bottom: 24px;
-  z-index: 300;
+  z-index: 1460;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -350,8 +350,15 @@ div.task-param-row.is-highlighted { margin-inline: -6px; padding-inline: 6px; }
 /* ---------- Phone overrides ---------- */
 @media (max-width: 767px) {
   .task-toast {
-    bottom: calc(76px + var(--safe-bottom));
+    top: calc(var(--safe-top) + 56px);
+    bottom: auto;
     width: calc(100vw - 24px);
+    border-color: var(--border-strong);
+    background: var(--surface-3);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .62);
+    animation: none;
   }
 
   /* Global task center: swipeable type chips above the single-row compact bar (mobile #6) */
@@ -423,7 +430,10 @@ div.task-param-row.is-highlighted { margin-inline: -6px; padding-inline: 6px; }
   /* Task detail footer (mobile #2): 44px labelled actions; trash separated to the right.
    * Specificity beats buttons.css `.btn.btn-icon.btn-sm` and the older taskMobile.css footer rules. */
   .task-detail-backdrop .task-detail-footer.task-detail-footer {
-    gap: 8px;
+    flex-wrap: nowrap;
+    overflow-x: hidden;
+    gap: 4px;
+    padding: 8px 8px calc(10px + var(--safe-bottom));
     align-items: stretch;
   }
 
@@ -435,24 +445,37 @@ div.task-param-row.is-highlighted { margin-inline: -6px; padding-inline: 6px; }
     justify-content: center;
     gap: 2px;
     width: auto;
-    min-width: 64px;
+    min-width: 44px;
     height: auto;
     min-height: 44px;
-    padding: 4px 8px;
-    font-size: var(--fs-caption);
+    padding: 4px 3px;
+    font-size: var(--fs-micro);
     line-height: 1.2;
     white-space: nowrap;
+  }
+
+  .task-detail-backdrop .task-detail-footer .btn.task-detail-footer-action.task-detail-footer-primary {
+    flex: 1.35 1 0;
+    min-width: 60px;
+    border-color: transparent;
+    background: linear-gradient(180deg, #ffffff 0%, #e4e4e7 100%);
+    color: #09090b;
+    font-weight: 600;
   }
 
   .task-detail-backdrop .task-detail-footer .task-detail-footer-danger {
     display: flex;
     flex: 0 0 auto;
-    margin-left: auto;
-    padding-left: 12px;
+    margin-left: 2px;
+    padding-left: 6px;
     border-left: 1px solid var(--border-strong);
   }
 
-  .task-detail-backdrop .task-detail-footer .task-detail-footer-danger .btn.task-detail-footer-action { flex: 0 0 auto; }
+  .task-detail-backdrop .task-detail-footer .task-detail-footer-danger .btn.task-detail-footer-action {
+    flex: 0 0 auto;
+    min-width: 50px;
+    padding: 4px 6px;
+  }
 
   /* TASK-TRASH-FOOTER-20261204: in the trash the phone footer only keeps 彻底删除 (恢复 is in the top bar).
    * With nothing to its left, drop the divider / right alignment and let it fill the row as one 44px button. */

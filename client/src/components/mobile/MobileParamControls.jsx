@@ -5,11 +5,15 @@ import {
   ArrowLeftRight,
   AudioLines,
   Check,
+  ChevronDown,
+  ChevronLeft,
   ChevronUp,
   CircleAlert,
   Film,
   Grid2x2,
+  Image as ImageIcon,
   Library,
+  LoaderCircle,
   Lock,
   Maximize2,
   Plus,
@@ -38,7 +42,6 @@ import {
 } from '../../lib/videoGenerationRules.js'
 import {
   AUDIO_OUTPUT_FORMATS,
-  AUDIO_SAMPLE_RATES,
   AUDIO_SPEAKERS,
   AUDIO_SUBTITLE_FORMATS,
   CUPSY_AUDIO_MODEL,
@@ -98,6 +101,23 @@ function useHighlightScroll(containerRef, highlightSection) {
   }, [containerRef, highlightSection])
 }
 
+function isSingleHealthyProvider(providerSelectionState, capabilitiesReady) {
+  const options = Array.isArray(providerSelectionState?.options) ? providerSelectionState.options : []
+  return Boolean(
+    capabilitiesReady
+    && options.length === 1
+    && !providerSelectionState?.staleOptionLabel
+    && !providerSelectionState?.unavailableReason
+  )
+}
+
+function activeProviderShortLabel(providerSelectionState, fallback = '') {
+  const options = Array.isArray(providerSelectionState?.options) ? providerSelectionState.options : []
+  const current = options.find(opt => opt.id === providerSelectionState?.selectValue) || options[0]
+  if (!current) return fallback
+  return cleanProviderDisplayName(current.name, current.is_default).label || fallback
+}
+
 function MobileParamSection({ sectionKey, title, valueSummary = '', highlighted = false, children }) {
   return (
     <section
@@ -110,6 +130,44 @@ function MobileParamSection({ sectionKey, title, valueSummary = '', highlighted 
       </div>
       {children}
     </section>
+  )
+}
+
+function MobileAdvancedDisclosure({
+  title = '更多选项与接口',
+  summary = '',
+  defaultOpen = false,
+  forceOpen = false,
+  testId = 'mobile-params-more',
+  children,
+}) {
+  const [open, setOpen] = useState(Boolean(defaultOpen || forceOpen))
+
+  useEffect(() => {
+    if (forceOpen || defaultOpen) setOpen(true)
+  }, [forceOpen, defaultOpen])
+
+  return (
+    <details
+      className="mp-disclosure"
+      data-testid={testId}
+      open={open}
+    >
+      <summary
+        className="mp-disclosure-summary"
+        onClick={event => {
+          event.preventDefault()
+          setOpen(prev => !prev)
+        }}
+      >
+        <span className="mp-disclosure-title">{title}</span>
+        <span className="mp-disclosure-meta">
+          {summary && <span className="mp-disclosure-value">{summary}</span>}
+          <ChevronDown size={15} aria-hidden="true" className="mp-disclosure-chevron" />
+        </span>
+      </summary>
+      <div className="mp-disclosure-body">{children}</div>
+    </details>
   )
 }
 
@@ -373,7 +431,7 @@ export function MobileOptionPills({
   options = [],
   value,
   disabled = false,
-  layout = 'equal', // 'equal' | 'scrollable' | 'grid3' | 'wrap'
+  layout = 'equal', // 'equal' | 'scrollable' | 'grid2' | 'grid3' | 'wrap'
   note = '',
   testIdPrefix = '',
   onChange,
@@ -508,7 +566,7 @@ export function MobileSwitchGrid({ items = [] }) {
 }
 
 /* ==========================================================================
-   STICKY SHEET FOOTER: Cost Estimate + Amber "完成" Button
+   STICKY SHEET FOOTER: Cost Estimate + Porcelain White ".btn.btn-primary"
    ========================================================================== */
 export function MobileParamsSheetFooter({
   amount = '—',
@@ -564,7 +622,7 @@ export function MobileParamsSheetFooter({
         <button
           type="button"
           data-testid="mobile-params-done"
-          className="mp-sheet-done-btn"
+          className="btn btn-primary mp-sheet-done-btn"
           onClick={onDone}
         >
           {doneLabel}
@@ -575,7 +633,7 @@ export function MobileParamsSheetFooter({
 }
 
 /* ==========================================================================
-   FORM 1: MobileImageParams
+   FORM 1: MobileImageParams (Tiered: High-freq top + Collapsible Low-freq)
    ========================================================================== */
 function getImageProviderSubtitle(option) {
   const capModel = option.capability_model || option.model || ''
@@ -606,6 +664,7 @@ export function MobileImageParams({
   const modern = provider === 'ark' && isSeedream55(model)
   const eligible = provider === 'ark' && (modern || (references.length === 1 && references[0]?.has_alpha === true))
   const sizedRefs = (Array.isArray(references) ? references : []).filter(a => Number(a?.width) > 0 && Number(a?.height) > 0)
+  const singleHealthy = isSingleHealthyProvider(providerSelectionState, capabilitiesReady)
 
   const safeDimensions = dimensions || {
     draft: { custom_width: String(p.custom_width), custom_height: String(p.custom_height) },
@@ -659,26 +718,38 @@ export function MobileImageParams({
     label: fmt.toUpperCase(),
   }))
 
+  const providerSectionNode = (
+    <MobileParamSection
+      sectionKey="provider"
+      title="接口与模型"
+      highlighted={highlightSection === 'provider'}
+    >
+      <MobileProviderChips
+        label="图片接口"
+        ariaLabel="图片端点"
+        options={providerSelectionState.options}
+        value={providerSelectionState.selectValue}
+        ready={capabilitiesReady}
+        staleLabel={providerSelectionState.staleOptionLabel}
+        unavailableReason={capabilitiesReady ? providerSelectionState.unavailableReason : ''}
+        getSubtitle={getImageProviderSubtitle}
+        onChange={onProviderChange}
+        alertTestId="image-provider-alert"
+      />
+    </MobileParamSection>
+  )
+
+  const providerShort = activeProviderShortLabel(providerSelectionState, provider === 'cupsy' ? 'Cupsy' : 'BytePlus')
+  const moreSummary = [
+    singleHealthy ? providerShort : '',
+    String(p.output_format || 'png').toUpperCase(),
+    p.watermark ? '含水印' : '无水印',
+  ].filter(Boolean).join(' · ')
+  const forceOpenMore = ['format', 'background', 'options'].includes(highlightSection) || (singleHealthy && highlightSection === 'provider')
+
   return (
     <div ref={containerRef} className="mp-form" data-testid="mobile-image-params">
-      <MobileParamSection
-        sectionKey="provider"
-        title="接口与模型"
-        highlighted={highlightSection === 'provider'}
-      >
-        <MobileProviderChips
-          label="图片接口"
-          ariaLabel="图片端点"
-          options={providerSelectionState.options}
-          value={providerSelectionState.selectValue}
-          ready={capabilitiesReady}
-          staleLabel={providerSelectionState.staleOptionLabel}
-          unavailableReason={capabilitiesReady ? providerSelectionState.unavailableReason : ''}
-          getSubtitle={getImageProviderSubtitle}
-          onChange={onProviderChange}
-          alertTestId="image-provider-alert"
-        />
-      </MobileParamSection>
+      {!singleHealthy && providerSectionNode}
 
       <MobileParamSection
         sectionKey="ratio"
@@ -731,57 +802,67 @@ export function MobileImageParams({
         </MobileParamSection>
       )}
 
-      <MobileParamSection
-        sectionKey="format"
-        title="输出格式"
-        valueSummary={String(p.output_format || 'png').toUpperCase()}
-        highlighted={highlightSection === 'format'}
+      <MobileAdvancedDisclosure
+        title={singleHealthy ? '更多选项与接口' : '更多选项'}
+        summary={moreSummary}
+        defaultOpen={issues.length > 0}
+        forceOpen={forceOpenMore}
+        testId="mobile-image-more-options"
       >
-        <MobileOptionPills
-          ariaLabel="图片输出格式"
-          options={formatOptions}
-          value={p.output_format}
-          disabled={p.background === 'transparent'}
-          note={p.background === 'transparent' ? '透明背景已自动锁定为 PNG 格式' : ''}
-          layout="equal"
-          onChange={output_format => applyPatch({ output_format })}
-        />
-      </MobileParamSection>
+        {singleHealthy && providerSectionNode}
 
-      {provider === 'ark' && (
         <MobileParamSection
-          sectionKey="background"
-          title="图片背景"
-          highlighted={highlightSection === 'background'}
+          sectionKey="format"
+          title="输出格式"
+          valueSummary={String(p.output_format || 'png').toUpperCase()}
+          highlighted={highlightSection === 'format'}
         >
           <MobileOptionPills
-            ariaLabel="图片背景"
-            options={backgroundOptions}
-            value={currentBackgroundValue}
-            disabled={!eligible && p.background === 'default'}
-            note={eligible ? '透明背景自动使用 PNG 输出' : '需要一张带 Alpha 通道的参考图才能控制背景'}
+            ariaLabel="图片输出格式"
+            options={formatOptions}
+            value={p.output_format}
+            disabled={p.background === 'transparent'}
+            note={p.background === 'transparent' ? '透明背景已自动锁定为 PNG 格式' : ''}
             layout="equal"
-            onChange={background => applyPatch({
-              background,
-              ...(background === 'transparent' ? { output_format: 'png' } : {}),
-            })}
+            onChange={output_format => applyPatch({ output_format })}
           />
         </MobileParamSection>
-      )}
 
-      <MobileParamSection sectionKey="options" title="附加选项">
-        <MobileSwitchGrid
-          items={[
-            {
-              id: 'image-watermark',
-              label: '添加水印',
-              hint: p.watermark ? '已开启' : '无水印',
-              checked: p.watermark === true,
-              onChange: watermark => applyPatch({ watermark }),
-            },
-          ]}
-        />
-      </MobileParamSection>
+        {provider === 'ark' && (
+          <MobileParamSection
+            sectionKey="background"
+            title="图片背景"
+            highlighted={highlightSection === 'background'}
+          >
+            <MobileOptionPills
+              ariaLabel="图片背景"
+              options={backgroundOptions}
+              value={currentBackgroundValue}
+              disabled={!eligible && p.background === 'default'}
+              note={eligible ? '透明背景自动使用 PNG 输出' : '需要一张带 Alpha 通道的参考图才能控制背景'}
+              layout="equal"
+              onChange={background => applyPatch({
+                background,
+                ...(background === 'transparent' ? { output_format: 'png' } : {}),
+              })}
+            />
+          </MobileParamSection>
+        )}
+
+        <MobileParamSection sectionKey="options" title="附加选项">
+          <MobileSwitchGrid
+            items={[
+              {
+                id: 'image-watermark',
+                label: '添加水印',
+                hint: p.watermark ? '已开启' : '无水印',
+                checked: p.watermark === true,
+                onChange: watermark => applyPatch({ watermark }),
+              },
+            ]}
+          />
+        </MobileParamSection>
+      </MobileAdvancedDisclosure>
 
       {issues.length > 0 && (
         <div className="mp-issues-box" role="alert" data-testid="mobile-image-issues">
@@ -809,7 +890,7 @@ export function MobileImageParams({
 }
 
 /* ==========================================================================
-   FORM 2: MobileVideoParams
+   FORM 2: MobileVideoParams (Tiered: High-freq top + Collapsible Low-freq)
    ========================================================================== */
 function getVideoProviderSubtitle(option) {
   if (option.provider === 'cupsy') return 'Seedance 2.5 · Cupsy'
@@ -856,6 +937,7 @@ export function MobileVideoParams({
   const allowedFormats = caps.outputFormats || ['mp4']
   const durationChoices = videoDurations(model).filter(v => v !== VIDEO_AUTO_DURATION)
   const normalizedTaskType = normalizeVideoTaskType(taskType)
+  const singleHealthy = isSingleHealthyProvider(providerSelectionState, capabilitiesReady)
 
   const modelOptions = provider === 'ark'
     ? [
@@ -905,26 +987,39 @@ export function MobileVideoParams({
     }] : []),
   ]
 
+  const providerSectionNode = (
+    <MobileParamSection
+      sectionKey="provider"
+      title="接口"
+      highlighted={highlightSection === 'provider'}
+    >
+      <MobileProviderChips
+        label="视频接口"
+        ariaLabel="视频端点"
+        options={providerSelectionState.options}
+        value={providerSelectionState.selectValue}
+        ready={capabilitiesReady}
+        staleLabel={providerSelectionState.staleOptionLabel}
+        unavailableReason={capabilitiesReady ? providerSelectionState.unavailableReason : ''}
+        getSubtitle={getVideoProviderSubtitle}
+        onChange={onProviderChange}
+        alertTestId="video-provider-alert"
+      />
+    </MobileParamSection>
+  )
+
+  const providerShort = activeProviderShortLabel(providerSelectionState, provider === 'cupsy' ? 'Cupsy' : 'BytePlus')
+  const moreSummary = [
+    singleHealthy ? providerShort : '',
+    allowedFormats.length > 1 ? videoOutputFormatLabel(outputFormat || 'mp4') : '',
+    audio ? '有声' : '静音',
+    provider === 'ark' && returnLastFrame ? '返回尾帧' : '',
+  ].filter(Boolean).join(' · ')
+  const forceOpenMore = ['format', 'options'].includes(highlightSection) || (singleHealthy && highlightSection === 'provider')
+
   return (
     <div ref={containerRef} className="mp-form" data-testid="mobile-video-params">
-      <MobileParamSection
-        sectionKey="provider"
-        title="接口"
-        highlighted={highlightSection === 'provider'}
-      >
-        <MobileProviderChips
-          label="视频接口"
-          ariaLabel="视频端点"
-          options={providerSelectionState.options}
-          value={providerSelectionState.selectValue}
-          ready={capabilitiesReady}
-          staleLabel={providerSelectionState.staleOptionLabel}
-          unavailableReason={capabilitiesReady ? providerSelectionState.unavailableReason : ''}
-          getSubtitle={getVideoProviderSubtitle}
-          onChange={onProviderChange}
-          alertTestId="video-provider-alert"
-        />
-      </MobileParamSection>
+      {!singleHealthy && providerSectionNode}
 
       <MobileParamSection
         sectionKey="model"
@@ -1045,32 +1140,42 @@ export function MobileVideoParams({
         />
       </MobileParamSection>
 
-      {allowedFormats.length > 1 && (
-        <MobileParamSection
-          sectionKey="format"
-          title="输出格式"
-          valueSummary={videoOutputFormatLabel(outputFormat || 'mp4')}
-          highlighted={highlightSection === 'format'}
-        >
-          <MobileOptionPills
-            ariaLabel="视频输出格式"
-            options={allowedFormats.map(fmt => ({ value: fmt, label: videoOutputFormatLabel(fmt) }))}
-            value={outputFormat || 'mp4'}
-            layout="equal"
-            onChange={onOutputFormatChange}
-          />
-        </MobileParamSection>
-      )}
+      <MobileAdvancedDisclosure
+        title={singleHealthy ? '更多选项与接口' : '更多选项'}
+        summary={moreSummary}
+        defaultOpen={Boolean(guardrail)}
+        forceOpen={forceOpenMore}
+        testId="mobile-video-more-options"
+      >
+        {singleHealthy && providerSectionNode}
 
-      <MobileParamSection sectionKey="options" title="附加选项">
-        <MobileSwitchGrid items={switchItems} />
-      </MobileParamSection>
+        {allowedFormats.length > 1 && (
+          <MobileParamSection
+            sectionKey="format"
+            title="输出格式"
+            valueSummary={videoOutputFormatLabel(outputFormat || 'mp4')}
+            highlighted={highlightSection === 'format'}
+          >
+            <MobileOptionPills
+              ariaLabel="视频输出格式"
+              options={allowedFormats.map(fmt => ({ value: fmt, label: videoOutputFormatLabel(fmt) }))}
+              value={outputFormat || 'mp4'}
+              layout="equal"
+              onChange={onOutputFormatChange}
+            />
+          </MobileParamSection>
+        )}
+
+        <MobileParamSection sectionKey="options" title="附加选项">
+          <MobileSwitchGrid items={switchItems} />
+        </MobileParamSection>
+      </MobileAdvancedDisclosure>
     </div>
   )
 }
 
 /* ==========================================================================
-   FORM 3: MobileAudioParams
+   FORM 3: MobileAudioParams (Tiered: High-freq top + Collapsible Low-freq)
    ========================================================================== */
 function getAudioProviderSubtitle(option) {
   return option.model ? audioModelLabel(option.model) : audioModelLabel(CUPSY_AUDIO_MODEL)
@@ -1117,27 +1222,39 @@ export function MobileAudioParams({
   const oggOpusLocked = Boolean(outputFormat === 'ogg_opus' && spec.oggOpusSampleRate)
   const activeSpeaker = speakerBlocked ? '' : speaker
   const speakerLabel = AUDIO_SPEAKERS.find(item => item.value === activeSpeaker)?.label || '模型自动'
+  const singleHealthy = isSingleHealthyProvider(providerSelectionState, capabilitiesReady)
+
+  const providerSectionNode = (
+    <MobileParamSection
+      sectionKey="provider"
+      title="接口"
+      highlighted={highlightSection === 'provider'}
+    >
+      <MobileProviderChips
+        label="音频接口"
+        ariaLabel="音频端点"
+        options={providerSelectionState.options}
+        value={providerSelectionState.selectValue}
+        ready={capabilitiesReady}
+        staleLabel={providerSelectionState.staleOptionLabel}
+        unavailableReason={capabilitiesReady ? providerSelectionState.unavailableReason : ''}
+        getSubtitle={getAudioProviderSubtitle}
+        onChange={onProviderChange}
+        alertTestId="audio-provider-alert"
+      />
+    </MobileParamSection>
+  )
+
+  const providerShort = activeProviderShortLabel(providerSelectionState, 'Cupsy')
+  const moreSummary = [
+    singleHealthy ? providerShort : '',
+    watermark ? '可听水印' : '无水印',
+  ].filter(Boolean).join(' · ')
+  const forceOpenMore = highlightSection === 'options' || (singleHealthy && highlightSection === 'provider')
 
   return (
     <div ref={containerRef} className="mp-form" data-testid="mobile-audio-params">
-      <MobileParamSection
-        sectionKey="provider"
-        title="接口"
-        highlighted={highlightSection === 'provider'}
-      >
-        <MobileProviderChips
-          label="音频接口"
-          ariaLabel="音频端点"
-          options={providerSelectionState.options}
-          value={providerSelectionState.selectValue}
-          ready={capabilitiesReady}
-          staleLabel={providerSelectionState.staleOptionLabel}
-          unavailableReason={capabilitiesReady ? providerSelectionState.unavailableReason : ''}
-          getSubtitle={getAudioProviderSubtitle}
-          onChange={onProviderChange}
-          alertTestId="audio-provider-alert"
-        />
-      </MobileParamSection>
+      {!singleHealthy && providerSectionNode}
 
       <MobileParamSection
         sectionKey="model"
@@ -1152,24 +1269,6 @@ export function MobileAudioParams({
           layout="equal"
           testIdPrefix="mobile-audio-model"
           onChange={onModelChange}
-        />
-      </MobileParamSection>
-
-      <MobileParamSection
-        sectionKey="speaker"
-        title="预设声线"
-        valueSummary={speakerBlocked ? '已互斥禁用' : speakerLabel}
-        highlighted={highlightSection === 'speaker'}
-      >
-        <MobileOptionPills
-          ariaLabel="音频预设声线"
-          options={AUDIO_SPEAKERS}
-          value={activeSpeaker}
-          disabled={speakerBlocked}
-          note={speakerBlocked ? '预设声线不能与图片参考同时使用；切换为纯文本或音频参考后可用' : ''}
-          layout="scrollable"
-          testIdPrefix="mobile-audio-speaker"
-          onChange={onSpeakerChange}
         />
       </MobileParamSection>
 
@@ -1210,7 +1309,12 @@ export function MobileAudioParams({
         />
       </MobileParamSection>
 
-      <MobileParamSection sectionKey="options" title="附加选项">
+      <MobileParamSection
+        sectionKey="subtitle"
+        title="字幕"
+        valueSummary={enableSubtitle ? (is15 ? String(subtitleFormat || 'srt').toUpperCase() : '已开启') : '关闭'}
+        highlighted={highlightSection === 'subtitle'}
+      >
         <MobileSwitchGrid
           items={[
             {
@@ -1219,13 +1323,6 @@ export function MobileAudioParams({
               hint: enableSubtitle ? '输出时间轴字幕' : '仅音频',
               checked: Boolean(enableSubtitle),
               onChange: onEnableSubtitleChange,
-            },
-            {
-              id: 'audio-watermark',
-              label: '可听水印',
-              hint: watermark ? '已开启' : '无水印',
-              checked: Boolean(watermark),
-              onChange: onWatermarkChange,
             },
           ]}
         />
@@ -1245,22 +1342,65 @@ export function MobileAudioParams({
             />
           </div>
         )}
-        <p className="mp-field-note">
-          时长由内容决定，最长 {spec.maxDurationSeconds} 秒，提示词上限 {spec.maxPromptChars.toLocaleString('en-US')} 字。
-        </p>
-        {issue && (
-          <div className="mp-inline-alert" role="alert" data-testid="mobile-audio-issue">
-            <CircleAlert size={13} aria-hidden="true" />
-            <span>{issue}</span>
-          </div>
-        )}
       </MobileParamSection>
+
+      <MobileParamSection
+        sectionKey="speaker"
+        title="预设声线"
+        valueSummary={speakerBlocked ? '已互斥禁用' : speakerLabel}
+        highlighted={highlightSection === 'speaker'}
+      >
+        <MobileOptionPills
+          ariaLabel="音频预设声线"
+          options={AUDIO_SPEAKERS}
+          value={activeSpeaker}
+          disabled={speakerBlocked}
+          note={speakerBlocked ? '预设声线不能与图片参考同时使用；切换为纯文本或音频参考后可用' : ''}
+          layout="scrollable"
+          testIdPrefix="mobile-audio-speaker"
+          onChange={onSpeakerChange}
+        />
+      </MobileParamSection>
+
+      <MobileAdvancedDisclosure
+        title={singleHealthy ? '更多选项与接口' : '更多选项'}
+        summary={moreSummary}
+        defaultOpen={Boolean(issue)}
+        forceOpen={forceOpenMore}
+        testId="mobile-audio-more-options"
+      >
+        {singleHealthy && providerSectionNode}
+
+        <MobileParamSection sectionKey="options" title="附加选项">
+          <MobileSwitchGrid
+            items={[
+              {
+                id: 'audio-watermark',
+                label: '可听水印',
+                hint: watermark ? '已开启' : '无水印',
+                checked: Boolean(watermark),
+                onChange: onWatermarkChange,
+              },
+            ]}
+          />
+          <p className="mp-field-note">
+            时长由内容决定，最长 {spec.maxDurationSeconds} 秒，提示词上限 {spec.maxPromptChars.toLocaleString('en-US')} 字。
+          </p>
+        </MobileParamSection>
+      </MobileAdvancedDisclosure>
+
+      {issue && (
+        <div className="mp-inline-alert" role="alert" data-testid="mobile-audio-issue">
+          <CircleAlert size={13} aria-hidden="true" />
+          <span>{issue}</span>
+        </div>
+      )}
     </div>
   )
 }
 
 /* ==========================================================================
-   COMPACT MOBILE REFERENCE STRIPS (IMAGE / VIDEO / AUDIO)
+   COMPACT MOBILE REFERENCE STRIPS — MOBILE-APP-V3 SLIM CAPSULE EDITION
    ========================================================================== */
 export function MobileImageRefsStrip({
   uploadedImages: rawImages,
@@ -1385,8 +1525,21 @@ export function MobileImageRefsStrip({
     )))
   }, [setUploadedImages])
 
+  const moveImageLeft = useCallback(index => {
+    if (index <= 0) return
+    setUploadedImages(current => {
+      if (index >= current.length) return current
+      const next = [...current]
+      const [moved] = next.splice(index, 1)
+      next.splice(index - 1, 0, moved)
+      return next
+    })
+  }, [setUploadedImages])
+
+  const hasImages = uploadedImages.length > 0
+
   return (
-    <div className="mobile-compact-refs-card" data-testid="mobile-image-refs-strip">
+    <div className={`mobile-compact-refs-card is-image ${hasImages ? 'has-items' : 'is-empty'}`} data-testid="mobile-image-refs-strip">
       <input
         ref={fileInputRef}
         aria-label="选择参考图片"
@@ -1399,72 +1552,114 @@ export function MobileImageRefsStrip({
           event.target.value = ''
         }}
       />
-      <div className="mobile-refs-rail" role="group" aria-label="参考图片">
-        {uploadedImages.map((img, index) => (
-          <div key={img.uid || img.preview || index} className="mobile-ref-thumb" data-testid={`image-reference-item-${index}`}>
-            <button
-              type="button"
-              className="mobile-ref-thumb-btn"
-              aria-label={`打开参考图片 ${index + 1}`}
-              onClick={() => onPreview?.({ type: 'image', src: img.preview, name: img.name || `参考图片 ${index + 1}` })}
-            >
-              <img
-                src={img.thumbnail || img.preview}
-                alt={`参考图片 ${index + 1}`}
-                onLoad={event => {
-                  if (!img.thumbnail) recordDimensions(img, event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)
-                }}
-              />
-            </button>
-            {img.uploadError && (
-              <button
-                type="button"
-                className="mobile-ref-retry"
-                aria-label={`重试上传参考图片 ${index + 1}`}
-                onClick={() => {
-                  setUploadedImages(current => current.map(item => item.file === img.file ? { ...item, uploadError: false } : item))
-                  uploadImage(img)
-                }}
-              >
-                <RotateCw size={12} />
-              </button>
-            )}
-            <button
-              type="button"
-              className="mobile-ref-del"
-              aria-label={`删除参考图片 ${index + 1}`}
-              onClick={() => setUploadedImages(current => current.filter((_, i) => i !== index))}
-            >
-              <X size={11} />
-            </button>
-            <span className="mobile-ref-badge" aria-hidden="true">
-              {img.hasAlpha ? 'α' : index + 1}
-            </span>
-          </div>
-        ))}
-
-        {uploadedImages.length < maxImages && (
+      {!hasImages ? (
+        <div className="mobile-refs-empty-row" role="group" aria-label="参考图片">
           <button
             type="button"
-            className="mobile-ref-add-tile"
+            className="mobile-ref-empty-btn is-add"
             aria-label="添加参考图片"
             onClick={() => fileInputRef.current?.click()}
           >
-            <Plus size={18} aria-hidden="true" />
-            <span>{uploadedImages.length > 0 ? `${uploadedImages.length}/${maxImages}` : '参考图'}</span>
+            <Plus size={15} aria-hidden="true" />
+            <span>添加参考图</span>
           </button>
-        )}
+          <button
+            type="button"
+            className="mobile-ref-empty-btn is-lib"
+            data-testid="mobile-refs-library-btn"
+            onClick={onOpenLibrary}
+          >
+            <Library size={14} aria-hidden="true" />
+            <span>素材库</span>
+          </button>
+        </div>
+      ) : (
+        <div className="mobile-refs-rail is-compact" role="group" aria-label="参考图片">
+          {uploadedImages.map((img, index) => {
+            const uploading = img.file instanceof Blob && !img.uploadError
+            return (
+              <div key={img.uid || img.preview || index} className="mobile-ref-thumb is-48" data-testid={`image-reference-item-${index}`}>
+                <button
+                  type="button"
+                  className="mobile-ref-thumb-btn"
+                  aria-label={`打开参考图片 ${index + 1}`}
+                  onClick={() => onPreview?.({ type: 'image', src: img.preview, name: img.name || `参考图片 ${index + 1}` })}
+                >
+                  <img
+                    src={img.thumbnail || img.preview}
+                    alt={`参考图片 ${index + 1}`}
+                    onLoad={event => {
+                      if (!img.thumbnail) recordDimensions(img, event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)
+                    }}
+                  />
+                </button>
+                {uploading && (
+                  <span className="mobile-ref-uploading" role="status" aria-label="上传中">
+                    <LoaderCircle size={14} className="mts-spin" aria-hidden="true" />
+                  </span>
+                )}
+                {img.uploadError && (
+                  <button
+                    type="button"
+                    className="mobile-ref-retry"
+                    aria-label={`重试上传参考图片 ${index + 1}`}
+                    onClick={() => {
+                      setUploadedImages(current => current.map(item => item.file === img.file ? { ...item, uploadError: false } : item))
+                      uploadImage(img)
+                    }}
+                  >
+                    <RotateCw size={11} />
+                  </button>
+                )}
+                {uploadedImages.length > 1 && index > 0 && (
+                  <button
+                    type="button"
+                    className="mobile-ref-move"
+                    aria-label={`前移参考图片 ${index + 1}`}
+                    title="前移顺序"
+                    onClick={() => moveImageLeft(index)}
+                  >
+                    <ChevronLeft size={11} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="mobile-ref-del"
+                  aria-label={`删除参考图片 ${index + 1}`}
+                  onClick={() => setUploadedImages(current => current.filter((_, i) => i !== index))}
+                >
+                  <X size={10} />
+                </button>
+                <span className="mobile-ref-badge" aria-hidden="true">
+                  {img.hasAlpha ? 'α' : index + 1}
+                </span>
+              </div>
+            )
+          })}
 
-        <button
-          type="button"
-          className="mobile-ref-library-pill"
-          data-testid="mobile-refs-library-btn"
-          onClick={onOpenLibrary}
-        >
-          <Library size={15} aria-hidden="true" />
-          <span>素材库</span>
-        </button>
-      </div>
+          {uploadedImages.length < maxImages && (
+            <button
+              type="button"
+              className="mobile-ref-add-tile is-48"
+              aria-label="添加参考图片"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Plus size={16} aria-hidden="true" />
+              <span>{uploadedImages.length}/{maxImages}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="mobile-ref-library-pill is-compact"
+            data-testid="mobile-refs-library-btn"
+            onClick={onOpenLibrary}
+          >
+            <Library size={14} aria-hidden="true" />
+            <span>素材库</span>
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -1479,6 +1674,7 @@ export function MobileVideoRefsStrip({
   lastFrame = null,
   onSetKeyframe,
   onClearKeyframe,
+  onSwapKeyframes = null,
   refImages = [],
   refVideos = [],
   refAudios = [],
@@ -1487,14 +1683,18 @@ export function MobileVideoRefsStrip({
   maxRefAudios = 3,
   onAddRefImages,
   onRemoveRefImage,
+  onMoveRefImage = null,
   onAddRefVideos,
   onRemoveRefVideo,
+  onMoveRefVideo = null,
   onAddRefAudios,
   onRemoveRefAudio,
+  onMoveRefAudio = null,
   onPreview,
   onOpenLibrary,
 }) {
   const normalizedTaskType = normalizeVideoTaskType(taskType)
+  const canSwapKeyframes = Boolean(firstFrame || lastFrame)
 
   return (
     <div className="mobile-compact-refs-card is-video" data-testid="mobile-video-refs-strip">
@@ -1521,18 +1721,6 @@ export function MobileVideoRefsStrip({
             全能参考
           </button>
         </div>
-
-        {mode === 'reference' && (
-          <button
-            type="button"
-            className="mobile-refs-head-lib-btn"
-            data-testid="mobile-refs-library-btn"
-            onClick={onOpenLibrary}
-          >
-            <Library size={13} aria-hidden="true" />
-            <span>素材库</span>
-          </button>
-        )}
       </div>
 
       {isCupsy && mode === 'reference' && (
@@ -1562,7 +1750,7 @@ export function MobileVideoRefsStrip({
       )}
 
       {mode === 'keyframe' ? (
-        <div className="mobile-keyframes-row">
+        <div className="mobile-keyframes-row is-compact">
           {/* First frame */}
           <div className="mobile-keyframe-slot" data-testid="video-first-frame-drop-zone">
             {firstFrame ? (
@@ -1574,7 +1762,7 @@ export function MobileVideoRefsStrip({
                   onClick={() => onPreview?.({ type: 'image', src: firstFrame.preview, name: firstFrame.file?.name || '首帧' })}
                 >
                   <img src={firstFrame.thumbnail || firstFrame.preview} alt="首帧" />
-                  <Maximize2 size={11} className="mobile-keyframe-zoom" aria-hidden="true" />
+                  <Maximize2 size={10} className="mobile-keyframe-zoom" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -1582,13 +1770,13 @@ export function MobileVideoRefsStrip({
                   aria-label="删除首帧"
                   onClick={() => onClearKeyframe?.('firstFrame')}
                 >
-                  <X size={11} />
+                  <X size={10} />
                 </button>
                 <span className="mobile-keyframe-tag">首帧</span>
               </div>
             ) : (
               <label className="mobile-keyframe-empty">
-                <Plus size={16} aria-hidden="true" />
+                <Plus size={14} aria-hidden="true" />
                 <span>首帧</span>
                 <input
                   aria-label="上传首帧"
@@ -1604,6 +1792,19 @@ export function MobileVideoRefsStrip({
             )}
           </div>
 
+          {/* One-tap swap first/last keyframes */}
+          <button
+            type="button"
+            className="mobile-keyframe-swap-btn"
+            data-testid="mobile-keyframe-swap"
+            aria-label="互换首尾帧"
+            title="互换首尾帧"
+            disabled={!canSwapKeyframes}
+            onClick={() => onSwapKeyframes?.()}
+          >
+            <ArrowLeftRight size={14} aria-hidden="true" />
+          </button>
+
           {/* Last frame */}
           <div className="mobile-keyframe-slot" data-testid="video-last-frame-drop-zone">
             {lastFrame ? (
@@ -1615,7 +1816,7 @@ export function MobileVideoRefsStrip({
                   onClick={() => onPreview?.({ type: 'image', src: lastFrame.preview, name: lastFrame.file?.name || '尾帧' })}
                 >
                   <img src={lastFrame.thumbnail || lastFrame.preview} alt="尾帧" />
-                  <Maximize2 size={11} className="mobile-keyframe-zoom" aria-hidden="true" />
+                  <Maximize2 size={10} className="mobile-keyframe-zoom" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -1623,13 +1824,13 @@ export function MobileVideoRefsStrip({
                   aria-label="删除尾帧"
                   onClick={() => onClearKeyframe?.('lastFrame')}
                 >
-                  <X size={11} />
+                  <X size={10} />
                 </button>
                 <span className="mobile-keyframe-tag">尾帧</span>
               </div>
             ) : (
               <label className="mobile-keyframe-empty">
-                <Plus size={16} aria-hidden="true" />
+                <Plus size={14} aria-hidden="true" />
                 <span>尾帧</span>
                 <input
                   aria-label="上传尾帧"
@@ -1652,165 +1853,190 @@ export function MobileVideoRefsStrip({
             data-testid="mobile-refs-library-btn"
             onClick={onOpenLibrary}
           >
-            <Library size={16} aria-hidden="true" />
+            <Library size={14} aria-hidden="true" />
             <span>素材库</span>
-            <small>选关键帧</small>
           </button>
         </div>
       ) : (
-        <div className="mobile-omni-rows">
-          {/* Images strip */}
-          <div className="mobile-omni-row" data-testid="video-reference-images-drop-zone">
-            <div className="mobile-omni-label">
-              <span>图片</span>
-              <small>{refImages.length}/{maxRefImages}</small>
-            </div>
-            <div className="mobile-omni-rail">
-              {refImages.map((img, i) => (
-                <div key={img.uid || img.preview || i} className="mobile-omni-thumb" data-testid={`video-reference-image-item-${i}`}>
-                  <button
-                    type="button"
-                    className="mobile-ref-thumb-btn"
-                    aria-label={`打开视频参考图片 ${i + 1}`}
-                    onClick={() => onPreview?.({ type: 'image', src: img.preview, name: img.name || `参考图片 ${i + 1}` })}
-                  >
-                    <img src={img.thumbnail || img.preview} alt={`视频参考图片 ${i + 1}`} />
-                  </button>
-                  <button
-                    type="button"
-                    className="mobile-ref-del"
-                    aria-label={`删除参考图片 ${i + 1}`}
-                    onClick={() => onRemoveRefImage?.(i)}
-                  >
-                    <X size={10} />
-                  </button>
-                </div>
-              ))}
-              {refImages.length < maxRefImages && (
-                <label className="mobile-omni-add">
-                  <Plus size={15} aria-hidden="true" />
-                  <input
-                    aria-label="上传参考图片"
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="hidden"
-                    onChange={event => {
-                      onAddRefImages?.(event.target.files)
-                      event.target.value = ''
-                    }}
-                  />
-                </label>
+        <div className="mobile-omni-mixed-rail" role="group" aria-label="全能参考素材">
+          {/* Existing image refs (emerald border) */}
+          {refImages.map((img, i) => (
+            <div key={img.uid || img.preview || `img-${i}`} className="mobile-omni-thumb is-kind-image" data-testid={`video-reference-image-item-${i}`}>
+              <button
+                type="button"
+                className="mobile-ref-thumb-btn"
+                aria-label={`打开视频参考图片 ${i + 1}`}
+                onClick={() => onPreview?.({ type: 'image', src: img.preview, name: img.name || `参考图片 ${i + 1}` })}
+              >
+                <img src={img.thumbnail || img.preview} alt={`视频参考图片 ${i + 1}`} />
+              </button>
+              {onMoveRefImage && refImages.length > 1 && i > 0 && (
+                <button
+                  type="button"
+                  className="mobile-ref-move"
+                  aria-label={`前移视频参考图片 ${i + 1}`}
+                  onClick={() => onMoveRefImage(i, i - 1)}
+                >
+                  <ChevronLeft size={10} />
+                </button>
               )}
+              <button
+                type="button"
+                className="mobile-ref-del"
+                aria-label={`删除参考图片 ${i + 1}`}
+                onClick={() => onRemoveRefImage?.(i)}
+              >
+                <X size={10} />
+              </button>
+              <span className="mobile-ref-badge is-kind-image" aria-hidden="true">图{i + 1}</span>
             </div>
-          </div>
+          ))}
 
-          {/* Videos strip */}
-          <div className="mobile-omni-row" data-testid="video-reference-videos-drop-zone">
-            <div className="mobile-omni-label">
-              <span>视频</span>
-              <small>{refVideos.length}/{maxRefVideos}</small>
-            </div>
-            <div className="mobile-omni-rail">
-              {refVideos.map((vid, i) => (
-                <div key={vid.uid || i} className="mobile-omni-thumb is-media" data-testid={`video-reference-video-item-${i}`}>
-                  <button
-                    type="button"
-                    disabled={vid.uploading || !vid.url}
-                    className="mobile-ref-thumb-btn"
-                    aria-label={`播放参考视频 ${i + 1}`}
-                    onClick={() => onPreview?.({ type: 'video', src: vid.url, name: vid.name || `参考视频 ${i + 1}` })}
-                  >
-                    {vid.uploading ? (
-                      <div className="mobile-upload-bar">
-                        <span style={{ width: `${vid.progress || 0}%` }} />
-                      </div>
-                    ) : vid.thumbnail ? (
-                      <img src={vid.thumbnail} alt={`参考视频 ${i + 1}`} />
-                    ) : (
-                      <Film size={16} className="text-accent" aria-hidden="true" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    className="mobile-ref-del"
-                    aria-label={`删除参考视频 ${i + 1}`}
-                    onClick={() => onRemoveRefVideo?.(i, vid)}
-                  >
-                    <X size={10} />
-                  </button>
-                </div>
-              ))}
-              {refVideos.length < maxRefVideos && (
-                <label className="mobile-omni-add">
-                  <Plus size={15} aria-hidden="true" />
-                  <input
-                    aria-label="上传参考视频"
-                    type="file"
-                    accept="video/mp4,video/quicktime"
-                    multiple
-                    className="hidden"
-                    onChange={event => {
-                      onAddRefVideos?.(event.target.files)
-                      event.target.value = ''
-                    }}
-                  />
-                </label>
+          {/* Existing video refs (sky border) */}
+          {refVideos.map((vid, i) => (
+            <div key={vid.uid || `vid-${i}`} className="mobile-omni-thumb is-media is-kind-video" data-testid={`video-reference-video-item-${i}`}>
+              <button
+                type="button"
+                disabled={vid.uploading || !vid.url}
+                className="mobile-ref-thumb-btn"
+                aria-label={`播放参考视频 ${i + 1}`}
+                onClick={() => onPreview?.({ type: 'video', src: vid.url, name: vid.name || `参考视频 ${i + 1}` })}
+              >
+                {vid.uploading ? (
+                  <div className="mobile-upload-bar">
+                    <span style={{ width: `${vid.progress || 0}%` }} />
+                  </div>
+                ) : vid.thumbnail ? (
+                  <img src={vid.thumbnail} alt={`参考视频 ${i + 1}`} />
+                ) : (
+                  <Film size={15} className="mobile-kind-icon-video" aria-hidden="true" />
+                )}
+              </button>
+              {onMoveRefVideo && refVideos.length > 1 && i > 0 && (
+                <button
+                  type="button"
+                  className="mobile-ref-move"
+                  aria-label={`前移参考视频 ${i + 1}`}
+                  onClick={() => onMoveRefVideo(i, i - 1)}
+                >
+                  <ChevronLeft size={10} />
+                </button>
               )}
+              <button
+                type="button"
+                className="mobile-ref-del"
+                aria-label={`删除参考视频 ${i + 1}`}
+                onClick={() => onRemoveRefVideo?.(i, vid)}
+              >
+                <X size={10} />
+              </button>
+              <span className="mobile-ref-badge is-kind-video" aria-hidden="true">视{i + 1}</span>
             </div>
-          </div>
+          ))}
 
-          {/* Audios strip */}
-          <div className="mobile-omni-row" data-testid="video-reference-audios-drop-zone">
-            <div className="mobile-omni-label">
-              <span>音频</span>
-              <small>{refAudios.length}/{maxRefAudios}</small>
-            </div>
-            <div className="mobile-omni-rail">
-              {refAudios.map((aud, i) => (
-                <div key={aud.uid || aud.name || i} className="mobile-omni-thumb is-media" data-testid={`video-reference-audio-item-${i}`}>
-                  <button
-                    type="button"
-                    className="mobile-ref-thumb-btn"
-                    aria-label={`播放参考音频 ${i + 1}`}
-                    onClick={() => onPreview?.({
-                      type: 'audio',
-                      src: aud.preview || aud.url,
-                      file: aud.file,
-                      name: aud.file?.name || aud.name || `参考音频 ${i + 1}`,
-                    })}
-                  >
-                    <AudioLines size={16} className="text-accent" aria-hidden="true" />
-                    <span className="mobile-omni-caption">{(aud.file?.name || aud.name || 'audio').slice(0, 6)}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="mobile-ref-del"
-                    aria-label={`删除参考音频 ${i + 1}`}
-                    onClick={() => onRemoveRefAudio?.(i)}
-                  >
-                    <X size={10} />
-                  </button>
-                </div>
-              ))}
-              {refAudios.length < maxRefAudios && (
-                <label className="mobile-omni-add">
-                  <Plus size={15} aria-hidden="true" />
-                  <input
-                    aria-label="上传参考音频"
-                    type="file"
-                    accept="audio/wav,audio/mp3,audio/mpeg"
-                    multiple
-                    className="hidden"
-                    onChange={event => {
-                      onAddRefAudios?.(event.target.files)
-                      event.target.value = ''
-                    }}
-                  />
-                </label>
+          {/* Existing audio refs (violet border) */}
+          {refAudios.map((aud, i) => (
+            <div key={aud.uid || aud.name || `aud-${i}`} className="mobile-omni-thumb is-media is-kind-audio" data-testid={`video-reference-audio-item-${i}`}>
+              <button
+                type="button"
+                className="mobile-ref-thumb-btn"
+                aria-label={`播放参考音频 ${i + 1}`}
+                onClick={() => onPreview?.({
+                  type: 'audio',
+                  src: aud.preview || aud.url,
+                  file: aud.file,
+                  name: aud.file?.name || aud.name || `参考音频 ${i + 1}`,
+                })}
+              >
+                <AudioLines size={15} className="mobile-kind-icon-audio" aria-hidden="true" />
+                <span className="mobile-omni-caption">{(aud.file?.name || aud.name || 'audio').slice(0, 5)}</span>
+              </button>
+              {onMoveRefAudio && refAudios.length > 1 && i > 0 && (
+                <button
+                  type="button"
+                  className="mobile-ref-move"
+                  aria-label={`前移参考音频 ${i + 1}`}
+                  onClick={() => onMoveRefAudio(i, i - 1)}
+                >
+                  <ChevronLeft size={10} />
+                </button>
               )}
+              <button
+                type="button"
+                className="mobile-ref-del"
+                aria-label={`删除参考音频 ${i + 1}`}
+                onClick={() => onRemoveRefAudio?.(i)}
+              >
+                <X size={10} />
+              </button>
+              <span className="mobile-ref-badge is-kind-audio" aria-hidden="true">音{i + 1}</span>
             </div>
-          </div>
+          ))}
+
+          {/* Quick add slots (>=44px touch targets) */}
+          {refImages.length < maxRefImages && (
+            <label className="mobile-omni-slot-btn is-kind-image" data-testid="video-reference-images-drop-zone">
+              <ImageIcon size={13} aria-hidden="true" />
+              <span>图{refImages.length > 0 ? refImages.length : ''}</span>
+              <input
+                aria-label="上传参考图片"
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={event => {
+                  onAddRefImages?.(event.target.files)
+                  event.target.value = ''
+                }}
+              />
+            </label>
+          )}
+
+          {refVideos.length < maxRefVideos && (
+            <label className="mobile-omni-slot-btn is-kind-video" data-testid="video-reference-videos-drop-zone">
+              <Film size={13} aria-hidden="true" />
+              <span>视{refVideos.length > 0 ? refVideos.length : ''}</span>
+              <input
+                aria-label="上传参考视频"
+                type="file"
+                accept="video/mp4,video/quicktime"
+                multiple
+                className="hidden"
+                onChange={event => {
+                  onAddRefVideos?.(event.target.files)
+                  event.target.value = ''
+                }}
+              />
+            </label>
+          )}
+
+          {refAudios.length < maxRefAudios && (
+            <label className="mobile-omni-slot-btn is-kind-audio" data-testid="video-reference-audios-drop-zone">
+              <AudioLines size={13} aria-hidden="true" />
+              <span>音{refAudios.length > 0 ? refAudios.length : ''}</span>
+              <input
+                aria-label="上传参考音频"
+                type="file"
+                accept="audio/wav,audio/mp3,audio/mpeg"
+                multiple
+                className="hidden"
+                onChange={event => {
+                  onAddRefAudios?.(event.target.files)
+                  event.target.value = ''
+                }}
+              />
+            </label>
+          )}
+
+          <button
+            type="button"
+            className="mobile-omni-slot-btn is-lib"
+            data-testid="mobile-refs-library-btn"
+            onClick={onOpenLibrary}
+          >
+            <Library size={13} aria-hidden="true" />
+            <span>素材库</span>
+          </button>
         </div>
       )}
     </div>
@@ -1841,7 +2067,7 @@ export function MobileAudioRefsStrip({
   const maxAudioRefs = Math.max(0, spec.maxAudioReferences - (speaker ? 1 : 0))
 
   return (
-    <div className="mobile-compact-refs-card is-audio" data-testid="mobile-audio-refs-strip">
+    <div className={`mobile-compact-refs-card is-audio ${uiMode === 'none' ? 'is-none' : ''}`} data-testid="mobile-audio-refs-strip">
       <div className="mobile-audio-refs-head">
         <div className="mobile-mini-segment is-three" role="radiogroup" aria-label="音频参考模式">
           {[
@@ -1854,6 +2080,7 @@ export function MobileAudioRefsStrip({
               type="button"
               role="radio"
               aria-checked={uiMode === opt.value}
+              disabled={uploading}
               data-testid={`mobile-audio-refmode-${opt.value}`}
               className={`mobile-mini-seg-btn ${uiMode === opt.value ? 'is-active' : ''}`}
               onClick={() => onReferenceModeChange?.(opt.value)}
@@ -1876,11 +2103,11 @@ export function MobileAudioRefsStrip({
 
       {uiMode === 'image' && (
         <div className="mobile-audio-refs-body">
-          <div className="mobile-refs-rail is-audio-60">
+          <div className="mobile-refs-rail is-compact">
             {imageEntries.map(({ reference, index }, imageIdx) => (
               <div
                 key={reference.uid || `${reference.cupsyAssetId || reference.mediaId || 'img'}-${index}`}
-                className="mobile-ref-thumb is-60"
+                className="mobile-ref-thumb is-48 is-kind-image"
               >
                 <button
                   type="button"
@@ -1900,8 +2127,8 @@ export function MobileAudioRefsStrip({
               </div>
             ))}
             {imageEntries.length < spec.maxImageReferences && (
-              <label className="mobile-ref-add-tile is-60">
-                <Plus size={16} aria-hidden="true" />
+              <label className="mobile-ref-add-tile is-48">
+                <Plus size={15} aria-hidden="true" />
                 <span>{uploading ? '上传中' : '加图'}</span>
                 <input
                   type="file"
@@ -1922,18 +2149,18 @@ export function MobileAudioRefsStrip({
 
       {uiMode === 'audio' && (
         <div className="mobile-audio-refs-body">
-          <div className="mobile-refs-rail is-audio-60">
+          <div className="mobile-refs-rail is-compact">
             {audioEntries.map(({ reference, index }, audioIdx) => (
               <div
                 key={reference.uid || `${reference.cupsyAssetId || reference.mediaId || 'aud'}-${index}`}
-                className="mobile-ref-thumb is-60"
+                className="mobile-ref-thumb is-48 is-kind-audio"
               >
                 <button
                   type="button"
                   className="mobile-ref-thumb-btn is-audio-tile"
                   onClick={() => onPreview?.({ type: 'audio', src: reference.preview, name: reference.name })}
                 >
-                  <AudioLines size={18} className="text-accent" aria-hidden="true" />
+                  <AudioLines size={15} className="mobile-kind-icon-audio" aria-hidden="true" />
                   <span className="mobile-omni-caption">[Audio{audioIdx + (speaker ? 2 : 1)}]</span>
                 </button>
                 <button
@@ -1948,8 +2175,8 @@ export function MobileAudioRefsStrip({
             ))}
 
             {audioEntries.length < maxAudioRefs && (
-              <label className="mobile-ref-add-tile is-60">
-                <Plus size={16} aria-hidden="true" />
+              <label className="mobile-ref-add-tile is-48">
+                <Plus size={15} aria-hidden="true" />
                 <span>{uploading ? '上传中' : '加音频'}</span>
                 <input
                   type="file"
@@ -1964,22 +2191,15 @@ export function MobileAudioRefsStrip({
                 />
               </label>
             )}
-          </div>
-          <p className="mobile-audio-refs-hint">
-            按顺序对应 [Audio1]–[Audio{spec.maxAudioReferences}]
-          </p>
 
-          {(is15 || videoEntries.length > 0) && (
-            <div className="mobile-audio-video-slot" data-testid="mobile-audio-video-ref-slot">
-              <div className="mobile-audio-video-head">
-                <span className="mobile-audio-video-title">视频对轨（可选，最多 1 条）</span>
-                <span className="mobile-audio-video-count">{videoEntries.length}/1</span>
-              </div>
-              <div className="mobile-refs-rail is-audio-60">
+            {(is15 || videoEntries.length > 0) && (
+              <div className="mobile-audio-video-inline" data-testid="mobile-audio-video-ref-slot">
+                <span className="mobile-audio-rail-sep" aria-hidden="true" />
+                <span className="sr-only">视频对轨（可选，最多 1 条）</span>
                 {videoEntries.map(({ reference, index }) => (
                   <div
                     key={reference.uid || `${reference.cupsyAssetId || reference.mediaId || 'vid'}-${index}`}
-                    className="mobile-ref-thumb is-60 is-video-track"
+                    className="mobile-ref-thumb is-48 is-video-track"
                     data-testid="mobile-audio-video-ref-item"
                   >
                     <button
@@ -1993,7 +2213,7 @@ export function MobileAudioRefsStrip({
                       ) : reference.preview ? (
                         <video src={reference.preview} muted preload="metadata" className="size-full object-cover" />
                       ) : (
-                        <Film size={18} className="text-[#7DD3F5]" aria-hidden="true" />
+                        <Film size={16} className="mobile-kind-icon-video" aria-hidden="true" />
                       )}
                     </button>
                     <span className="mobile-audio-video-badge">视频对轨</span>
@@ -2009,9 +2229,9 @@ export function MobileAudioRefsStrip({
                   </div>
                 ))}
                 {is15 && videoEntries.length === 0 && (
-                  <label className="mobile-ref-add-tile is-60" data-testid="mobile-audio-video-add">
-                    <Film size={16} aria-hidden="true" />
-                    <span>{uploading ? '上传中' : '加视频'}</span>
+                  <label className="mobile-ref-add-tile is-48 is-video-track" data-testid="mobile-audio-video-add">
+                    <Film size={15} className="mobile-kind-icon-video" aria-hidden="true" />
+                    <span>{uploading ? '上传中' : '对轨'}</span>
                     <input
                       aria-label="上传视频对轨参考"
                       type="file"
@@ -2026,16 +2246,17 @@ export function MobileAudioRefsStrip({
                     />
                   </label>
                 )}
+                <span className="sr-only">可选 1 段 MP4/MOV 用于画面时间轴对轨（按含视频输入计费，不可与图片混用）</span>
               </div>
-              <p className="mobile-audio-refs-hint">
-                可选 1 段 MP4/MOV 用于画面时间轴对轨（按含视频输入计费，不可与图片混用）
-              </p>
-              {!is15 && videoEntries.length > 0 && (
-                <div className="mp-inline-alert" role="alert">
-                  <CircleAlert size={13} aria-hidden="true" />
-                  <span>Seed Audio 1.0 不支持视频对轨，请移除视频参考或切回 Seed Audio 1.5</span>
-                </div>
-              )}
+            )}
+          </div>
+          <p className="mobile-audio-refs-hint">
+            按顺序对应 [Audio1]–[Audio{spec.maxAudioReferences}]{is15 ? ' · 可加 1 条视频对轨' : ''}
+          </p>
+          {!is15 && videoEntries.length > 0 && (
+            <div className="mp-inline-alert" role="alert">
+              <CircleAlert size={13} aria-hidden="true" />
+              <span>Seed Audio 1.0 不支持视频对轨，请移除视频参考或切回 Seed Audio 1.5</span>
             </div>
           )}
         </div>

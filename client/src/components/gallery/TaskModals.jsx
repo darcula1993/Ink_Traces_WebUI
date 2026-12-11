@@ -369,8 +369,10 @@ export function TaskDetailModal({
   const [reuseConfirm, setReuseConfirm] = useState(null)
   const [errorExpanded, setErrorExpanded] = useState(false)
   const [errorCopied, setErrorCopied] = useState(false)
+  const [promptCopied, setPromptCopied] = useState(false)
   const [highlightField, setHighlightField] = useState('')
   const [openedAt] = useState(() => new Date())
+  const promptCopyTimerRef = useRef(0)
   const backdropRef = useRef(null)
   const downloadMenuRef = useRef(null)
   const dragControls = useDragControls()
@@ -417,8 +419,10 @@ export function TaskDetailModal({
     setReuseConfirm(null)
     setErrorExpanded(false)
     setErrorCopied(false)
+    setPromptCopied(false)
     setHighlightField('')
   }, [item.key])
+  useEffect(() => () => window.clearTimeout(promptCopyTimerRef.current), [])
   useEffect(() => {
     if (!downloadMenuOpen) return undefined
     const closeMenu = event => {
@@ -524,6 +528,14 @@ export function TaskDetailModal({
       node?.scrollIntoView?.({ block: 'nearest' })
     })
   }
+  const copyPromptText = () => {
+    const text = item.prompt || ''
+    Promise.resolve(navigator.clipboard?.writeText(text)).then(() => {
+      setPromptCopied(true)
+      window.clearTimeout(promptCopyTimerRef.current)
+      promptCopyTimerRef.current = window.setTimeout(() => setPromptCopied(false), 2000)
+    }).catch(() => {})
+  }
   const copyError = () => {
     const text = recovery?.rawError || ''
     if (!text) return
@@ -609,7 +621,7 @@ export function TaskDetailModal({
   const currentOutput = (item.outputs || [])[item.type === 'image' || !item.type ? outputIndex : 0] || null
   const currentUrl = item.type === 'video' ? item.video : item.type === 'audio' ? item.audio : item.images?.[outputIndex]
   const currentKind = item.type === 'video' || item.type === 'audio' ? item.type : 'image'
-  // MOB-FOLLOWUPS-20261203: the phone task page (modal detail) also offers 作为参考; never 分解图层 there.
+  // MOB-FOLLOWUPS-20261203: the phone task page (modal detail) offers 作为参考; 分解图层 lives in docked tablet detail, stream review & 「我的」.
   const canReference = Boolean((docked || isMobile) && onUseAsReference && currentUrl && !currentOutput?.deleted && ['image', 'video', 'audio'].includes(item.type || 'image') && !trash)
   const canDecompose = Boolean(docked && onDecompose && currentUrl && currentKind === 'image' && (item.type || 'image') === 'image' && !currentOutput?.deleted && !trash)
   const resultRef = {
@@ -700,11 +712,6 @@ export function TaskDetailModal({
               <div className="task-detail-mobile-actions">
                 {downloadAction}
                 {subtitleAction}
-                {item.kind === 'history' && !trash && (
-                  <button type="button" aria-label="复用任务参数" title="复用任务参数" onClick={() => onReuse(item.source)} className="btn btn-primary btn-sm">
-                    <RotateCcw size={14} /> 复用
-                  </button>
-                )}
                 {item.kind === 'history' && trash && (
                   <button type="button" aria-label="恢复任务" title="恢复任务" onClick={() => onRestore(item)} className="btn btn-primary btn-sm">
                     <ArchiveRestore size={14} /> 恢复
@@ -741,7 +748,15 @@ export function TaskDetailModal({
             <section className="border-b border-line p-4">
               <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-fg-1">
                 <Braces size={14} className="text-accent" /> 提示词
-                <button type="button" aria-label="复制提示词" title="复制提示词" onClick={() => navigator.clipboard?.writeText(item.prompt || '')} className="btn btn-icon btn-sm ml-auto"><Copy size={13} /></button>
+                <button
+                  type="button"
+                  aria-label="复制提示词"
+                  title="复制提示词"
+                  onClick={copyPromptText}
+                  className={`btn btn-sm ml-auto ${promptCopied ? 'btn-secondary text-fg-1' : 'btn-icon'}`}
+                >
+                  {promptCopied ? <><Check size={13} aria-hidden="true" /><span>已复制</span></> : <Copy size={13} aria-hidden="true" />}
+                </button>
               </div>
               <p className="whitespace-pre-wrap break-words text-sm leading-6 text-fg-2">{item.prompt || '未填写提示词'}</p>
             </section>
@@ -865,10 +880,22 @@ export function TaskDetailModal({
             )}
           </div>
           <footer className="task-detail-footer flex min-h-14 shrink-0 flex-wrap items-center gap-1.5 border-t border-line px-3 py-2">
-            {!isMobile && item.kind === 'history' && !trash && (
-              <button type="button" aria-label="复用任务参数" title="复用任务参数" onClick={() => onReuse(item.source)} className="btn btn-primary btn-sm">
-                <RotateCcw size={14} /> 复用参数
-              </button>
+            {item.kind === 'history' && !trash && (
+              isMobile ? (
+                <button
+                  type="button"
+                  aria-label="复用任务参数"
+                  title="复用任务参数"
+                  onClick={() => onReuse(item.source)}
+                  className="btn btn-primary task-detail-footer-action task-detail-footer-primary"
+                >
+                  <RotateCcw size={15} aria-hidden="true" /><span>复用参数</span>
+                </button>
+              ) : (
+                <button type="button" aria-label="复用任务参数" title="复用任务参数" onClick={() => onReuse(item.source)} className="btn btn-primary btn-sm">
+                  <RotateCcw size={14} /> 复用参数
+                </button>
+              )
             )}
             {dockedActions}
             {mobileReferenceAction}
@@ -886,7 +913,7 @@ export function TaskDetailModal({
               <FooterAction isMobile={isMobile} label="在素材库中显示" text="定位" onClick={() => onReveal(item)} icon={<FolderSearch size={15} />} />
             )}
             {item.libraryMedia?.length > 0 && onMove && !trash && (
-              <FooterAction isMobile={isMobile} label={item.libraryMedia.length > 1 ? `全部 ${item.libraryMedia.length} 个结果复制到文件夹` : '结果复制到文件夹'} text="复制到…" onClick={() => onMove(item)} icon={<FolderInput size={15} />} />
+              <FooterAction isMobile={isMobile} label={item.libraryMedia.length > 1 ? `全部 ${item.libraryMedia.length} 个结果复制到文件夹` : '结果复制到文件夹'} text="复制" onClick={() => onMove(item)} icon={<FolderInput size={15} />} />
             )}
             {item.resultDeleted && <span className="px-1 text-xs text-fg-3" data-testid="task-detail-result-deleted">结果已删除</span>}
             {item.taskId && ACTIVE_STATUSES.has(item.status) && item.status !== 'cancel_requested' && !trash && (
@@ -1011,7 +1038,10 @@ export function TaskDetailModal({
     <motion.div
       ref={backdropRef}
       className="task-detail-backdrop fixed inset-0 z-[220] flex items-center justify-center p-5"
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      initial={isMobile ? { opacity: 1 } : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: isMobile ? 0.14 : 0.18 }}
       onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}
     >
       <motion.section
@@ -1027,9 +1057,10 @@ export function TaskDetailModal({
         dragElastic={0}
         dragListener={false}
         dragMomentum={false}
-        initial={{ opacity: 0, scale: 0.97, y: 12 }}
+        initial={isMobile ? { opacity: 1, y: 14 } : { opacity: 0, scale: 0.97, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.98, y: 8 }}
+        exit={isMobile ? { opacity: 0, y: 10 } : { opacity: 0, scale: 0.98, y: 8 }}
+        transition={isMobile ? { duration: 0.16, ease: [0.32, 0.72, 0, 1] } : undefined}
       >
         {detailBody}
       </motion.section>

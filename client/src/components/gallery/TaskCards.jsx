@@ -45,6 +45,7 @@ export const TaskCard = React.memo(function TaskCard({
   // with a short reason, and (swipeActions) 收藏 / 回收站 buttons revealed by a left swipe.
   const rowCheck = rowList && selectionMode
   const failed = item.status === 'failed'
+  const active = ACTIVE_STATUSES.has(item.status)
   const failedReason = failed ? (item.resultUnknown ? (item.resultUnknownReason || '结果未知，可能已计费') : (item.error || '任务执行失败')) : ''
   const showSwipe = Boolean(rowList && swipeActions && item.taskId && !selectionMode)
   const activate = () => {
@@ -93,6 +94,16 @@ export const TaskCard = React.memo(function TaskCard({
       )}
       <div className="task-card-preview relative overflow-hidden bg-[var(--stage)]">
         <TaskPreview item={item} trash={trash} />
+        {rowList && (
+          <i
+            className={`task-row-type-pip is-${item.type || 'image'}`}
+            data-testid="task-row-type-pip"
+            data-task-type={item.type || 'image'}
+            aria-hidden="true"
+          >
+            <TaskTypeIcon type={item.type} size={11} />
+          </i>
+        )}
         {(showTypeBadge || item.status !== 'succeeded') && (
           <div className="absolute left-2 top-2 z-20 flex items-center gap-1.5">
             {showTypeBadge && (
@@ -135,13 +146,22 @@ export const TaskCard = React.memo(function TaskCard({
           )}
           <div className="task-card-meta mt-auto flex min-w-0 items-center gap-2 pt-2 font-mono text-xs text-fg-3">
             <span className="shrink-0">#{item.taskId}</span>
+            {rowList && active && (
+              <span className="task-row-status is-active" data-testid="task-row-status">
+                <StatusIcon size={11} className={status.spin ? 'animate-spin' : ''} aria-hidden="true" />
+                <span>{status.label}{item.progress > 0 ? ` ${Math.min(100, item.progress)}%` : ''}</span>
+              </span>
+            )}
+            {rowList && item.status === 'cancelled' && (
+              <span className="task-row-status is-muted" data-testid="task-row-status">已取消</span>
+            )}
             {rowList && failed && (
               <span className={`task-row-failed ${item.resultUnknown ? 'is-unknown' : ''}`} data-testid="task-row-failed" title={failedReason}>
                 <strong>{item.resultUnknown ? '结果未知' : '失败'}</strong>
                 <span className="task-row-failed-reason">{failedReason}</span>
               </span>
             )}
-            {item.provider && !(rowList && failed) && (
+            {item.provider && !(rowList && (failed || active || item.status === 'cancelled')) && (
               <span className="task-card-provider truncate" title={providerLabel(item.provider)}>
                 {isMobile ? shortProviderLabel(item.provider) : providerLabel(item.provider)}
               </span>

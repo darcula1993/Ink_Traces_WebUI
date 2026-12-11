@@ -1,22 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronDown, Play, SlidersHorizontal } from 'lucide-react'
+import { AtSign, ChevronDown, Library, Play, Save, Settings, SlidersHorizontal } from 'lucide-react'
 import { getMobileGenerateLabel } from './mobileShellHelpers.js'
 import MobileResultStream from './stream/MobileResultStream.jsx'
 import useComposeViewport from './stream/useComposeViewport.js'
 import { findGalleryProps, nextDockCollapsed, STREAM_KIND_LABELS, streamKind } from './stream/streamModel.js'
 import './stream/mobileStream.css'
 
-// MOB-M2-STREAM-20261203 (scheme A, spec §4.1): one screen — this tool's result stream above, a
-// docked input (参考条 · 输入框 · 参数摘要 · 费用 · 生成) below. No 创作/结果 tabs any more; tapping
-// the prompt opens the compose state (large editor that follows the keyboard). `activeTab` /
-// `onTabChange` are still accepted from App.jsx and ignored.
-// Stream props (`streamMode`, `streamRefreshToken`, `onReuseTask`, `onUseAsReference`, `notify`)
-// are optional: without them the shell reads mode / onReuseTask / refreshToken from the TaskGallery
-// element in `resultsView`, and 作为参考 stays disabled.
-// MOB-M3-TABLET-20261203: `layout="tablet"` (spec §4.1 平板创作) puts an input card on top (提示词 +
-// 参考 side by side, one row of parameter chips + 全部参数 + 费用 + the card's only 生成) and a 4-column
-// result stream below; no compose state. On phones the dock collapses to one row while the stream is
-// scrolled down and expands again at the top or when tapped.
+// MOB-M2-STREAM-20261203 + MOBILE-APP-V3 (scheme A, spec §4.1):
+// One screen — result stream above, slim capsule input dock below.
+// Idle prompt is a 2-line readable capsule with a quick @ character button; tapping it opens the
+// full-screen compose state with a single 48px header bar (no duplicate prompt title row).
+// Tablets (`layout="tablet"`) keep the top input card + 4-column stream below.
 export default function MobileToolShell({
   summary,
   quickParams = null,
@@ -25,7 +19,14 @@ export default function MobileToolShell({
   inlineBanner = null,
   refsSection = null,
   promptSection = null,
+  promptCountText = '',
+  onTriggerCharacterMention = null,
+  onOpenPromptLibrary = null,
+  onSavePrompt = null,
+  savePromptDisabled = false,
   actionError = null,
+  providerUnavailable = false,
+  onOpenProviders = null,
   costAmount = '—',
   costTone = 'default',
   generateDisabled = false,
@@ -69,6 +70,7 @@ export default function MobileToolShell({
   }))
   const generateText = generateLabel || getMobileGenerateLabel(declaredKind)
   const railItems = Array.isArray(quickParams) && quickParams.length > 0 ? quickParams : fallbackChips
+  const hasComposeTools = Boolean(onTriggerCharacterMention || onOpenPromptLibrary || onSavePrompt)
 
   const leaveCompose = useCallback(() => {
     const active = document.activeElement
@@ -96,6 +98,23 @@ export default function MobileToolShell({
     onGenerate?.(event)
     if (composing) leaveCompose()
   }
+
+  const resolvedActionError = actionError ? (
+    providerUnavailable && onOpenProviders ? (
+      <div className="mts-action-error-row" data-testid="mobile-provider-error-bar">
+        <div className="mts-action-error-body">{actionError}</div>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm mts-provider-fix-btn"
+          data-testid={`mobile-${mode}-open-providers`}
+          onClick={onOpenProviders}
+        >
+          <Settings size={14} aria-hidden="true" />
+          <span>接口管理</span>
+        </button>
+      </div>
+    ) : actionError
+  ) : null
 
   const stream = (
     <div className="mts-stream-wrap" aria-hidden={composing ? 'true' : undefined}>
@@ -158,7 +177,7 @@ export default function MobileToolShell({
         title="点击查看或调整参数与费用明细"
         onClick={() => onOpenParams?.('')}
       >
-        <span className="mobile-cost-pill-label">预估费用</span>
+        <span className="mobile-cost-pill-label">预估</span>
         <span className={`mobile-cost-pill-value ${costTone === 'warn' ? 'is-warn' : costTone === 'muted' ? 'is-muted' : ''}`}>
           {costAmount}
         </span>
@@ -195,7 +214,7 @@ export default function MobileToolShell({
             {refsSection && <div className="mts-dock-refs mts-tcard-refs">{refsSection}</div>}
           </div>
           {inlineBanner}
-          {actionError}
+          {resolvedActionError}
           <div className="mts-dock-bar mts-tcard-bar">
             {quickParamsBar}
             {actionRow}
@@ -209,7 +228,7 @@ export default function MobileToolShell({
   return (
     <div
       ref={shellRef}
-      className={`mobile-tool-shell is-stream ${composing ? 'is-composing' : ''} ${dockCollapsed ? 'is-dock-collapsed' : ''}`}
+      className={`mobile-tool-shell is-stream ${composing ? 'is-composing' : ''} ${composing && hasComposeTools ? 'has-compose-tools' : ''} ${dockCollapsed ? 'is-dock-collapsed' : ''}`.trim()}
       data-kind={mode}
       data-layout="phone"
       data-testid="mobile-tool-shell"
@@ -232,21 +251,81 @@ export default function MobileToolShell({
             <button type="button" className="mts-icon-btn" data-testid="mobile-compose-close" aria-label="收起编辑" onClick={leaveCompose}>
               <ChevronDown size={20} aria-hidden="true" />
             </button>
-            <span className="mts-compose-title">编辑{STREAM_KIND_LABELS[mode]}提示词</span>
+            <div className="mts-compose-heading">
+              <span className="mts-compose-title">编辑{STREAM_KIND_LABELS[mode]}提示词</span>
+              {promptCountText && <span className="mts-compose-count">{promptCountText}</span>}
+            </div>
+            {hasComposeTools && (
+              <div className="mts-compose-tools">
+                {onTriggerCharacterMention && (
+                  <button
+                    type="button"
+                    className="mts-compose-tool-btn"
+                    data-testid="mobile-compose-character-btn"
+                    aria-label="@角色卡"
+                    title="插入角色卡"
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={onTriggerCharacterMention}
+                  >
+                    <AtSign size={14} aria-hidden="true" />
+                    <span>角色卡</span>
+                  </button>
+                )}
+                {onOpenPromptLibrary && (
+                  <button
+                    type="button"
+                    className="mts-compose-tool-btn"
+                    aria-label="打开提示词库"
+                    title="提示词库"
+                    onClick={onOpenPromptLibrary}
+                  >
+                    <Library size={14} aria-hidden="true" />
+                    <span>词库</span>
+                  </button>
+                )}
+                {onSavePrompt && (
+                  <button
+                    type="button"
+                    className="mts-compose-tool-btn is-icon-only"
+                    aria-label="保存到提示词库"
+                    title="保存到提示词库"
+                    disabled={savePromptDisabled}
+                    onClick={onSavePrompt}
+                  >
+                    <Save size={15} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            )}
           </header>
         )}
 
         <div className="mts-dock-scroll">
           {refsSection && <div className="mts-dock-refs">{refsSection}</div>}
           <div className="mts-dock-prompt" data-testid="mobile-dock-prompt" onFocusCapture={onPromptFocus}>
-            {promptSection}
+            <div className="mts-dock-prompt-inner">
+              {promptSection}
+            </div>
+            {!composing && !dockCollapsed && onTriggerCharacterMention && (
+              <button
+                type="button"
+                className="mts-prompt-at-btn"
+                data-testid="mobile-dock-at-character"
+                aria-label="@角色卡"
+                title="插入角色卡"
+                onMouseDown={event => event.preventDefault()}
+                onClick={onTriggerCharacterMention}
+              >
+                <AtSign size={16} aria-hidden="true" />
+              </button>
+            )}
           </div>
           {inlineBanner}
         </div>
 
         <div className="mts-dock-bar">
           {quickParamsBar}
-          {actionError}
+          {resolvedActionError}
           {actionRow}
         </div>
       </div>

@@ -9,6 +9,18 @@ const SUBMENU_WIDTH = 272
 const MENU_MAX_HEIGHT = 280
 const CHARACTER_GROUP_KEYWORDS = ['角色卡', 'character', 'role']
 
+function isCoarsePointerDevice() {
+  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)')?.matches)
+}
+
+function isNarrowViewport() {
+  return typeof window !== 'undefined' && window.innerWidth < 768
+}
+
+function isCompactMentionViewport() {
+  return isNarrowViewport() || isCoarsePointerDevice()
+}
+
 function itemMatchesMentionQuery(item, query) {
   if (!query) return true
   return (
@@ -175,22 +187,27 @@ export default function PromptMentionTextarea({
 }) {
   const textareaRef = useRef(null), dismissedMention = useRef(null), composing = useRef(false), inserting = useRef(false)
   const groupButtonRef = useRef(null)
+  const touchGestureRef = useRef(null)
+  const recentTouchActionRef = useRef(0)
   const menuId = useId(), submenuId = useId()
   const [mention, setMention] = useState(null)
   const [activeIndex, setActiveIndex] = useState(0)
   const [submenuOpen, setSubmenuOpen] = useState(false)
   const [subActiveIndex, setSubActiveIndex] = useState(0)
-  const [menuPosition, setMenuPosition] = useState({ left: 8, top: 8 })
-  const [submenuPosition, setSubmenuPosition] = useState({ left: 8, top: 8, inline: false, side: 'right' })
-  // V140 #12: hovering a reference (or putting the caret on it) previews the referenced item; no inline thumbnails.
+  const [menuPosition, setMenuPosition] = useState({ left: 8, top: 8, width: MENU_WIDTH, maxHeight: MENU_MAX_HEIGHT, compact: false })
+  const [submenuPosition, setSubmenuPosition] = useState({ left: 8, top: 8, inline: false, side: 'right', maxHeight: MENU_MAX_HEIGHT })
+  // V140 #12: hovering a reference (or putting the caret on it) previews the referenced item on desktop only.
+  // MOBILE-APP-V3: disabled on coarse pointer (touch) devices to prevent lingering [role="tooltip"] overlays.
   const [peek, setPeek] = useState(null), peekFrame = useRef(0), peekId = useId()
   const itemsByToken = useMemo(() => new Map(mentionItems.map(item => [item.token, item])), [mentionItems])
   const showPeek = (range, anchor, source) => {
+    if (isCoarsePointerDevice()) { setPeek(null); return }
     if (!range) { setPeek(current => current?.source === source ? null : current); return }
     const item = itemsByToken.get(range.token)
     setPeek({ source, token: range.token, item, left: Math.max(8, Math.min(anchor.left, window.innerWidth - 248)), top: anchor.top })
   }
   const peekAtCaret = textarea => {
+    if (isCoarsePointerDevice()) { setPeek(null); return }
     if (!textarea || textarea.selectionStart !== textarea.selectionEnd) { showPeek(null, null, 'caret'); return }
     const range = referenceTokenRanges(textarea.value).find(item => textarea.selectionStart > item.start && textarea.selectionStart <= item.end)
     if (!range) { showPeek(null, null, 'caret'); return }
@@ -276,48 +293,94 @@ export default function PromptMentionTextarea({
     const caret = caretViewportPosition(textarea)
     const rowCount = isSubmenuOpen && submenuPosition.inline ? charItems.length + 1 : topEntries.length
     const estimatedHeight = Math.min(MENU_MAX_HEIGHT, Math.max(54, rowCount * 52 + 8))
+
+    const narrow = isNarrowViewport()
+    const compact = isCompactMentionViewport()
+    const vv = compact ? window.visualViewport : null
+    const vpTop = vv ? vv.offsetTop : 0
+    const vpLeft = vv ? vv.offsetLeft : 0
+    const vpWidth = vv ? vv.width : window.innerWidth
+    const vpHeight = vv ? vv.height : window.innerHeight
+    const vpBottom = vpTop + vpHeight
+    const margin = narrow ? 12 : 8
+
+    if (compact) {
+      const rect = textarea.getBoundingClientRect()
+      const maxAllowedWidth = Math.max(200, Math.round(vpWidth - margin * 2))
+      const width = narrow
+        ? Math.min(maxAllowedWidth, Math.max(220, Math.round(rect.width)))
+        : Math.min(MENU_WIDTH, maxAllowedWidth)
+      const desiredLeft = narrow ? Math.round(rect.left) : caret.left
+      const left = Math.max(vpLeft + margin, Math.min(desiredLeft, vpLeft + vpWidth - width - margin))
+
+      const belowTop = caret.top + caret.lineHeight + 6
+      const aboveBottom = caret.top - 6
+      const spaceBelow = Math.floor(vpBottom - belowTop - margin)
+      const spaceAbove = Math.floor(aboveBottom - (vpTop + margin))
+      const preferBelow = spaceBelow >= Math.min(estimatedHeight, 148) || spaceBelow >= spaceAbove
+      const available = Math.max(96, preferBelow ? spaceBelow : spaceAbove)
+      const maxHeight = Math.min(MENU_MAX_HEIGHT, available)
+      const boxHeight = Math.min(estimatedHeight, maxHeight)
+      const rawTop = preferBelow ? belowTop : aboveBottom - boxHeight
+      const top = Math.max(vpTop + margin, Math.min(rawTop, vpBottom - boxHeight - margin))
+
+      setMenuPosition({ left, top, width, maxHeight, compact: narrow })
+      return
+    }
+
     const below = caret.top + caret.lineHeight + 6
     const top = below + estimatedHeight <= window.innerHeight - 8
       ? below
       : Math.max(8, caret.top - estimatedHeight - 6)
     const left = Math.max(8, Math.min(caret.left, window.innerWidth - MENU_WIDTH - 8))
-    setMenuPosition({ left, top })
+    setMenuPosition({ left, top, width: MENU_WIDTH, maxHeight: MENU_MAX_HEIGHT, compact: false })
   }
 
   useLayoutEffect(() => {
     if (!mention) return undefined
     updateMenuPosition()
+    const vv = window.visualViewport
     window.addEventListener('resize', updateMenuPosition)
     window.addEventListener('scroll', updateMenuPosition, true)
+    vv?.addEventListener('resize', updateMenuPosition)
+    vv?.addEventListener('scroll', updateMenuPosition)
     return () => {
       window.removeEventListener('resize', updateMenuPosition)
       window.removeEventListener('scroll', updateMenuPosition, true)
+      vv?.removeEventListener('resize', updateMenuPosition)
+      vv?.removeEventListener('scroll', updateMenuPosition)
     }
   }, [mention, topEntries.length, isSubmenuOpen, charItems.length])
 
   useLayoutEffect(() => {
     if (!mention || !isSubmenuOpen) return
-    const vw = window.innerWidth
-    const vh = window.innerHeight
-    const rightLeft = menuPosition.left + MENU_WIDTH + 4
+    const narrow = isNarrowViewport()
+    const compact = isCompactMentionViewport()
+    const vv = compact ? window.visualViewport : null
+    const vw = vv ? vv.width : window.innerWidth
+    const vh = vv ? vv.height : window.innerHeight
+    const vpTop = vv ? vv.offsetTop : 0
+    const rightLeft = menuPosition.left + menuPosition.width + 4
     const leftLeft = menuPosition.left - SUBMENU_WIDTH - 4
     const canPlaceRight = rightLeft + SUBMENU_WIDTH <= vw - 8
     const canPlaceLeft = leftLeft >= 8
-    const inline = vw < 600 || (!canPlaceRight && !canPlaceLeft)
+    const inline = narrow || vw < 600 || (!canPlaceRight && !canPlaceLeft)
     if (inline) {
-      setSubmenuPosition({ left: menuPosition.left, top: menuPosition.top, inline: true, side: 'inline' })
+      setSubmenuPosition({ left: menuPosition.left, top: menuPosition.top, inline: true, side: 'inline', maxHeight: menuPosition.maxHeight })
       return
     }
     const anchorTop = groupButtonRef.current ? groupButtonRef.current.getBoundingClientRect().top - 4 : menuPosition.top
-    const estimatedHeight = Math.min(MENU_MAX_HEIGHT, Math.max(54, charItems.length * 52 + 8))
-    const top = Math.max(8, Math.min(anchorTop, vh - estimatedHeight - 8))
+    const maxHeight = Math.min(MENU_MAX_HEIGHT, Math.max(120, Math.floor(vh - 16)))
+    const estimatedHeight = Math.min(maxHeight, Math.max(54, charItems.length * 52 + 8))
+    const top = Math.max(vpTop + 8, Math.min(anchorTop, vpTop + vh - estimatedHeight - 8))
     setSubmenuPosition({
       left: canPlaceRight ? rightLeft : leftLeft,
       top,
       inline: false,
       side: canPlaceRight ? 'right' : 'left',
+      maxHeight,
     })
-  }, [mention, isSubmenuOpen, menuPosition.left, menuPosition.top, charItems.length])
+  }, [mention, isSubmenuOpen, menuPosition.left, menuPosition.top, menuPosition.width, menuPosition.maxHeight, charItems.length])
 
   const selectItem = item => {
     if (!mention) return
@@ -357,6 +420,42 @@ export default function PromptMentionTextarea({
       textareaRef.current?.setSelectionRange(inserted.cursor, inserted.cursor)
     })
   }
+
+  // Safe tap/click handlers: prevent focus steal on mouse and avoid triggering during touch scroll.
+  const makeOptionHandlers = action => ({
+    onMouseDown: event => {
+      if (Date.now() - recentTouchActionRef.current < 450) {
+        event.preventDefault()
+        return
+      }
+      event.preventDefault()
+      action()
+    },
+    onTouchStart: event => {
+      const touch = event.touches?.[0]
+      if (!touch) return
+      touchGestureRef.current = { x: touch.clientX, y: touch.clientY, moved: false }
+    },
+    onTouchMove: event => {
+      const state = touchGestureRef.current
+      const touch = event.touches?.[0]
+      if (!state || !touch) return
+      if (Math.hypot(touch.clientX - state.x, touch.clientY - state.y) > 8) {
+        state.moved = true
+      }
+    },
+    onTouchEnd: event => {
+      const state = touchGestureRef.current
+      touchGestureRef.current = null
+      if (!state || state.moved) return
+      recentTouchActionRef.current = Date.now()
+      if (event.cancelable) event.preventDefault()
+      action()
+    },
+    onTouchCancel: () => {
+      touchGestureRef.current = null
+    },
+  })
 
   const handleChange = event => {
     onChange?.(event)
@@ -444,10 +543,7 @@ export default function PromptMentionTextarea({
       aria-selected={selected}
       className="prompt-mention-option"
       onMouseEnter={onHover}
-      onMouseDown={event => {
-        event.preventDefault()
-        selectItem(item)
-      }}
+      {...makeOptionHandlers(() => selectItem(item))}
     >
       <span className={`prompt-mention-thumbnail prompt-mention-thumbnail-${item.type}`}>
         <MentionThumbnail item={item} />
@@ -470,7 +566,13 @@ export default function PromptMentionTextarea({
         aria-label={directCharactersOnly ? '角色卡' : '参考素材'}
         data-testid="prompt-mention-menu"
         className={`prompt-mention-menu ${menuClassName}`}
-        style={{ left: menuPosition.left, top: menuPosition.top, width: MENU_WIDTH }}
+        style={{
+          left: menuPosition.left,
+          top: menuPosition.top,
+          width: menuPosition.width,
+          maxWidth: menuPosition.compact ? 'calc(100vw - 24px)' : undefined,
+          maxHeight: menuPosition.maxHeight,
+        }}
       >
         {isSubmenuOpen && submenuPosition.inline ? (
           <div data-testid="prompt-mention-character-submenu" role="listbox" aria-label="角色卡">
@@ -478,10 +580,7 @@ export default function PromptMentionTextarea({
               type="button"
               data-testid="prompt-mention-character-back"
               className="prompt-mention-submenu-back"
-              onMouseDown={event => {
-                event.preventDefault()
-                setSubmenuOpen(false)
-              }}
+              {...makeOptionHandlers(() => setSubmenuOpen(false))}
             >
               <ChevronLeft size={14} aria-hidden="true" />
               <span>返回 · 角色卡（{charItems.length}）</span>
@@ -509,10 +608,11 @@ export default function PromptMentionTextarea({
                 data-testid="prompt-mention-character-group"
                 className={`prompt-mention-option prompt-mention-group-option ${isSubmenuOpen ? 'is-submenu-open' : ''}`}
                 onMouseEnter={() => {
+                  if (isCoarsePointerDevice()) return
                   setActiveIndex(index)
                   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
                   const canSideFlyout = vw >= 600 && (
-                    menuPosition.left + MENU_WIDTH + SUBMENU_WIDTH + 12 <= vw
+                    menuPosition.left + menuPosition.width + SUBMENU_WIDTH + 12 <= vw
                     || menuPosition.left - SUBMENU_WIDTH - 12 >= 8
                   )
                   if (canSideFlyout) {
@@ -520,12 +620,11 @@ export default function PromptMentionTextarea({
                     setSubActiveIndex(0)
                   }
                 }}
-                onMouseDown={event => {
-                  event.preventDefault()
+                {...makeOptionHandlers(() => {
                   setActiveIndex(index)
                   setSubmenuOpen(true)
                   setSubActiveIndex(0)
-                }}
+                })}
               >
                 <span className="prompt-mention-thumbnail prompt-mention-thumbnail-character">
                   <UserRound size={16} aria-hidden="true" />
@@ -566,7 +665,7 @@ export default function PromptMentionTextarea({
           data-testid="prompt-mention-character-submenu"
           data-side={submenuPosition.side}
           className={`prompt-mention-menu prompt-mention-submenu ${menuClassName}`}
-          style={{ left: submenuPosition.left, top: submenuPosition.top, width: SUBMENU_WIDTH }}
+          style={{ left: submenuPosition.left, top: submenuPosition.top, width: SUBMENU_WIDTH, maxHeight: submenuPosition.maxHeight }}
         >
           <div className="prompt-mention-submenu-head">
             <span>角色卡</span>
@@ -607,6 +706,7 @@ export default function PromptMentionTextarea({
         onCompositionStart={() => { composing.current = true }}
         onCompositionEnd={() => { composing.current = false }}
         onMouseMove={event => {
+          if (isCoarsePointerDevice()) return
           const textarea = event.currentTarget, x = event.clientX, y = event.clientY
           cancelAnimationFrame(peekFrame.current)
           peekFrame.current = requestAnimationFrame(() => {
@@ -615,14 +715,14 @@ export default function PromptMentionTextarea({
           })
         }}
         onMouseLeave={() => { cancelAnimationFrame(peekFrame.current); showPeek(null, null, 'pointer') }}
-        aria-describedby={[textareaProps['aria-describedby'], peek && !mention ? peekId : null].filter(Boolean).join(' ') || undefined}
+        aria-describedby={[textareaProps['aria-describedby'], peek && !mention && !isCoarsePointerDevice() ? peekId : null].filter(Boolean).join(' ') || undefined}
         aria-autocomplete="list"
         aria-controls={mention ? menuId : undefined}
         aria-expanded={Boolean(mention)}
       />
       <ReferenceHighlight textareaRef={textareaRef} value={String(value || '')} tokenState={referenceTokenState || (token => itemsByToken.has(token) ? 'valid' : 'invalid')} />
       {menu}
-      {peek && !mention && ReactDOM.createPortal(
+      {peek && !mention && !isCoarsePointerDevice() && ReactDOM.createPortal(
         <div id={peekId} role="tooltip" data-testid="prompt-reference-preview" className={`prompt-mention-menu prompt-reference-preview ${menuClassName}`} style={{ left: peek.left, top: peek.top, width: 240 }}>
           {peek.item ? <div className="prompt-mention-option">
             <span className={`prompt-mention-thumbnail prompt-mention-thumbnail-${peek.item.type}`}><MentionThumbnail item={peek.item} /></span>

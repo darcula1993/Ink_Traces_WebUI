@@ -83,3 +83,237 @@
     background: var(--surface-1);
   }
 }
+
+/* MOBILE-APP-V3: phone responsive Cost Ledger (<768px) — 2x2 summary grid, 44px controls, mobile task card stream */
+@media (max-width: 767px) {
+  .cv-ledger-backdrop {
+    padding: 0;
+    background: var(--bg);
+  }
+
+  .cv-ledger {
+    width: 100%;
+    max-width: 100vw;
+    min-height: 100dvh;
+    margin: 0;
+    padding: calc(12px + var(--safe-top, 0px)) 14px calc(20px + var(--safe-bottom, 0px));
+    border: 0;
+    border-radius: 0;
+    background: var(--bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .cv-ledger-header {
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .cv-ledger-header h1 {
+    font-size: var(--fs-title);
+  }
+
+  .cv-ledger-header > button {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+
+  .cv-ledger-note {
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+  }
+
+  .cv-ledger-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .cv-ledger-filters > label:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .cv-ledger-filters .cv-ledger-scope-select {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .cv-ledger-filters :is(select, input) {
+    min-width: 0;
+    width: 100%;
+    min-height: 44px;
+    height: 44px;
+    font-size: 16px;
+    padding: 0 10px;
+  }
+
+  .cv-ledger-filters > button {
+    grid-column: 1 / -1;
+    min-height: 44px;
+    justify-content: center;
+    font-size: var(--fs-control);
+  }
+
+  .cv-ledger-budget-form {
+    width: 100%;
+  }
+
+  .cv-ledger-budget-field {
+    flex: 1 1 120px;
+  }
+
+  .cv-ledger-budget-field input {
+    width: 100%;
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .cv-ledger-budget-form button {
+    min-height: 44px;
+  }
+
+  .cv-ledger-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .cv-ledger-card.is-main {
+    grid-column: 1 / -1;
+  }
+
+  .cv-ledger-card {
+    padding: 10px 12px;
+    background: var(--surface-1);
+    border-radius: var(--r-xl);
+  }
+
+  .cv-ledger-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 4px;
+  }
+
+  .cv-ledger-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cv-ledger-tabs button {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0 14px;
+    white-space: nowrap;
+  }
+
+  .cv-ledger-table :is(th, td) {
+    padding: 8px 10px;
+    font-size: var(--fs-caption);
+  }
+
+  .cv-ledger-name {
+    max-width: 180px;
+  }
+
+  .cv-ledger-task-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .cv-ledger-task-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-xl);
+    background: var(--surface-1);
+  }
+
+  .cv-ledger-task-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .cv-ledger-task-link.is-mobile-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 0 10px;
+    margin: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-pill);
+    background: var(--surface-2);
+    color: var(--text-1);
+    font-family: var(--font-mono);
+    font-size: var(--fs-caption);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .cv-ledger-task-id {
+    font-family: var(--font-mono);
+    font-size: var(--fs-caption);
+    color: var(--text-2);
+  }
+
+  .cv-ledger-task-type {
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-pill);
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: var(--fs-micro);
+  }
+
+  .cv-ledger-task-card-head .cv-ledger-status {
+    margin-left: auto;
+    font-size: var(--fs-caption);
+    white-space: nowrap;
+  }
+
+  .cv-ledger-task-card-amount {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cv-ledger-task-card-amount strong {
+    font-size: var(--fs-title);
+    font-weight: 600;
+    color: var(--text-1);
+  }
+
+  .cv-ledger-task-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    font-size: var(--fs-caption);
+    color: var(--text-3);
+  }
+
+  .cv-ledger-task-card-source,
+  .cv-ledger-task-card-place {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cv-ledger-task-card-meta time {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: var(--fs-micro);
+    font-variant-numeric: tabular-nums;
+  }
+}

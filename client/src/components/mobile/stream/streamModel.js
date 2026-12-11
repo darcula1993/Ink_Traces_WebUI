@@ -155,3 +155,31 @@ export function outputLibraryMedia(item, output) {
   const media = (item.libraryMedia || []).find(entry => entry?.id === output.mediaId)
   return media || { id: output.mediaId, kind: output.kind }
 }
+
+// Clamp pinch / double-tap image review zoom within [min, max].
+export function clampZoom(value, min = 1, max = 3) {
+  const num = Number(value)
+  if (!Number.isFinite(num)) return min
+  return Math.min(max, Math.max(min, Math.round(num * 100) / 100))
+}
+
+// Compact single-line spec chips for darkroom review metadata bar (model · ratio/resolution/duration).
+export function streamMetaChips(item) {
+  if (!item) return []
+  const params = item.params || {}
+  const chips = []
+  const model = params.model || params.model_name || ''
+  if (model) chips.push(String(model))
+  const ratio = params.aspect_ratio === 'auto'
+    ? '自动'
+    : params.aspect_ratio === 'custom'
+      ? (params.custom_width && params.custom_height ? `${params.custom_width}×${params.custom_height}` : '自定义')
+      : (params.aspect_ratio || params.ratio || '')
+  if (ratio) chips.push(String(ratio))
+  const res = params.resolution || params.size || ''
+  if (res) chips.push(String(res).toUpperCase() === '4K' ? '4K' : String(res))
+  if (params.duration === -1) chips.push('自动时长')
+  else if (params.duration) chips.push(`${params.duration}s`)
+  if (item.type === 'audio' && params.output_format) chips.push(String(params.output_format).toUpperCase())
+  return chips
+}

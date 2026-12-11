@@ -22,6 +22,7 @@ import IconButton from './components/ui/IconButton'
 import BrandMark from './components/ui/BrandMark'
 import SegmentedControl from './components/ui/SegmentedControl'
 import BottomSheet from './components/ui/BottomSheet'
+import askConfirm from './components/ui/askConfirm'
 import MobileBottomNav from './components/mobile/MobileBottomNav'
 import MobileHeaderMenu, { CreateTypeSwitch } from './components/mobile/MobileHeaderMenu'
 import MobileMePage from './components/mobile/MobileMePage'
@@ -649,8 +650,16 @@ function App({ onLogout }) {
 
   libraryContext.current={mode:appMode,imageId:activeImgTab.id,videoId:activeTab.id}
   function openToolLibrary(){libraryOwner.current={...libraryContext.current};setShowCupsyAssets(true)}
-  // targetMode lets the task page check a result against another creation page's limits before switching to it.
-  function validateLibraryReferences(items,targetMode=appMode){
+  function normalizeVideoRole(role){
+    if(role==='first_frame'||role==='firstFrame')return 'first_frame'
+    if(role==='last_frame'||role==='lastFrame')return 'last_frame'
+    if(role==='reference'||role==='ref')return 'reference'
+    return null
+  }
+  // targetMode lets the task/library/result pages check a result against another creation page's limits before switching to it.
+  // videoRole ('first_frame' | 'firstFrame' | 'last_frame' | 'lastFrame' | 'reference' | 'ref') allows cross-type reference handoffs.
+  function validateLibraryReferences(items,targetMode=appMode,rawVideoRole=null){
+    const videoRole=normalizeVideoRole(rawVideoRole)
     const counts=Object.fromEntries(['image','video','audio'].map(kind=>[kind,items.filter(item=>item.asset.kind===kind).length]))
     if(targetMode==='image')return counts.video||counts.audio?'图片生成只支持图片参考':counts.image+(activeImgTab.uploadedImages?.length||0)>(isSeedream?10:14)?'参考图片数量超过当前模型上限':null
     if (targetMode === 'audio') {
@@ -675,39 +684,71 @@ function App({ onLogout }) {
       }
       return null
     }
-    if(activeTab.mode==='keyframe')return counts.video||counts.audio?'首尾帧仅支持图片':counts.image+Number(!!activeTab.firstFrame)+Number(!!activeTab.lastFrame)>2?'首尾帧最多两张图片，请先移除已有参考':null
+    const effectiveVideoMode = (videoRole === 'first_frame' || videoRole === 'last_frame')
+      ? 'keyframe'
+      : (videoRole === 'reference' ? 'reference' : activeTab.mode)
+    if(effectiveVideoMode==='keyframe')return counts.video||counts.audio?'首尾帧仅支持图片':counts.image+Number(!!activeTab.firstFrame)+Number(!!activeTab.lastFrame)>2?'首尾帧最多两张图片，请先移除已有参考':null
     const caps=getVideoCapabilities(effectiveVideoModel,activeVideoProvider);if(!caps)return '当前模型能力未知，请先选择视频模型';return counts.image+activeTab.refImages.length>caps.maxRefImages||counts.video+activeTab.refVideos.length>caps.maxRefVideos||counts.audio+activeTab.refAudios.length>caps.maxRefAudios?'参考数量超过当前模型上限':null
+  }
+  function normalizeReferencePayload(ref){
+    if(!ref)return null
+    const asset=ref.asset||ref
+    const url=ref.url||asset.url||''
+    if(!url)return null
+    const kind=ref.kind||asset.kind||''
+    const mediaId=ref.mediaId||ref.media_id||asset.media_id||asset.id||undefined
+    const name=ref.name||asset.name||''
+    return {...ref,url,kind,mediaId,name}
   }
   function streamResultLibraryItem(ref,kind){
     return {media_id:ref.mediaId||undefined,asset:{id:ref.mediaId||undefined,kind,url:ref.url,name:ref.name||`task-${ref.taskId||''}-${(ref.outputIndex??0)+1}`,mime_type:`${kind}/*`}}
   }
-  function useStreamResultAsReference(ref){
+  const pendingResultReferenceRef=useRef(null)
+  function useStreamResultAsReference(rawRef){
+    const ref=normalizeReferencePayload(rawRef)
     if(!ref?.url)return false
-    const kind=ref.kind||appMode
+    const kind=ref.kind||(isCreationMode(appMode)?appMode:'image')
+    const destMode=isCreationMode(ref.targetMode)?ref.targetMode:(isCreationMode(appMode)?appMode:(isCreationMode(kind)?kind:'image'))
+    const videoRole=normalizeVideoRole(ref.videoRole)
     const item=streamResultLibraryItem(ref,kind)
-    const issue=validateLibraryReferences([item])
+    const issue=validateLibraryReferences([item],destMode,videoRole)
     if(issue){notify(issue,'error');return false}
+    if(destMode!==appMode){
+      pendingResultReferenceRef.current={...ref,kind,targetMode:destMode,videoRole}
+      changeAppMode(destMode)
+      return true
+    }
     libraryOwner.current={...libraryContext.current}
-    useLocalLibraryItems([item]).then(()=>notify('已加入参考','success')).catch(error=>notify(error?.message||'加入参考失败','error'))
+    const resolvedSlot = (destMode === 'video' && videoRole === 'first_frame' && activeTab.firstFrame && !activeTab.lastFrame)
+      ? 'last_frame'
+      : videoRole
+    const successText=resolvedSlot==='first_frame'?'已加入视频首帧':resolvedSlot==='last_frame'?'已加入视频尾帧':resolvedSlot==='reference'?'已加入视频参考':'已加入参考'
+    useLocalLibraryItems([item],{videoRole}).then(()=>notify(successText,'success')).catch(error=>notify(error?.message||'加入参考失败','error'))
     return true
   }
-  // MOB-M3-TABLET-20261203: 「作为参考」 from the tablet task detail switches to the result's creation page,
-  // then appends it to that page's reference strip (applied once the page is the active tool).
-  // MOB-FOLLOWUPS-20261203: also wired for the phone task page; the target page's limits are checked first,
-  // so an over-limit result only shows the error and stays on the task page. Never triggers generation.
-  const pendingResultReferenceRef=useRef(null)
-  function useTaskResultAsReference(ref){
-    if(!ref?.url||!isCreationMode(ref.kind))return false
-    const issue=validateLibraryReferences([streamResultLibraryItem(ref,ref.kind)],ref.kind)
+  // MOB-M3-TABLET-20261203 + MOBILE-APP-V3: 「作为参考」 from task detail / library / cross-type result
+  // switches to the target creation page (ref.targetMode || ref.kind) and appends to its reference strip.
+  // Target page limits are checked first; an over-limit result only warns and stays put. Never triggers generation.
+  function useTaskResultAsReference(rawRef){
+    const ref=normalizeReferencePayload(rawRef)
+    if(!ref?.url)return false
+    const kind=ref.kind
+    const destMode=isCreationMode(ref.targetMode)?ref.targetMode:kind
+    if(!isCreationMode(destMode))return false
+    const videoRole=normalizeVideoRole(ref.videoRole)
+    const item=streamResultLibraryItem(ref,kind||destMode)
+    const issue=validateLibraryReferences([item],destMode,videoRole)
     if(issue){notify(issue,'error');return false}
-    pendingResultReferenceRef.current=ref
-    if(appMode===ref.kind){pendingResultReferenceRef.current=null;return useStreamResultAsReference(ref)}
-    changeAppMode(ref.kind)
+    const resolvedRef={...ref,kind:kind||destMode,targetMode:destMode,videoRole}
+    pendingResultReferenceRef.current=resolvedRef
+    if(appMode===destMode){pendingResultReferenceRef.current=null;return useStreamResultAsReference(resolvedRef)}
+    changeAppMode(destMode)
     return true
   }
   useEffect(()=>{
     const ref=pendingResultReferenceRef.current
-    if(!ref||appMode!==ref.kind)return
+    const targetMode=ref?.targetMode||ref?.kind
+    if(!ref||appMode!==targetMode)return
     pendingResultReferenceRef.current=null
     useStreamResultAsReference(ref)
   },[appMode])
@@ -716,8 +757,9 @@ function App({ onLogout }) {
     if(!payload){notify('这张结果暂时无法载入图层工作台','error');return}
     requestLayerSource(payload)
   }
-  async function useLocalLibraryItems(items){
-    const owner=libraryOwner.current,issue=validateLibraryReferences(items);if(issue)throw new Error(issue)
+  async function useLocalLibraryItems(items,options=null){
+    const videoRole=normalizeVideoRole(options?.videoRole)
+    const owner=libraryOwner.current,issue=validateLibraryReferences(items,owner?.mode||appMode,videoRole);if(issue)throw new Error(issue)
     if(!owner||Object.keys(owner).some(key=>owner[key]!==libraryContext.current[key]))throw new Error('原工具或表单已切换，请重新选择素材')
     const fetchAsFile=async item=>{const response=await fetch(item.asset.url);if(!response.ok)throw new Error('素材读取失败，请重新选择');return new File([await response.blob()],item.asset.name,{type:item.asset.mime_type||`${item.asset.kind}/*`})}
     if(owner.mode==='image'){
@@ -752,22 +794,25 @@ function App({ onLogout }) {
       setShowCupsyAssets(false)
       return
     }
-    if(activeTab.mode==='keyframe'){
+    const effectiveVideoMode=(videoRole==='first_frame'||videoRole==='last_frame')?'keyframe':(videoRole==='reference'?'reference':activeTab.mode)
+    if(effectiveVideoMode==='keyframe'){
       const direct=items.map(item=>libraryItemToVideoImageReference(item))
       if(direct.every(Boolean)){
         setVideoTabs(previous=>previous.map(tab=>{
           if(tab.id!==owner.videoId)return tab
           const available=[...direct]
-          const firstFrame=tab.firstFrame||available.shift()||null
-          const lastFrame=tab.lastFrame||available.shift()||null
-          if(firstFrame===tab.firstFrame&&lastFrame===tab.lastFrame)return tab
-          return {...tab,firstFrame,lastFrame,...(CUPSY_VIDEO_MODELS.includes(tab.model)?{ratio:'adaptive'}:{})}
+          const firstFrame=videoRole==='last_frame'?(tab.firstFrame||null):(tab.firstFrame||available.shift()||null)
+          const lastFrame=videoRole==='last_frame'?(tab.lastFrame||available.shift()||null):(tab.lastFrame||available.shift()||null)
+          const resolvedFirst=firstFrame||available.shift()||null
+          if(resolvedFirst===tab.firstFrame&&lastFrame===tab.lastFrame&&tab.mode==='keyframe')return tab
+          return {...tab,mode:'keyframe',firstFrame:resolvedFirst,lastFrame,...(CUPSY_VIDEO_MODELS.includes(tab.model)?{ratio:'adaptive'}:{})}
         }))
         setShowCupsyAssets(false)
         return
       }
       const files=await Promise.all(items.map(fetchAsFile))
       if(Object.keys(owner).some(key=>owner[key]!==libraryContext.current[key]))throw new Error('原工具或表单已切换，请重新选择素材')
+      if(activeTab.mode!=='keyframe')updateTab(owner.videoId,{mode:'keyframe'})
       addPastedKeyframes(owner.videoId,files)
       setShowCupsyAssets(false)
       return
@@ -788,13 +833,14 @@ function App({ onLogout }) {
         const nextImages=directImages.length?[...tab.refImages,...directImages.slice(0,Math.max(0,caps.maxRefImages-tab.refImages.length))]:tab.refImages
         const nextVideos=directVideos.length?[...tab.refVideos,...directVideos.slice(0,Math.max(0,caps.maxRefVideos-tab.refVideos.length))]:tab.refVideos
         const nextAudios=directAudios.length?[...tab.refAudios,...directAudios.slice(0,Math.max(0,caps.maxRefAudios-tab.refAudios.length))]:tab.refAudios
-        return {...tab,refImages:nextImages,refVideos:nextVideos,refAudios:nextAudios}
+        return {...tab,mode:'reference',refImages:nextImages,refVideos:nextVideos,refAudios:nextAudios}
       }))
       setShowCupsyAssets(false)
       return
     }
     const files=await Promise.all(items.map(fetchAsFile))
     if(Object.keys(owner).some(key=>owner[key]!==libraryContext.current[key]))throw new Error('原工具或表单已切换，请重新选择素材')
+    if(activeTab.mode!=='reference')updateTab(owner.videoId,{mode:'reference'})
     const images=files.filter(isImageFile),videos=files.filter(isVideoFile),audios=files.filter(isAudioFile);if(images.length)addVideoReferenceImages(owner.videoId,images);if(videos.length)addVideoReferenceVideos(owner.videoId,videos);if(audios.length)addVideoReferenceAudios(owner.videoId,audios)
     setShowCupsyAssets(false)
   }
@@ -1126,6 +1172,46 @@ function App({ onLogout }) {
     }
   }, [activeAudioOption?.profile_id, audioCaps.maxAudioReferences, audioCaps.maxImageReferences, audioCaps.maxVideoReferences, audioForm.speaker, audioImageRefs.length, audioTrackRefs.length, audioVideoRefs.length, isSeedAudio15, normalizedAudioRefMode, notify, updateAudioForm])
   const [taskGalleryRevision, setTaskGalleryRevision] = useState(0)
+  const [mobileActiveTaskCount, setMobileActiveTaskCount] = useState(0)
+
+  useEffect(() => {
+    if (!isShellLayout) {
+      setMobileActiveTaskCount(0)
+      return undefined
+    }
+    let alive = true
+    let timer = null
+    const pollActiveCount = async () => {
+      try {
+        const response = await axios.get('/api/tasks', { params: { active: true, limit: 20, offset: 0 } })
+        if (!alive) return
+        const rows = Array.isArray(response.data?.tasks) ? response.data.tasks : []
+        const activeRows = rows.filter(task => ['pending', 'preparing', 'processing'].includes(task?.status))
+        const total = Number(response.data?.total)
+        const count = rows.length >= 20 && Number.isFinite(total) ? Math.max(activeRows.length, total) : activeRows.length
+        setMobileActiveTaskCount(count)
+        scheduleNext(count > 0 ? 6000 : 30000)
+      } catch {
+        if (alive) scheduleNext(30000)
+      }
+    }
+    const scheduleNext = delay => {
+      window.clearTimeout(timer)
+      if (!alive || document.hidden) return
+      timer = window.setTimeout(pollActiveCount, delay)
+    }
+    const onVisibility = () => {
+      if (!document.hidden && alive) pollActiveCount()
+      else window.clearTimeout(timer)
+    }
+    pollActiveCount()
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [isShellLayout, taskGalleryRevision, appMode])
 
   useEffect(() => {
     if (!imgWorkspace.ready || imgTabs.length <= 1) return
@@ -2114,6 +2200,8 @@ function App({ onLogout }) {
               remote
               onClose={() => standaloneCharacters.reload()}
               onPreview={setReferenceMedia}
+              onUseAsReference={useTaskResultAsReference}
+              onCreateWithMedia={useTaskResultAsReference}
               notify={notify}
             />
           </div>
@@ -2419,7 +2507,14 @@ function App({ onLogout }) {
                     onOpenPromptLibrary={handleTogglePromptLibrary}
                   />
                 }
+                promptCountText={`${activeImgTab.prompt.length}`}
+                onTriggerCharacterMention={() => triggerStandaloneCharacterMention('textarea[aria-label="图片提示词"]', activeImgTab.prompt, v => { setImageSubmitError(''); updateImgTab(activeImgTab.id, { prompt: v }) })}
+                onOpenPromptLibrary={handleTogglePromptLibrary}
+                onSavePrompt={handleSavePrompt}
+                savePromptDisabled={!activeImgTab.prompt.trim()}
                 actionError={imageActionAlertNode}
+                providerUnavailable={Boolean(capabilitiesReady && imageSelectionState.unavailableReason)}
+                onOpenProviders={() => setShowProviderSettings(true)}
                 costAmount={imageCostAmount}
                 costTone={imageCostTone}
                 generateDisabled={!capabilitiesReady || !activeImageOption}
@@ -3197,6 +3292,10 @@ function App({ onLogout }) {
                     lastFrame={activeTab.lastFrame}
                     onSetKeyframe={(field, files) => setVideoKeyframeFile(activeTab.id, field, files)}
                     onClearKeyframe={field => updateTab(activeTab.id, { [field]: null })}
+                    onSwapKeyframes={() => updateTab(activeTab.id, tab => ({
+                      firstFrame: tab.lastFrame || null,
+                      lastFrame: tab.firstFrame || null,
+                    }))}
                     refImages={activeTab.refImages}
                     refVideos={activeTab.refVideos}
                     refAudios={activeTab.refAudios}
@@ -3205,6 +3304,7 @@ function App({ onLogout }) {
                     maxRefAudios={videoCapabilities.maxRefAudios}
                     onAddRefImages={files => addVideoReferenceImages(activeTab.id, files)}
                     onRemoveRefImage={index => updateTab(activeTab.id, { refImages: activeTab.refImages.filter((_, j) => j !== index) })}
+                    onMoveRefImage={(fromIndex, toIndex) => moveVideoReference(activeTab.id, 'refImages', fromIndex, toIndex)}
                     onAddRefVideos={files => addVideoReferenceVideos(activeTab.id, files)}
                     onRemoveRefVideo={(index, vid) => {
                       if (vid?.url && !vid.cupsyAssetId && vid.url.includes('/api/upload_video/')) {
@@ -3212,8 +3312,10 @@ function App({ onLogout }) {
                       }
                       updateTab(activeTab.id, { refVideos: activeTab.refVideos.filter((_, j) => j !== index) })
                     }}
+                    onMoveRefVideo={(fromIndex, toIndex) => moveVideoReference(activeTab.id, 'refVideos', fromIndex, toIndex)}
                     onAddRefAudios={files => addVideoReferenceAudios(activeTab.id, files)}
                     onRemoveRefAudio={index => updateTab(activeTab.id, { refAudios: activeTab.refAudios.filter((_, j) => j !== index) })}
+                    onMoveRefAudio={(fromIndex, toIndex) => moveVideoReference(activeTab.id, 'refAudios', fromIndex, toIndex)}
                     onPreview={setReferenceMedia}
                     onOpenLibrary={openToolLibrary}
                   />
@@ -3277,7 +3379,14 @@ function App({ onLogout }) {
                     />
                   </div>
                 }
+                promptCountText={`${activeTab.prompt.length}`}
+                onTriggerCharacterMention={() => triggerStandaloneCharacterMention('textarea[aria-label="视频提示词"]', activeTab.prompt, prompt => updateTab(activeTab.id, { prompt }))}
+                onOpenPromptLibrary={handleTogglePromptLibrary}
+                onSavePrompt={handleSavePrompt}
+                savePromptDisabled={!activeTab.prompt.trim()}
                 actionError={videoActionAlertNode}
+                providerUnavailable={Boolean(capabilitiesReady && videoSelectionState.unavailableReason)}
+                onOpenProviders={() => setShowProviderSettings(true)}
                 costAmount={videoCostAmount}
                 costTone={videoEstimateKnown ? 'default' : 'muted'}
                 generateDisabled={!capabilitiesReady || !activeVideoOption}
@@ -3490,15 +3599,25 @@ function App({ onLogout }) {
           subtitleFormat: audioForm.subtitleFormat || 'srt',
         })
         const audioActionAlertNode = (capabilitiesReady && audioSelectionState.unavailableReason) || audioParamError ? (
-          <div className="mb-2 space-y-1">
+          <div className="mb-2 space-y-1.5">
             {capabilitiesReady && audioSelectionState.unavailableReason && (
-              <div role="alert" data-testid="audio-provider-action-alert" className="text-xs text-danger leading-5">
-                {audioSelectionState.unavailableReason}
+              <div
+                role="alert"
+                data-testid="audio-provider-action-alert"
+                className="flex items-start gap-2 rounded-md border border-danger/40 bg-[#241316] px-2.5 py-2 text-xs text-danger leading-5"
+              >
+                <CircleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-words">{audioSelectionState.unavailableReason}</span>
               </div>
             )}
             {audioParamError && (
-              <div role="alert" data-testid="audio-param-action-alert" className="text-xs text-danger leading-5">
-                {audioParamError}
+              <div
+                role="alert"
+                data-testid="audio-param-action-alert"
+                className="flex items-start gap-2 rounded-md border border-danger/40 bg-[#241316] px-2.5 py-2 text-xs text-danger leading-5"
+              >
+                <CircleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-words">{audioParamError}</span>
               </div>
             )}
           </div>
@@ -3892,11 +4011,24 @@ function App({ onLogout }) {
                   <MobileAudioRefsStrip
                     model={selectedAudioModel}
                     referenceMode={normalizedAudioRefMode}
-                    onReferenceModeChange={referenceMode => updateAudioForm({
-                      referenceMode,
-                      references: [],
-                      ...(referenceMode !== 'audio' ? { speaker: '' } : {}),
-                    })}
+                    onReferenceModeChange={async referenceMode => {
+                      const currentUiMode = normalizedAudioRefMode === 'video' ? 'audio' : normalizedAudioRefMode
+                      if (referenceMode === currentUiMode) return
+                      if (audioReferencesList.length > 0) {
+                        const confirmed = await askConfirm({
+                          title: '切换音频参考模式',
+                          message: `当前已添加 ${audioReferencesList.length} 个参考素材，切换参考模式会清空现有参考，确定继续？`,
+                          confirmLabel: '清空并切换',
+                          cancelLabel: '取消',
+                        })
+                        if (!confirmed) return
+                      }
+                      updateAudioForm({
+                        referenceMode,
+                        references: [],
+                        ...(referenceMode !== 'audio' ? { speaker: '' } : {}),
+                      })
+                    }}
                     references={audioReferencesList}
                     speaker={audioForm.speaker}
                     uploading={audioUploading}
@@ -3966,7 +4098,14 @@ function App({ onLogout }) {
                     />
                   </div>
                 }
+                promptCountText={`${audioForm.prompt.length} / ${audioCaps.maxPromptChars}`}
+                onTriggerCharacterMention={() => triggerStandaloneCharacterMention('textarea[aria-label="音频提示词"]', audioForm.prompt, prompt => updateAudioForm({ prompt }))}
+                onOpenPromptLibrary={handleTogglePromptLibrary}
+                onSavePrompt={handleSavePrompt}
+                savePromptDisabled={!audioForm.prompt.trim()}
                 actionError={audioActionAlertNode}
+                providerUnavailable={Boolean(capabilitiesReady && audioSelectionState.unavailableReason)}
+                onOpenProviders={() => setShowProviderSettings(true)}
                 costAmount="未知"
                 costTone="muted"
                 generateDisabled={audioGenerateDisabled}
@@ -4163,7 +4302,7 @@ function App({ onLogout }) {
       </main>
 
       {showShellTabBar && (
-        <MobileBottomNav appMode={appMode} onSelect={selectShellTab} />
+        <MobileBottomNav appMode={appMode} onSelect={selectShellTab} activeTaskCount={mobileActiveTaskCount} />
       )}
       {showShellRail && (
         <MobileBottomNav
@@ -4173,6 +4312,7 @@ function App({ onLogout }) {
           expanded={shellRailExpanded}
           canExpand={shellRailExpandable}
           onToggleExpanded={setShellRailExpanded}
+          activeTaskCount={mobileActiveTaskCount}
         />
       )}
       {showCostLedger && <CostLedgerPanel onClose={() => setShowCostLedger(false)} />}
@@ -4283,9 +4423,10 @@ function App({ onLogout }) {
       <AnimatePresence>
         {notification && (
           <motion.div
-            initial={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0, y: isMobile ? -6 : 8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
+            exit={{ opacity: 0, y: isMobile ? -6 : 8 }}
+            transition={{ duration: 0.12 }}
             role={notification.tone === 'error' ? 'alert' : 'status'}
             aria-live="polite"
             data-testid="app-notification"

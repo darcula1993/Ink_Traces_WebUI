@@ -1,6 +1,7 @@
-/* STUDIO-MONO-CORE-20261202 + UI-W1-TOKENS-20261203: BottomSheet for mobile/tablet overlays.
+/* STUDIO-MONO-CORE-20261202 + UI-W1-TOKENS-20261203 + MOBILE-APP-V3:
+ * BottomSheet 2.0 for mobile/tablet overlays.
  * User 12-03: the sheet is an OPAQUE solid surface (--surface-2, no backdrop-filter); only the dimmed
- * backdrop sits behind it. */
+ * backdrop rgba(2,2,4,.62) sits behind it without blur. */
 .ink-sheet-backdrop {
   position: fixed;
   inset: 0;
@@ -10,7 +11,12 @@
   justify-content: center;
   background: var(--glass-backdrop);
   padding-top: max(12px, var(--safe-top));
-  animation: ink-sheet-fade-in var(--dur-fast) var(--ease-out) both;
+  animation: ink-sheet-fade-in 200ms cubic-bezier(.32, .72, 0, 1) both;
+}
+
+.ink-sheet-backdrop.is-closing {
+  pointer-events: none;
+  animation: ink-sheet-fade-out 180ms cubic-bezier(.32, .72, 0, 1) forwards;
 }
 
 .ink-sheet {
@@ -31,8 +37,9 @@
   color: var(--text);
   outline: none;
   transform: translate3d(0, 0, 0);
-  transition: transform 180ms var(--ease-out);
-  animation: ink-sheet-rise 200ms var(--ease-out) both;
+  transition: transform 220ms cubic-bezier(.32, .72, 0, 1);
+  animation: ink-sheet-rise 240ms cubic-bezier(.32, .72, 0, 1) both;
+  will-change: transform;
 }
 
 /* Opaque-sheet guarantee: variant classes passed through className (e.g. .mobile-params-sheet.pf-panel,
@@ -44,7 +51,12 @@
 }
 
 .ink-sheet.is-dragging {
+  animation: none;
   transition: none;
+}
+
+.ink-sheet.is-closing {
+  animation: ink-sheet-exit 190ms cubic-bezier(.32, .72, 0, 1) forwards;
 }
 
 .ink-sheet.is-auto {
@@ -91,6 +103,7 @@
   min-height: 44px;
   padding: 0 8px 4px 14px;
   border-bottom: 1px solid var(--border);
+  touch-action: none;
 }
 
 .ink-sheet-heading {
@@ -160,13 +173,23 @@
 }
 
 @keyframes ink-sheet-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from { background-color: rgba(2, 2, 4, 0); }
+  to { background-color: var(--glass-backdrop); }
+}
+
+@keyframes ink-sheet-fade-out {
+  from { background-color: var(--glass-backdrop); }
+  to { background-color: rgba(2, 2, 4, 0); }
 }
 
 @keyframes ink-sheet-rise {
-  from { transform: translate3d(0, 28px, 0); opacity: .75; }
-  to { transform: translate3d(0, 0, 0); opacity: 1; }
+  from { transform: translate3d(0, 100%, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes ink-sheet-exit {
+  from { transform: translate3d(0, var(--sheet-exit-from, 0px), 0); }
+  to { transform: translate3d(0, 100%, 0); }
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -177,7 +200,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ink-sheet-backdrop,
-  .ink-sheet {
+  .ink-sheet-backdrop.is-closing,
+  .ink-sheet,
+  .ink-sheet.is-closing {
     animation: none;
     transition: none;
   }

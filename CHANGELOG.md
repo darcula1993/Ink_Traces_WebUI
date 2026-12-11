@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.8.0 - 2026-12-12
+
+Mobile App V3 redesign & real-touch polish release: single-header portal architecture, slimmer unified creation dock with keyboard-safe `@` mentions, full-screen darkroom result viewer with cross-type reference handoff and 8-second trash undo, 3-column album Asset Library, zero-`<select>` opaque touch BottomSheets with swipe physics, responsive Cost Ledger & Me overview, plus 11 interactive fixes verified via real-touch E2E walkthroughs.
+
+- **Single-Header Portal Architecture & Navigation (`MobileHeaderSlot`)**:
+  - Eliminated double headers across phone Canvas, Asset Library, Task Center, and Layer Studio by mounting page-specific actions directly into the compact 48px app header while keeping accessible titles (`sr-only` on Canvas) and clean back navigation for pushed pages.
+  - Upgraded `BottomSheet` with velocity-aware swipe-to-dismiss physics, opaque `--surface-2` body from frame 1 (animating backdrop `background-color` instead of parent `opacity`), and guaranteed safe-area bottom clearance.
+- **Slimmer Unified Creation Dock & Composer**:
+  - Compact 2-line prompt capsule with a dedicated 44px `@角色卡` button that expands into a full-width, single-header compose mode hiding the bottom tab bar, keeping the `@` mention tray inside `visualViewport` bounds above the virtual keyboard.
+  - Streamlined reference strips for Image, Video (keyframe `⇄` swap + Omni rail), and Audio (mode-switch confirmation guard, mode buttons locked during active uploads to prevent races, widened `[AudioN]` chips with clear icon/delete spacing); added an inline "接口管理" shortcut when the active provider is unavailable.
+  - Collapsed low-frequency options (`<details>`) by default unless a validation issue or deep-linked setting requires attention, with deterministic summary toggling.
+- **Immersive Darkroom Result Stream & Cross-Type Handoffs**:
+  - Single-image outputs span full width (`>340px`), active jobs show platinum code rain with live progress, and tapping opens a pure `#060608` darkroom viewer with tap-to-hide chrome, double-tap/pinch `2.0×` zoom with reset pill, expandable/copyable prompts, and audio `SRT` / `JSONL` subtitle downloads.
+  - Added cross-type actions in the darkroom `…` menu (Image → Video first/last frame with accurate fallback toast, Video reference, Audio reference) and instant move-to-trash with a top-pinned opaque 8-second Undo toast that never obscures the bottom Generate CTA.
+- **Asset Library, Task Center, Canvas Light Edit, Layer Studio & Me**:
+  - **Library**: 3-column photo-album grid with unselected selection circles hidden until long-press multi-select, collapsible search, opaque zero-`<select>` upload sheet (properly aligned inline "新建文件夹"), darkroom `MediaPreview` without desktop sliders, and direct "用作参考去创作" handoff.
+  - **Tasks**: Header-slot actions (`≥44px`), single-row unclipped 5-type filter chips, 56×56 media-typed rows with live progress, zero-`<select>` filter sheet, and an opaque `#060608` Task Detail modal with copy feedback and a 6-button single-row footer that fits cleanly at 390px.
+  - **Canvas & Layer Studio**: Opaque `--surface-2` zero-`<select>` Canvas parameter sheet, swipe-down dismissible node edit card with explicit disabled reasons, single-`×` node list search & Undo; pushed Layer Studio with safe-bottom 44px controls.
+  - **Me & Cost Ledger**: Added Studio Overview live metrics card on Me and responsive 2-column stats + mobile card list inside Cost Ledger (zero horizontal table scroll).
+- **Interactive Fixes & Real-Touch Verification**:
+  - Fixed Prompt Vault copy-banner card clipping (`PromptCollection`), duplicate WebKit search `×` icons across Canvas and Tasks, and video first-frame-occupied fallback toast wording.
+  - Added a 7-flow real-touch CDP E2E suite (`390×844` and `430×932`) verified alongside 670 frontend unit tests and mobile/tablet/desktop regressions.
+
 ## 2.7.0 - 2026-12-03
 
 UI quality release from the 12-03 desktop/mobile UI, color and interaction-flow audit: an app-style phone/tablet redesign (bottom tabs + unified creation stream), Scheme A "Titanium Refined" token system with solid docks and floating glass, canvas chain-building and shortcut fixes, Task Center failure recovery parity, phone task quick actions, Asset Library workflow upgrades, mobile/tablet touch sizing, plus reference-image EXIF orientation fixes.

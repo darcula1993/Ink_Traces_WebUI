@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react'
+import axios from 'axios'
 import { ChevronRight, Download, FileSearch, KeyRound, Layers3, Library, LogOut, MonitorCog, ReceiptText, Trash2 } from 'lucide-react'
 import BottomSheet from '../ui/BottomSheet'
+import BrandMark from '../ui/BrandMark'
 import './mobileMePage.css'
 
-// MOB-M1-SHELL-20261203: 「我的」 page of the phone/tablet shell (scheme A). A grouped list; every row opens
-// an existing feature (provider settings, prompt library, PNG Info, cost ledger, layer studio, task trash).
-// 「显示与动效」 shows the system preferences the app follows; 「安装到主屏幕」 uses the browser's PWA prompt.
+// MOB-M1-SHELL-20261203 + MOBILE-APP-V3: 「我的」 page of the phone/tablet shell (scheme A).
+// Top Ink Traces workspace overview card (live enabled providers / trash task count / layer studio shortcut)
+// followed by the three grouped lists; every row opens an existing feature (>=48px touch height).
 
 // The install prompt can fire before this page is ever shown: capture it once at module load.
 let deferredInstallPrompt = null
@@ -48,13 +50,60 @@ export const ME_PAGE_GROUPS = Object.freeze([
   ],
 ])
 
+function countAvailableProviders(responses) {
+  const names = new Set()
+  const [imgRes, vidRes, audRes, profRes] = responses
+  for (const res of [imgRes, vidRes, audRes]) {
+    if (res?.status !== 'fulfilled') continue
+    const map = res.value?.data?.providers || {}
+    for (const [key, info] of Object.entries(map)) {
+      if (info?.available) names.add(key)
+    }
+  }
+  if (profRes?.status === 'fulfilled') {
+    const profiles = profRes.value?.data?.profiles || []
+    for (const profile of profiles) {
+      if (profile?.enabled !== false && profile?.id) names.add(`profile:${profile.id}`)
+    }
+  }
+  return names.size
+}
+
 export default function MobileMePage({ onAction, notify }) {
   const [displayOpen, setDisplayOpen] = useState(false)
+  const [summary, setSummary] = useState({ providers: null, trash: null })
   const [, forceUpdate] = useState(0)
+
   useEffect(() => {
     const listener = () => forceUpdate(value => value + 1)
     installListeners.add(listener)
     return () => installListeners.delete(listener)
+  }, [])
+
+  // Read-only workspace overview stats: enabled providers + trashed tasks (fails softly).
+  useEffect(() => {
+    let alive = true
+    const controller = new AbortController()
+    Promise.allSettled([
+      axios.get('/api/provider', { signal: controller.signal }),
+      axios.get('/api/video/provider', { signal: controller.signal }),
+      axios.get('/api/audio/provider', { signal: controller.signal }),
+      axios.get('/api/provider-profiles', { signal: controller.signal }),
+      axios.get('/api/tasks', { params: { deleted: true, limit: 1, offset: 0 }, signal: controller.signal }),
+    ]).then(results => {
+      if (!alive) return
+      const providerResponded = results.slice(0, 4).some(r => r.status === 'fulfilled')
+      const providers = providerResponded ? countAvailableProviders(results.slice(0, 4)) : null
+      const trashResult = results[4]
+      const trash = trashResult?.status === 'fulfilled' && Number.isFinite(Number(trashResult.value?.data?.total))
+        ? Number(trashResult.value.data.total)
+        : null
+      setSummary({ providers, trash })
+    })
+    return () => {
+      alive = false
+      controller.abort()
+    }
   }, [])
 
   const installed = isStandaloneDisplay()
@@ -84,6 +133,8 @@ export default function MobileMePage({ onAction, notify }) {
 
   const hintFor = item => {
     if (item.id === 'install') return installed ? '已安装' : deferredInstallPrompt ? '可安装' : 'PWA'
+    if (item.id === 'providers' && summary.providers !== null) return `已启用 ${summary.providers} 个`
+    if (item.id === 'trash' && summary.trash !== null && summary.trash > 0) return `${summary.trash} 项`
     return item.hint
   }
 
@@ -94,6 +145,47 @@ export default function MobileMePage({ onAction, notify }) {
   return (
     <section className="me-page" data-testid="mobile-me-page" aria-label="我的">
       <div className="me-page-scroll">
+        <div className="me-overview-card" data-testid="me-overview-card" aria-label="工作台概览">
+          <div className="me-overview-brand">
+            <span className="me-overview-mark" aria-hidden="true">
+              <BrandMark size={22} variant="default" />
+            </span>
+            <div className="me-overview-title-group">
+              <strong className="me-overview-title">Ink Traces</strong>
+              <span className="me-overview-sub">AI 视觉与音频创作工作台</span>
+            </div>
+          </div>
+          <div className="me-overview-grid">
+            <button
+              type="button"
+              className="me-overview-stat"
+              data-testid="me-overview-providers"
+              onClick={() => run('providers')}
+            >
+              <strong className="me-overview-value">{summary.providers === null ? '—' : summary.providers}</strong>
+              <span className="me-overview-label">已启用接口</span>
+            </button>
+            <button
+              type="button"
+              className="me-overview-stat"
+              data-testid="me-overview-trash"
+              onClick={() => run('trash')}
+            >
+              <strong className="me-overview-value">{summary.trash === null ? '—' : summary.trash}</strong>
+              <span className="me-overview-label">回收站任务</span>
+            </button>
+            <button
+              type="button"
+              className="me-overview-stat is-action"
+              data-testid="me-overview-layer"
+              onClick={() => run('layer')}
+            >
+              <strong className="me-overview-value"><Layers3 size={17} aria-hidden="true" /></strong>
+              <span className="me-overview-label">图层工作台</span>
+            </button>
+          </div>
+        </div>
+
         {ME_PAGE_GROUPS.map((group, index) => (
           <div className="me-group" role="list" key={index}>
             {group.map(item => {

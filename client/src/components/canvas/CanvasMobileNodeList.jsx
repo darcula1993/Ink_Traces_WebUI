@@ -10,8 +10,10 @@ import {
   LoaderCircle,
   Music,
   Play,
+  Search,
   SlidersHorizontal,
   Trash2,
+  X,
 } from 'lucide-react'
 import { isFailureTaskStatus, isGeneratingTaskStatus, taskStatusLabel } from '../../lib/taskStatus'
 import { mediaKind } from '../../lib/canvasReferences'
@@ -25,7 +27,6 @@ const TYPE_FILTERS = [
 ]
 
 const STATUS_FILTERS = [
-  { id: 'all', label: '全部状态' },
   { id: 'active', label: '进行中' },
   { id: 'finalized', label: '已定稿' },
   { id: 'done', label: '已完成' },
@@ -76,6 +77,7 @@ export default function CanvasMobileNodeList({
   onAddNode,
   disabled = false,
 }) {
+  const [searchQuery, setSearchQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
@@ -99,6 +101,7 @@ export default function CanvasMobileNodeList({
               ? 'v1'
               : ''
         const hasLiveMedia = Boolean(node.asset?.url && !deleted && ['image', 'video', 'audio'].includes(kind))
+        const searchHaystack = [node.title, node.text, node.asset?.name].filter(Boolean).join('\n').toLowerCase()
         return {
           node,
           kind,
@@ -108,6 +111,7 @@ export default function CanvasMobileNodeList({
           finalized,
           versionBadge,
           hasLiveMedia,
+          searchHaystack,
         }
       }),
     [nodes, isDeleted, isTrashed, isUnknownResult],
@@ -122,20 +126,48 @@ export default function CanvasMobileNodeList({
     return counts
   }, [enriched])
 
+  const normalizedQuery = searchQuery.trim().toLowerCase()
+
   const filtered = useMemo(
     () =>
       enriched.filter(item => {
         if (typeFilter !== 'all' && item.node.type !== typeFilter) return false
         if (!matchesStatusFilter(statusFilter, item.status.key, item.finalized)) return false
+        if (normalizedQuery && !item.searchHaystack.includes(normalizedQuery)) return false
         return true
       }),
-    [enriched, typeFilter, statusFilter],
+    [enriched, typeFilter, statusFilter, normalizedQuery],
   )
+
+  const hasActiveFilter = Boolean(normalizedQuery || typeFilter !== 'all' || statusFilter !== 'all')
 
   return (
     <section className="cv-mobile-node-list" data-testid="mobile-canvas-node-list" aria-label="画布节点列表">
       <div className="cv-mobile-list-filters">
-        <div className="cv-mobile-filter-row" role="tablist" aria-label="按类型筛选节点">
+        <div className="cv-mobile-list-search-wrap">
+          <Search size={15} className="cv-mobile-list-search-icon" aria-hidden="true" />
+          <input
+            type="search"
+            className="cv-mobile-list-search"
+            data-testid="mobile-list-search"
+            aria-label="搜索节点标题或提示词"
+            placeholder="搜索节点标题或提示词…"
+            value={searchQuery}
+            onChange={event => setSearchQuery(event.target.value)}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              className="cv-mobile-list-search-clear"
+              aria-label="清空搜索"
+              onClick={() => setSearchQuery('')}
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        <div className="cv-mobile-filter-row" role="group" aria-label="按类型与状态筛选节点">
           {TYPE_FILTERS.map(item => {
             const active = typeFilter === item.id
             const count = typeCounts[item.id] ?? 0
@@ -143,8 +175,7 @@ export default function CanvasMobileNodeList({
               <button
                 key={item.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 className={`cv-mobile-filter-chip ${active ? 'is-active' : ''}`}
                 data-testid={`mobile-list-type-${item.id}`}
                 onClick={() => setTypeFilter(item.id)}
@@ -154,8 +185,7 @@ export default function CanvasMobileNodeList({
               </button>
             )
           })}
-        </div>
-        <div className="cv-mobile-filter-row is-secondary" role="group" aria-label="按状态筛选节点">
+          <span className="cv-mobile-filter-sep" aria-hidden="true" />
           {STATUS_FILTERS.map(item => {
             const active = statusFilter === item.id
             return (
@@ -165,7 +195,7 @@ export default function CanvasMobileNodeList({
                 aria-pressed={active}
                 className={`cv-mobile-filter-chip is-status ${active ? 'is-active' : ''}`}
                 data-testid={`mobile-list-status-${item.id}`}
-                onClick={() => setStatusFilter(item.id)}
+                onClick={() => setStatusFilter(current => (current === item.id ? 'all' : item.id))}
               >
                 {item.label}
               </button>
@@ -197,17 +227,20 @@ export default function CanvasMobileNodeList({
           </div>
         ) : filtered.length === 0 ? (
           <div className="cv-mobile-list-empty">
-            <p>当前筛选条件下没有匹配的节点</p>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => {
-                setTypeFilter('all')
-                setStatusFilter('all')
-              }}
-            >
-              重置筛选
-            </button>
+            <p>{normalizedQuery ? `未找到包含「${searchQuery.trim()}」的节点` : '当前筛选条件下没有匹配的节点'}</p>
+            {hasActiveFilter && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setSearchQuery('')
+                  setTypeFilter('all')
+                  setStatusFilter('all')
+                }}
+              >
+                重置搜索与筛选
+              </button>
+            )}
           </div>
         ) : (
           <ul className="cv-mobile-list-cards">

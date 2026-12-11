@@ -10,11 +10,20 @@ const NAV_ICONS = {
   me: UserRound,
 }
 
-// MOB-M1-SHELL-20261203: the shell navigation (scheme A). variant="bar" is the phone bottom tab bar;
-// variant="rail" is the tablet left rail (80px; expandable to a labelled side bar on wide touch layouts).
-export default function MobileBottomNav({ appMode, onSelect, variant = 'bar', expanded = false, canExpand = false, onToggleExpanded }) {
+// MOB-M1-SHELL-20261203 + MOBILE-APP-V3: the shell navigation (scheme A).
+// variant="bar" is the phone bottom tab bar; variant="rail" is the tablet left rail (80px; expandable on wide touch).
+export default function MobileBottomNav({
+  appMode,
+  onSelect,
+  variant = 'bar',
+  expanded = false,
+  canExpand = false,
+  onToggleExpanded,
+  activeTaskCount = 0,
+}) {
   const current = shellTabForMode(appMode)
   const rail = variant === 'rail'
+  const hasActiveTasks = Number(activeTaskCount) > 0
   return (
     <nav
       className={rail ? `shell-rail ${expanded ? 'is-expanded' : ''}` : 'mobile-bottom-nav'}
@@ -39,18 +48,23 @@ export default function MobileBottomNav({ appMode, onSelect, variant = 'bar', ex
       {SHELL_TABS.map(item => {
         const Icon = NAV_ICONS[item.value]
         const active = current === item.value
+        const showTaskDot = item.value === 'tasks' && hasActiveTasks
         return (
           <button
             key={item.value}
             type="button"
             data-testid={rail ? `shell-rail-${item.value}` : item.testId}
+            data-active-tasks={showTaskDot ? String(activeTaskCount) : undefined}
             aria-current={active ? 'page' : undefined}
             title={rail && !expanded ? item.label : undefined}
             className={`${rail ? 'shell-rail-item' : 'mobile-bottom-nav-item'} ${active ? 'is-active' : ''}`}
             onClick={() => onSelect?.(item.value)}
           >
             <span className={rail ? 'shell-rail-icon' : 'mobile-bottom-nav-icon'} aria-hidden="true">
-              {Icon && <Icon size={20} strokeWidth={active ? 2.1 : 1.75} />}
+              {Icon && <Icon size={20} strokeWidth={active ? 2.15 : 1.75} />}
+              {showTaskDot && (
+                <span className="mobile-nav-badge-dot" data-testid="nav-active-tasks-dot" aria-hidden="true" />
+              )}
             </span>
             <span className={rail ? 'shell-rail-label' : 'mobile-bottom-nav-label'}>{item.label}</span>
           </button>

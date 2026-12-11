@@ -1,12 +1,12 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { CREATION_TYPES, isCreationMode, shellPageTitle } from './mobileShellTabs.js'
+import { MOBILE_HEADER_SLOT_EVENT, MOBILE_HEADER_SLOT_ID } from './MobileHeaderSlot.jsx'
 
-// MOB-M1-SHELL-20261203: page header content of the phone/tablet shell (scheme A). It replaces the
-// former row of header icons and the 「更多功能」 sheet (those entries now live on the 「我的」 page).
-//  - 创作: segmented control 图片 / 视频 / 音频 (type dot in the reference port colour) → appMode
-//  - pushed pages (图层工作台): back button + title
-//  - other pages: the page title
+// MOB-M1-SHELL-20261203 + MOBILE-APP-V3: single top header bar for the phone/tablet shell.
+//  - 创作: pure centered 3-segment switch 图片 / 视频 / 音频 (type dot in the reference port colour)
+//  - pushed pages (图层工作台): back button + title + right-side action slot
+//  - other pages (画布 / 素材 / 任务 / 我的): page title + right-side action slot (MobileHeaderSlot portal)
 
 export function CreateTypeSwitch({ value, onChange, className = '' }) {
   return (
@@ -33,7 +33,14 @@ export function CreateTypeSwitch({ value, onChange, className = '' }) {
 }
 
 export default function MobileHeaderMenu({ appMode, onChangeCreationType, onBack, backLabel = '返回' }) {
-  if (isCreationMode(appMode)) {
+  const creation = isCreationMode(appMode)
+
+  useEffect(() => {
+    if (creation || typeof window === 'undefined') return
+    window.dispatchEvent(new Event(MOBILE_HEADER_SLOT_EVENT))
+  }, [appMode, creation])
+
+  if (creation) {
     return (
       <div className="shell-header-row is-create">
         <CreateTypeSwitch value={appMode} onChange={onChangeCreationType} />
@@ -49,6 +56,7 @@ export default function MobileHeaderMenu({ appMode, onChangeCreationType, onBack
         </button>
       )}
       <h1 className="shell-header-title" data-testid="shell-header-title">{shellPageTitle(appMode)}</h1>
+      <div id={MOBILE_HEADER_SLOT_ID} className="shell-header-slot" />
     </div>
   )
 }

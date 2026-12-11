@@ -9,10 +9,18 @@ import './nodeGroups.css'
 import React, { useCallback, useMemo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {createPortal} from 'react-dom'
 import {preloadMediaSizes,subscribeMediaSizes,mediaSizesVersion,mediaSize} from './mediaSizes'
-import { Plus, MousePointer2, Hand, Image, Film, Music, Upload, X, Trash2, MoreHorizontal, RotateCw, Copy, ClipboardPaste, Keyboard, CircleHelp, LayoutGrid, Bell, Layers, Clapperboard, Receipt, Package, FolderKanban, SlidersHorizontal, Eye, Sparkles, CheckCircle2, History, Maximize2, ListChecks, Undo2, Redo2, AtSign, FileText, PanelRightOpen, Crosshair, ImagePlus, Images, Users } from 'lucide-react'
+import { Plus, MousePointer2, Hand, Image, Film, Music, Upload, X, Trash2, MoreHorizontal, RotateCw, Copy, ClipboardPaste, Keyboard, CircleHelp, LayoutGrid, Bell, Layers, Clapperboard, Receipt, Package, FolderKanban, SlidersHorizontal, Eye, Sparkles, CheckCircle2, History, Maximize2, ListChecks, Undo2, Redo2, AtSign, FileText, PanelRightOpen, Crosshair, ImagePlus, Images, Users, AlertCircle, AlertTriangle, Check, ChevronDown, ChevronUp, Download } from 'lucide-react'
 import useViewportMode from '../../lib/useViewportMode'
 import BottomSheet from '../ui/BottomSheet'
+import MobileHeaderSlot, { MOBILE_HEADER_SLOT_EVENT, MOBILE_HEADER_SLOT_ID } from '../mobile/MobileHeaderSlot'
+import { MobileDurationStrip, MobileImageParams, MobileOptionPills, MobileProviderChips, MobileRatioGrid, MobileSwitchGrid } from '../mobile/MobileParamControls'
+import { VIDEO_TASK_TYPE_LABELS, formatAudioSampleRateShort, formatRatioShortLabel } from '../mobile/mobileShellHelpers'
 import PromptMentionTextarea from '../PromptMentionTextarea'
+import ReferenceThumbnails from './ReferenceThumbnails'
+import { useProjectBudget } from './CanvasGroupRun'
+import { evaluateBudgetWarning } from '../../lib/projectBudget'
+import { decodeProviderError, sanitizeErrorText } from '../../lib/providerErrorHints'
+import { clearCanvasFailureFocus, historicalFailureFor, useCanvasFailureFocus } from './canvasFailureFocus'
 import CanvasMobileNodeList from './CanvasMobileNodeList'
 import CanvasMobileEditCard from './CanvasMobileEditCard'
 import CanvasMobileReferenceSheet from './CanvasMobileReferenceSheet'
@@ -33,7 +41,8 @@ import CanvasTaskPanel from './CanvasTaskPanel'
 import CanvasNodeToolbar from './CanvasNodeToolbar'
 import CanvasVersionPopover from './CanvasVersionPopover'
 import CanvasVersionCompareModal from './CanvasVersionCompareModal'
-import {defaultVideoResolution} from '../../lib/videoGenerationRules'
+import {defaultVideoResolution,VIDEO_AUTO_DURATION,VIDEO_RATIOS,normalizeVideoTaskType,videoDurations,videoResolutionLabel,videoOutputFormatLabel,videoAdaptiveRatioGuardrail,videoTaskTypeChangePatch} from '../../lib/videoGenerationRules'
+import {AUDIO_OUTPUT_FORMATS,AUDIO_SPEAKERS,AUDIO_SUBTITLE_FORMATS,CUPSY_AUDIO_MODELS,SEED_AUDIO_15,audioFormatOptions,audioModelLabel,audioSampleRateOptions} from '../../lib/generationSettings'
 import CanvasMinimap,{CanvasViewportTools} from './CanvasMinimap'
 import CanvasTabletDock from './CanvasTabletDock'
 import {nodeToolbarVisible,nodeToolbarKind,nodeScreenRect,groupHeaderScreenRect,pinAllowed,PIN_REFUSED_MESSAGE,readMinimapPreference,writeMinimapPreference,summarizeCanvasTasks,railPanelDefaultWidth,RIGHT_PANEL_MIN,PIN_MIN_CANVAS,RAIL_WIDTH} from './canvasChrome'
@@ -66,20 +75,20 @@ import CanvasDownstreamMenu from './CanvasDownstreamMenu'
 import {reorderNodeReferences,reconcileReferenceMentions,insertNodeReferenceAt,removeNodeReference} from '../../lib/canvasReferenceOrder'
 import {deriveNodePorts,portAddError,pendingReferenceEdges,removeOverLimitReferences,PORT_KINDS} from '../../lib/canvasPorts'
 import {portLayout,overLimitMessages,overLimitBlock,portDropAnnouncement} from '../../lib/canvasPortLayout'
-import { canConnect, resolveNodeInputs, mediaKind, referenceTokenState } from '../../lib/canvasReferences'
+import { canConnect, resolveNodeInputs, mediaKind, referenceTokenState, positionalMentionRebinds } from '../../lib/canvasReferences'
 import { NODE_WIDTH, NODE_HEIGHT, nodeGeometry, nodeMediaKind, overlapsNode, fitViewport, LOD_ZOOM, COMPACT_ZOOM, resizableNode, clampNodeScale, sameViewport } from './canvasGeometry'
 import CanvasPropertiesPanel,{PANEL_MAX,usePropertiesPanelPrefs,canvasContent,multiContent,groupContent,textContent,assetContent,generationContent} from './CanvasPropertiesPanel'
 import CanvasNodePrompt,{CanvasPromptDialog,promptPlaceholder} from './CanvasNodePrompt'
 import useNodeCharacters from './useNodeCharacters'
 import useNodeGeneration,{quickGenerationBlock} from './useNodeGeneration'
-import {useCanvasEstimate} from './CanvasVideoEstimate'
+import CanvasVideoEstimate,{useCanvasEstimate} from './CanvasVideoEstimate'
 import CanvasLibrary from './CanvasLibrary'
 import {resolveLibraryItems} from '../../lib/libraryApi'
 import { listCanvasProjects, createCanvasProject, renameCanvasProject, listCanvasWorkflows, createCanvasWorkflow, duplicateCanvasWorkflow, getCanvasWorkflow, saveCanvasWorkflow, saveCanvasWorkflowKeepalive, keepaliveBodyFits, getCanvasCapabilities, getCanvasMediaSubtitleMeta, submitCanvasGeneration, cancelCanvasTask, getCanvasTask, getTaskDetail, syncCanvasTasks, fetchVersionSnapshots, getTaskStatuses, getCanvasProviderPreferences, saveCanvasProviderPreferences, selectedProvider, defaultProviderSelection, nodeProvider, deleteCanvasObject, bulkDeleteProjects } from '../../lib/canvasApi'
 import { GENERATION_TYPES, applyVersionSnapshot, missingSnapshotIds } from '../../lib/canvasVersionSnapshots'
 import { applyBatchParamPatch, BATCH_FIELD_LABELS, homogeneousGenerationType } from '../../lib/canvasBatchParams'
 import { canvasShortcutScope, passiveFocusTarget } from '../../lib/canvasShortcutScope'
-import { toSelection, canvasProviderPreferences, canvasRecentEntry, recentCanvasSelection } from '../../lib/canvasProviderSelection'
+import { toSelection, selectionOptionId, canvasProviderPreferences, canvasRecentEntry, recentCanvasSelection } from '../../lib/canvasProviderSelection'
 import './canvas.css'
 import ConfirmDialog from '../ui/ConfirmDialog'
 import askConfirm from '../ui/askConfirm'
@@ -99,7 +108,7 @@ import {markStaleDownstream,clearStale,serializableDocument} from '../../lib/can
 import TaskDoneNotices from './TaskDoneNotices'
 import {requestTaskCenter} from '../../lib/taskCenterLink'
 import {CANVAS_APPLY_PNG_INFO_EVENT,CANVAS_LOCATE_NODE_EVENT,CANVAS_TOGGLE_PROMPTS_EVENT,announceCanvasRailPanel,buildCanvasPngInfoPatch,buildLayerSourceRequest,queueCanvasLocateNode,queueCanvasPngInfo,requestLayerSource,takePendingCanvasLocateNode,takePendingCanvasPngInfo} from '../../lib/canvasBridge'
-import {shouldHideTaskEcho} from '../../lib/canvasTaskEcho'
+import {shouldHideTaskEcho,FAILURE_ACTION_LABELS,formatTaskError} from '../../lib/canvasTaskEcho'
 import {completionNotices,noteActiveTasks,mergeNotices,baseTitle,titleWithCount,pageInForeground,readSystemSetting,writeSystemSetting,notificationPermission,shouldAskSystem,systemEnabled} from '../../lib/taskDoneNotify'
 
 const fresh = () => ({ version: 1, nodes: [], edges: [], viewport: { x: 100, y: 90, zoom: 1 } })
@@ -159,6 +168,847 @@ export function uniqueProjectName(projects, base = '未命名项目') {
   const names = new Set((projects || []).map(item => String(item.title ?? item.name ?? '').trim()))
   if (!names.has(base)) return base
   for (let n = 2; ; n++) if (!names.has(`${base} ${n}`)) return `${base} ${n}`
+}
+
+const MOBILE_GENERATE_KIND_LABEL = { image: '图片', video: '视频', audio: '音频' }
+
+function copyCanvasText(text, onDone) {
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.setAttribute('readonly', '')
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'
+      document.body.appendChild(ta)
+      ta.select()
+      const ok = document.execCommand?.('copy')
+      document.body.removeChild(ta)
+      if (ok) onDone(true)
+    } catch { /* clipboard unavailable */ }
+  }
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).then(() => onDone(true)).catch(fallback)
+    return
+  }
+  fallback()
+}
+
+function CanvasMobileParamSection({ sectionKey, title, valueSummary = '', highlighted = false, children }) {
+  return (
+    <section
+      data-param-section={sectionKey}
+      className={`mp-section ${highlighted ? 'is-highlighted' : ''}`}
+    >
+      <div className="mp-section-head">
+        <span className="mp-section-title">{title}</span>
+        {valueSummary && <span className="mp-section-summary">{valueSummary}</span>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function MobileCanvasGenerateFooter({ node, estimate, disabledReason, onGenerate }) {
+  const label = MOBILE_GENERATE_KIND_LABEL[node.type] || '节点'
+  const reasonId = `cv-mobile-sheet-gen-reason-${node.id}`
+  const budget = useProjectBudget({ enabled: true, refreshKey: `${node.id}:${node.task?.id || ''}:${node.task?.status || ''}` })
+  const warning = evaluateBudgetWarning({ spent: budget?.billable, incoming: estimate, budgetUsd: budget?.budget_usd ?? null })
+  return (
+    <div className="cv-generation-actions cv-mobile-sheet-gen-footer">
+      <div className="cv-pf-estimate">
+        <span>费用估算</span>
+        <CanvasVideoEstimate estimate={estimate} />
+      </div>
+      {warning.exceeds && (
+        <div className="cv-budget-soft-warning" role="status" data-testid="budget-soft-warning">
+          <AlertTriangle size={14} aria-hidden="true" />
+          <span>{warning.message}</span>
+        </div>
+      )}
+      {disabledReason && (
+        <div id={reasonId} className="cv-mobile-edit-reason" role="status" data-testid="generate-disabled-reason">
+          <AlertCircle size={13} aria-hidden="true" />
+          <span>{disabledReason}</span>
+        </div>
+      )}
+      <button
+        type="button"
+        className="btn btn-primary btn-block cv-pf-primary cv-generate"
+        aria-label={`生成${label}`}
+        title={disabledReason ? `无法生成：${disabledReason}` : `生成${label}`}
+        aria-describedby={disabledReason ? reasonId : undefined}
+        disabled={!!disabledReason}
+        onClick={onGenerate}
+      >
+        <Sparkles size={14} aria-hidden="true" />
+        生成{label}
+      </button>
+    </div>
+  )
+}
+
+function MobileCanvasGenerationBody({
+  node,
+  provider,
+  providerOptions = [],
+  gen,
+  inputAssets = [],
+  resultUnknown,
+  errorMessage = '',
+  subtitleMeta = null,
+  onDownloadSubtitle = null,
+  onChange,
+  onGenerate,
+  onCancelTask,
+  cancellingTaskIds,
+  groupRunActive = false,
+  onReorderReferences,
+  onRemoveReference,
+  onPreviewReference,
+  onClearReferences,
+  portWarnings = [],
+  overLimitCount = 0,
+  onRemoveOverLimit,
+  onAddReference,
+  onUpload,
+  onLinkTask,
+  onOpenTask,
+  onDismissStale,
+  onOrganizeGroup,
+  focusSection = '',
+}) {
+  const [taskNumber, setTaskNumber] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [errorCopied, setErrorCopied] = useState(false)
+  const [errorExpanded, setErrorExpanded] = useState(false)
+  const [regenerateConfirm, setRegenerateConfirm] = useState(false)
+  const [activeSection, setActiveSection] = useState(focusSection || '')
+  const rootRef = useRef(null)
+
+  const {
+    params,
+    model,
+    spec,
+    ratio,
+    unsupported,
+    videoParamError = '',
+    frames,
+    imageAdapter,
+    imageMetadata,
+    imageDimensions,
+    imageIssues,
+    audioParams,
+    audioIssue,
+    audioPromptIssue = null,
+    failure,
+    failureClass,
+    disabledReason,
+  } = gen
+
+  const task = node.task
+  const selection = node.providerSelection
+  const selectionId = provider ? provider.id : selectionOptionId(selection)
+
+  useEffect(() => {
+    setErrorExpanded(false)
+    setErrorCopied(false)
+    setCopied(false)
+  }, [node.id, task?.id, task?.error])
+
+  useEffect(() => {
+    if (!errorCopied) return undefined
+    const timer = setTimeout(() => setErrorCopied(false), 2000)
+    return () => clearTimeout(timer)
+  }, [errorCopied])
+
+  useEffect(() => {
+    setActiveSection(focusSection || '')
+  }, [focusSection, node.id])
+
+  useEffect(() => {
+    if (!activeSection || !rootRef.current) return undefined
+    const target = rootRef.current.querySelector(`[data-param-section="${CSS.escape(activeSection)}"]`)
+    if (!target) return undefined
+    const frame = requestAnimationFrame(() => {
+      target.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [activeSection, node.id])
+
+  const setParam = (key, value) => onChange({ params: { ...params, [key]: value } })
+  const handleProviderChange = nextId => {
+    const chosen = providerOptions.find(option => option.id === nextId)
+    if (chosen) onChange({ providerSelection: toSelection(chosen) })
+  }
+
+  const focusFieldSection = targetField => {
+    const map = {
+      output_format: 'format',
+      ratio: 'ratio',
+      resolution: 'resolution',
+      model: node.type === 'image' ? 'provider' : 'model',
+      provider: 'provider',
+      references: 'references',
+    }
+    const mapped = map[targetField] || (node.type === 'image' ? 'ratio' : 'provider')
+    setActiveSection(mapped)
+  }
+
+  const providerSelectionState = {
+    options: providerOptions,
+    selectValue: selectionId,
+    staleOptionLabel: selectionId && !provider ? '原接口已停用或不可用' : '',
+    unavailableReason: !provider
+      ? (selection ? '节点所选接口已停用或不可用，请重新选择。' : '请先为节点选择接口。')
+      : '',
+  }
+
+  const recovery = task && (task.status === 'unknown' || (task.status === 'submitting' && !task.id))
+  const inFlight = Boolean(task && isGeneratingTaskStatus(task.status))
+  const cancellable = isCancellableTask(task) && !resultUnknown
+  const cancelling = cancellable && Boolean(cancellingTaskIds?.has(Number(task.id)))
+  const rawError = failure ? sanitizeErrorText(formatTaskError(task?.error) || '') : ''
+  const errorDisplayText = rawError || '服务端未返回失败原因'
+  const isLongError = Boolean(rawError) && (rawError.length > 140 || rawError.split(/\r?\n/).length > 3)
+  const failureFocus = useCanvasFailureFocus()
+  const historical = historicalFailureFor(failureFocus, node, { currentParams: params, ratio: ratio.value })
+  const decodedHint = failure
+    ? decodeProviderError(task?.error, {
+        resultUnknown,
+        status: task?.status,
+        failureCategory: failureClass?.category || '',
+        nodeType: node.type,
+        ratio: ratio.value,
+        params,
+      })
+    : null
+  const hasAudioSubtitle = node.type === 'audio' && Boolean(subtitleMeta?.has_subtitle && subtitleMeta?.download_url)
+  const subtitleFormatText = String(subtitleMeta?.subtitle_format || 'srt').trim().toUpperCase()
+
+  const videoResolution = params.resolution || '720p'
+  const videoOutputFormat = params.output_format || 'mp4'
+  const videoOutputFormats = spec?.outputFormats || ['mp4']
+  const videoMode = params.video_mode || 'reference'
+  const normalizedTaskType = normalizeVideoTaskType(params.omni_reference_task_type || 'auto')
+  const referenceVideos = inputAssets.filter(asset => asset?.kind === 'video')
+  const videoGuardrail = node.type === 'video'
+    ? videoAdaptiveRatioGuardrail({
+        model,
+        ratio: ratio.value,
+        duration: params.duration ?? 5,
+        videoMode: params.video_mode,
+        params,
+        referenceVideos,
+        prompt: node.text || '',
+      })
+    : null
+  const allVideoDurations = node.type === 'video' ? videoDurations(model) : []
+  const fixedVideoDurations = allVideoDurations.filter(v => v !== VIDEO_AUTO_DURATION)
+  const videoSupportsAutoDuration = allVideoDurations.includes(VIDEO_AUTO_DURATION)
+  const videoResOptions = (() => {
+    const allowed = spec?.resolutions || [videoResolution]
+    const list = allowed.map(v => ({ value: v, label: videoResolutionLabel(v) }))
+    if (spec && !allowed.includes(videoResolution)) {
+      list.unshift({ value: videoResolution, label: `${videoResolutionLabel(videoResolution)}（不支持）`, disabled: true })
+    }
+    return list
+  })()
+  const videoFormatOptions = (() => {
+    const list = videoOutputFormats.map(v => ({ value: v, label: videoOutputFormatLabel(v) }))
+    if (!videoOutputFormats.includes(videoOutputFormat)) {
+      list.unshift({ value: videoOutputFormat, label: `${videoOutputFormatLabel(videoOutputFormat)}（不支持）`, disabled: true })
+    }
+    return list
+  })()
+
+  const audioModelOptions = provider?.models?.length
+    ? provider.models
+    : CUPSY_AUDIO_MODELS.map(id => ({ id, name: audioModelLabel(id) }))
+  const isSeedAudio15 = audioParams.model === SEED_AUDIO_15
+  const audioFormatList = audioFormatOptions(audioParams.model)
+  const audioSampleRates = audioSampleRateOptions(audioParams.model, audioParams.output_format)
+  const audioOggLocked = Boolean(isSeedAudio15 && audioParams.output_format === 'ogg_opus')
+  const audioSpeakerLabel = AUDIO_SPEAKERS.find(item => item.value === audioParams.speaker)?.label || audioParams.speaker || '模型自动'
+
+  return (
+    <div ref={rootRef} className="cv-mobile-gen-body" data-testid="mobile-canvas-generation-params">
+      {(inFlight || failure || historical || node.upstreamStale || recovery || hasAudioSubtitle) && (
+        <section className="cv-mobile-param-group" aria-label="节点状态">
+          <div className="cv-mobile-param-group-head">状态</div>
+          {inFlight && (
+            <div className="cv-task-active" data-testid="panel-task-active" data-task-status={task.status}>
+              <div className="cv-task-active-head">
+                <span className="cv-task-active-meta">
+                  <strong>{taskStatusLabel(task.status)}</strong>
+                  {task.id && onOpenTask && (
+                    <button type="button" className="cv-prop-link" title={`在任务中心查看 #${task.id}`} onClick={() => onOpenTask(task)}>#{task.id}</button>
+                  )}
+                  {task.id && !onOpenTask && <span>#{task.id}</span>}
+                </span>
+                {cancellable && onCancelTask && (
+                  <button type="button" className="btn btn-secondary btn-sm cv-cancel-task" data-testid="panel-cancel-task" disabled={cancelling} onClick={() => onCancelTask(node.id)}>
+                    {cancelling ? '取消中…' : '取消任务'}
+                  </button>
+                )}
+                {task.status === 'cancel_requested' && (
+                  <button type="button" className="btn btn-secondary btn-sm cv-cancel-task" data-testid="panel-cancel-task" disabled>取消中</button>
+                )}
+              </div>
+              {task.status === 'submitting' && <p className="cv-task-active-note">正在提交到服务端，尚未取得任务编号，暂不可取消。</p>}
+              {task.status === 'cancel_requested' && <p className="cv-task-active-note">已请求取消，等待执行器停止；若请求已发往外部服务，可能仍会产生部分费用。</p>}
+              {cancellable && groupRunActive && <p className="cv-task-active-note">该节点属于运行中节点组；单节点取消将阻断其下游节点，其他分支继续运行。</p>}
+            </div>
+          )}
+          {failure && (
+            <div className={`cv-task-failure ${resultUnknown || task.status === 'unknown' ? 'is-unknown' : ''}`} role={errorMessage && errorMessage === task.error ? undefined : 'alert'} data-testid="node-task-error">
+              <strong>
+                {resultUnknown ? '结果未知，可能已计费' : task.status === 'unknown' ? '提交结果未知' : (failureClass?.label || '生成失败')}
+                {(resultUnknown || task.status === 'unknown') && <span> · 请求可能已发出，请先核查；不会自动重试</span>}
+              </strong>
+              {failureClass?.hint && <p className="cv-task-failure-hint" data-testid="panel-failure-hint" data-failure-category={failureClass.category || undefined}>{failureClass.hint}</p>}
+              {decodedHint && (
+                <div className="cv-provider-error-hint" data-testid="panel-provider-error-hint" data-hint-code={decodedHint.code}>
+                  <span className="cv-provider-error-hint-title"><AlertTriangle size={13} aria-hidden="true" />{decodedHint.title}</span>
+                  <p className="cv-provider-error-hint-text">{decodedHint.suggestion}</p>
+                  <div className="cv-provider-error-hint-actions">
+                    {decodedHint.quickFix && (
+                      <button type="button" className="btn btn-secondary btn-sm" data-testid="panel-error-quickfix" onClick={() => { onChange({ params: { ...params, ...decodedHint.quickFix.patch } }); focusFieldSection(decodedHint.targetField) }}>
+                        {decodedHint.quickFix.label}
+                      </button>
+                    )}
+                    {decodedHint.targetField && (
+                      <button type="button" className="btn btn-ghost btn-sm" data-testid="panel-error-locate" onClick={() => focusFieldSection(decodedHint.targetField)}>定位参数</button>
+                    )}
+                  </div>
+                </div>
+              )}
+              <p className={`cv-task-failure-raw ${isLongError ? (errorExpanded ? 'is-expanded' : 'is-clamped') : ''}`} data-testid="panel-error-raw" title={rawError || undefined}>{errorDisplayText}</p>
+              <div className="cv-task-failure-tools">
+                {isLongError && (
+                  <button type="button" data-testid="panel-error-expand" aria-expanded={errorExpanded} onClick={() => setErrorExpanded(v => !v)}>
+                    {errorExpanded ? <><ChevronUp size={12} aria-hidden="true" />收起完整错误</> : <><ChevronDown size={12} aria-hidden="true" />展开完整错误</>}
+                  </button>
+                )}
+                <button type="button" data-testid="panel-copy-error" aria-label="复制错误信息" onClick={() => copyCanvasText(errorDisplayText, setErrorCopied)}>
+                  {errorCopied ? <><Check size={12} aria-hidden="true" />已复制错误信息</> : <><Copy size={12} aria-hidden="true" />复制错误信息</>}
+                </button>
+              </div>
+              {failureClass && failureClass.action !== 'none' && (
+                <div className="cv-task-failure-actions">
+                  {failureClass.action === 'regenerate_confirm' && (
+                    <button type="button" className="btn btn-secondary btn-sm" data-testid="panel-failure-action" data-action="regenerate_confirm" disabled={!!disabledReason} onClick={() => setRegenerateConfirm(true)}>
+                      {FAILURE_ACTION_LABELS.regenerate_confirm}
+                    </button>
+                  )}
+                  {failureClass.action === 'edit_params' && (
+                    <button type="button" className="btn btn-secondary btn-sm" data-testid="panel-failure-action" data-action="edit_params" onClick={() => focusFieldSection('ratio')}>
+                      {FAILURE_ACTION_LABELS.edit_params}
+                    </button>
+                  )}
+                  {failureClass.action === 'check_task' && task.id && (
+                    <button type="button" className="btn btn-secondary btn-sm" data-testid="panel-failure-action" data-action="check_task" onClick={() => onOpenTask?.(task)}>
+                      {FAILURE_ACTION_LABELS.check_task}
+                    </button>
+                  )}
+                </div>
+              )}
+              {task.id && (
+                <span className="cv-task-check">
+                  任务 #{task.id} · 可在任务记录中按编号核查
+                  <button type="button" aria-label={`复制任务编号 ${task.id}`} onClick={() => copyCanvasText(String(task.id), setCopied)}>
+                    <Copy size={12} />{copied ? '已复制' : '复制编号'}
+                  </button>
+                </span>
+              )}
+            </div>
+          )}
+          {historical && (
+            <div className="cv-task-failure is-historical" data-testid="panel-historical-failure" data-task-id={historical.taskId}>
+              <strong>{historical.title} · 任务 #{historical.taskId}（非最新任务）</strong>
+              <p className="cv-task-failure-hint">这是从任务中心定位来的历史失败；修正只改节点参数，不会自动生成。</p>
+              {historical.hint && <p className="cv-task-failure-hint">{historical.hint}</p>}
+              {historical.decoded && (
+                <div className="cv-provider-error-hint" data-testid="panel-historical-error-hint" data-hint-code={historical.decoded.code}>
+                  <span className="cv-provider-error-hint-title"><AlertTriangle size={13} aria-hidden="true" />{historical.decoded.title}</span>
+                  <p className="cv-provider-error-hint-text">{historical.decoded.suggestion}</p>
+                  <div className="cv-provider-error-hint-actions">
+                    {historical.decoded.quickFix && (
+                      <button type="button" className="btn btn-secondary btn-sm" data-testid="panel-historical-quickfix" onClick={() => { onChange({ params: { ...params, ...historical.decoded.quickFix.patch } }); focusFieldSection(historical.decoded.targetField) }}>
+                        {historical.decoded.quickFix.label}
+                      </button>
+                    )}
+                    {historical.decoded.targetField && (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => focusFieldSection(historical.decoded.targetField)}>定位参数</button>
+                    )}
+                  </div>
+                </div>
+              )}
+              <p className="cv-task-failure-raw is-clamped">{historical.rawError || '服务端未返回失败原因'}</p>
+              <div className="cv-task-failure-tools">
+                {onOpenTask && <button type="button" onClick={() => onOpenTask({ id: historical.taskId })}>在任务中心查看 #{historical.taskId}</button>}
+                <button type="button" data-testid="panel-historical-dismiss" onClick={clearCanvasFailureFocus}>收起</button>
+              </div>
+            </div>
+          )}
+          {node.upstreamStale && (
+            <div className="cv-stale-notice" role="status">
+              <span>上游已更新：此节点的结果基于旧输入，重新生成成功后标记消失；不会自动生成。</span>
+              {onDismissStale && <button type="button" onClick={onDismissStale}>忽略标记</button>}
+            </div>
+          )}
+          {recovery && (
+            <div className="cv-task-recovery">
+              <span>请核查并关联已有任务，不会重新生成。</span>
+              <label>
+                本地任务编号
+                <input type="number" min="1" inputMode="numeric" value={taskNumber} onChange={e => setTaskNumber(e.target.value)} />
+              </label>
+              <button type="button" disabled={!taskNumber} onClick={() => onLinkTask(taskNumber)}>关联已有任务</button>
+            </div>
+          )}
+          {hasAudioSubtitle && (
+            <div className="cv-pf-buttons cv-audio-subtitle-row" data-testid="panel-audio-subtitle">
+              <a
+                className="btn btn-secondary btn-sm"
+                href={subtitleMeta.download_url}
+                download
+                data-testid="panel-download-subtitle"
+                aria-label={`下载字幕 (${subtitleFormatText})`}
+                onClick={event => {
+                  if (onDownloadSubtitle) {
+                    event.preventDefault()
+                    onDownloadSubtitle()
+                  }
+                }}
+              >
+                <Download size={13} aria-hidden="true" />
+                下载字幕 ({subtitleFormatText})
+              </a>
+            </div>
+          )}
+        </section>
+      )}
+
+      <div className="cv-mobile-params-section">
+        {node.type === 'image' ? (
+          <>
+            <MobileImageParams
+              providerSelectionState={providerSelectionState}
+              capabilitiesReady
+              onProviderChange={handleProviderChange}
+              provider={imageAdapter || 'ark'}
+              model={provider?.capability_model || provider?.model || ''}
+              params={params}
+              onChange={next => onChange({ params: { ...params, ...next } })}
+              references={imageMetadata.references}
+              dimensions={imageDimensions}
+              issues={imageIssues}
+              highlightSection={activeSection}
+            />
+            {imageMetadata.error && (
+              <div className="mp-inline-alert" role="status">
+                <AlertCircle size={13} aria-hidden="true" />
+                <span>{imageMetadata.error}</span>
+              </div>
+            )}
+          </>
+        ) : node.type === 'video' ? (
+          <div className="mp-form" data-testid="mobile-canvas-video-params">
+            <CanvasMobileParamSection sectionKey="provider" title="接口" highlighted={activeSection === 'provider'}>
+              <MobileProviderChips
+                label="视频接口"
+                ariaLabel="节点生成接口"
+                options={providerSelectionState.options}
+                value={providerSelectionState.selectValue}
+                ready
+                staleLabel={providerSelectionState.staleOptionLabel}
+                unavailableReason={providerSelectionState.unavailableReason}
+                getSubtitle={option => (option.provider === 'cupsy' ? 'Seedance 2.5 · Cupsy' : 'Seedance 2.0 / 2.5 · Ark')}
+                onChange={handleProviderChange}
+              />
+            </CanvasMobileParamSection>
+
+            {provider?.models?.length > 0 && (
+              <CanvasMobileParamSection
+                sectionKey="model"
+                title="模型"
+                valueSummary={provider.models.find(m => m.id === model)?.name || model}
+                highlighted={activeSection === 'model'}
+              >
+                <MobileOptionPills
+                  ariaLabel="视频模型"
+                  options={provider.models.map(m => ({ value: m.id, label: m.name }))}
+                  value={model}
+                  layout={provider.models.length > 2 ? 'scrollable' : 'equal'}
+                  onChange={value => setParam('model', value)}
+                />
+                {unsupported && (
+                  <div className="mp-inline-alert" role="status">
+                    <AlertCircle size={13} aria-hidden="true" />
+                    <span>当前接口不支持原模型，请选择受支持的模型；原参数已保留。</span>
+                  </div>
+                )}
+              </CanvasMobileParamSection>
+            )}
+
+            <CanvasMobileParamSection
+              sectionKey="mode"
+              title="生成模式"
+              valueSummary={videoMode === 'keyframe' ? '首尾帧' : '全能参考'}
+              highlighted={activeSection === 'mode'}
+            >
+              <MobileOptionPills
+                ariaLabel="视频生成模式"
+                options={[
+                  { value: 'reference', label: '全能参考' },
+                  { value: 'keyframe', label: '首尾帧' },
+                ]}
+                value={videoMode}
+                layout="equal"
+                onChange={value => setParam('video_mode', value)}
+              />
+            </CanvasMobileParamSection>
+
+            {provider?.provider === 'cupsy' && (
+              <CanvasMobileParamSection
+                sectionKey="taskType"
+                title="任务类型"
+                valueSummary={VIDEO_TASK_TYPE_LABELS[normalizedTaskType]}
+                highlighted={activeSection === 'taskType'}
+              >
+                <MobileOptionPills
+                  ariaLabel="任务类型"
+                  options={[
+                    { value: 'auto', label: VIDEO_TASK_TYPE_LABELS.auto },
+                    { value: 'reference', label: VIDEO_TASK_TYPE_LABELS.reference },
+                    { value: 'edit', label: VIDEO_TASK_TYPE_LABELS.edit },
+                    { value: 'extend', label: VIDEO_TASK_TYPE_LABELS.extend },
+                  ]}
+                  value={normalizedTaskType}
+                  disabled={videoMode === 'keyframe'}
+                  note={videoMode === 'keyframe' ? '仅全能参考模式可用任务类型；切换模式后即可选择' : ''}
+                  layout="equal"
+                  onChange={nextType => {
+                    const normalized = normalizeVideoTaskType(nextType)
+                    onChange({ params: { ...params, omni_reference_task_type: normalized, ...videoTaskTypeChangePatch(model, normalized) } })
+                  }}
+                />
+              </CanvasMobileParamSection>
+            )}
+
+            <CanvasMobileParamSection
+              sectionKey="ratio"
+              title="画幅比例"
+              valueSummary={formatRatioShortLabel(ratio.value)}
+              highlighted={activeSection === 'ratio'}
+            >
+              <MobileRatioGrid
+                ratios={VIDEO_RATIOS}
+                value={ratio.value}
+                disabled={ratio.locked}
+                lockedHint={ratio.locked ? 'Seedance 2.5 首尾帧模式自动保持首帧比例' : ''}
+                ariaLabel="视频画幅"
+                onChange={value => setParam('ratio', value)}
+              />
+              {videoGuardrail && (
+                <div
+                  className={`mp-guardrail ${videoGuardrail.required ? 'is-required' : ''}`}
+                  role="status"
+                  data-testid="video-adaptive-guardrail"
+                  data-severity={videoGuardrail.required ? 'required' : 'advisory'}
+                  data-reason={videoGuardrail.reason}
+                >
+                  <div className="mp-guardrail-head">
+                    <AlertTriangle size={14} aria-hidden="true" />
+                    <span>{videoGuardrail.message}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="mp-guardrail-btn"
+                    data-testid="video-switch-adaptive"
+                    onClick={() => onChange({ params: { ...params, ...(videoGuardrail.patch || { ratio: 'adaptive' }) } })}
+                  >
+                    {videoGuardrail.actionLabel}
+                  </button>
+                </div>
+              )}
+            </CanvasMobileParamSection>
+
+            <CanvasMobileParamSection
+              sectionKey="duration"
+              title="时长"
+              valueSummary={(params.duration ?? 5) === VIDEO_AUTO_DURATION ? '自动' : `${params.duration ?? 5}s`}
+              highlighted={activeSection === 'duration'}
+            >
+              <MobileDurationStrip
+                durations={fixedVideoDurations}
+                value={params.duration ?? 5}
+                includeAuto={videoSupportsAutoDuration}
+                autoLabel="自动"
+                ariaLabel="视频时长"
+                onChange={value => setParam('duration', Number(value))}
+              />
+            </CanvasMobileParamSection>
+
+            <CanvasMobileParamSection
+              sectionKey="resolution"
+              title="分辨率"
+              valueSummary={videoResolutionLabel(videoResolution)}
+              highlighted={activeSection === 'resolution'}
+            >
+              <MobileOptionPills
+                ariaLabel="视频分辨率"
+                options={videoResOptions}
+                value={videoResolution}
+                layout="equal"
+                onChange={value => setParam('resolution', value)}
+              />
+            </CanvasMobileParamSection>
+
+            {(videoOutputFormats.length > 1 || !videoOutputFormats.includes(videoOutputFormat)) && (
+              <CanvasMobileParamSection
+                sectionKey="format"
+                title="输出格式"
+                valueSummary={videoOutputFormatLabel(videoOutputFormat)}
+                highlighted={activeSection === 'format'}
+              >
+                <MobileOptionPills
+                  ariaLabel="视频输出格式"
+                  options={videoFormatOptions}
+                  value={videoOutputFormat}
+                  layout="equal"
+                  onChange={value => setParam('output_format', value)}
+                />
+              </CanvasMobileParamSection>
+            )}
+
+            <CanvasMobileParamSection sectionKey="options" title="附加选项" highlighted={activeSection === 'options'}>
+              <MobileSwitchGrid
+                items={[
+                  {
+                    id: `cv-mobile-video-audio-${node.id}`,
+                    label: '输出音频',
+                    hint: params.generate_audio === false ? '静音视频' : '同步配音/音效',
+                    checked: params.generate_audio === undefined || params.generate_audio === true,
+                    onChange: checked => setParam('generate_audio', checked),
+                  },
+                ]}
+              />
+            </CanvasMobileParamSection>
+
+            {videoParamError && (
+              <div className="mp-inline-alert" role="status" data-testid="video-param-issue">
+                <AlertCircle size={13} aria-hidden="true" />
+                <span>{videoParamError}；原参数已保留，请重新选择受支持的参数。</span>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="mp-form" data-testid="mobile-canvas-audio-params">
+            <CanvasMobileParamSection sectionKey="provider" title="接口" highlighted={activeSection === 'provider'}>
+              <MobileProviderChips
+                label="音频接口"
+                ariaLabel="节点生成接口"
+                options={providerSelectionState.options}
+                value={providerSelectionState.selectValue}
+                ready
+                staleLabel={providerSelectionState.staleOptionLabel}
+                unavailableReason={providerSelectionState.unavailableReason}
+                getSubtitle={option => audioModelLabel(option.model || CUPSY_AUDIO_MODELS[0])}
+                onChange={handleProviderChange}
+              />
+            </CanvasMobileParamSection>
+
+            <CanvasMobileParamSection
+              sectionKey="model"
+              title="模型"
+              valueSummary={audioModelLabel(audioParams.model)}
+              highlighted={activeSection === 'model'}
+            >
+              <MobileOptionPills
+                ariaLabel="音频模型"
+                options={audioModelOptions.map(m => ({ value: m.id, label: m.name }))}
+                value={audioParams.model}
+                layout="equal"
+                onChange={value => setParam('model', value)}
+              />
+            </CanvasMobileParamSection>
+
+            <CanvasMobileParamSection
+              sectionKey="speaker"
+              title="预设声线"
+              valueSummary={audioSpeakerLabel}
+              highlighted={activeSection === 'speaker'}
+            >
+              <MobileOptionPills
+                ariaLabel="音频预设声线"
+                options={AUDIO_SPEAKERS}
+                value={audioParams.speaker}
+                layout="scrollable"
+                onChange={value => setParam('speaker', value)}
+              />
+            </CanvasMobileParamSection>
+
+            <CanvasMobileParamSection
+              sectionKey="format"
+              title="输出格式"
+              valueSummary={AUDIO_OUTPUT_FORMATS.find(item => item.value === audioParams.output_format)?.label || String(audioParams.output_format).toUpperCase()}
+              highlighted={activeSection === 'format'}
+            >
+              <MobileOptionPills
+                ariaLabel="音频格式"
+                options={audioFormatList}
+                value={audioParams.output_format}
+                note={audioParams.output_format === 'pcm' ? 'PCM 原始音频不支持浏览器直接播放，生成后请下载使用' : ''}
+                layout={audioFormatList.length > 3 ? 'grid2' : 'equal'}
+                onChange={nextFormat => onChange({
+                  params: {
+                    ...params,
+                    output_format: nextFormat,
+                    ...(isSeedAudio15 && nextFormat === 'ogg_opus' ? { sample_rate: 48000 } : {}),
+                  },
+                })}
+              />
+            </CanvasMobileParamSection>
+
+            <CanvasMobileParamSection
+              sectionKey="sampleRate"
+              title="采样率"
+              valueSummary={formatAudioSampleRateShort(audioParams.sample_rate)}
+              highlighted={activeSection === 'sampleRate'}
+            >
+              <MobileOptionPills
+                ariaLabel="音频采样率"
+                options={audioSampleRates.map(rate => ({ value: rate, label: formatAudioSampleRateShort(rate) }))}
+                value={Number(audioParams.sample_rate)}
+                disabled={audioOggLocked}
+                note={audioOggLocked ? 'Seed Audio 1.5 的 OGG Opus 固定使用 48 kHz' : ''}
+                layout={audioSampleRates.length === 1 ? 'equal' : 'grid3'}
+                onChange={rate => setParam('sample_rate', Number(rate))}
+              />
+            </CanvasMobileParamSection>
+
+            <CanvasMobileParamSection sectionKey="options" title="附加选项" highlighted={activeSection === 'options'}>
+              <MobileSwitchGrid
+                items={[
+                  {
+                    id: `cv-mobile-audio-sub-${node.id}`,
+                    label: '生成字幕',
+                    hint: audioParams.enable_subtitle ? '输出时间轴字幕' : '仅音频',
+                    checked: audioParams.enable_subtitle === true,
+                    onChange: checked => setParam('enable_subtitle', checked),
+                  },
+                ]}
+              />
+              {isSeedAudio15 && audioParams.enable_subtitle === true && (
+                <div className="mp-sub-field">
+                  <div className="mp-section-head">
+                    <span className="mp-section-title">字幕格式</span>
+                    <span className="mp-section-summary">{String(audioParams.subtitle_format || 'srt').toUpperCase()}</span>
+                  </div>
+                  <MobileOptionPills
+                    ariaLabel="字幕格式"
+                    options={AUDIO_SUBTITLE_FORMATS}
+                    value={audioParams.subtitle_format}
+                    layout="equal"
+                    onChange={value => setParam('subtitle_format', value)}
+                  />
+                </div>
+              )}
+              <p className="mp-field-note" data-testid="audio-model-note">
+                {isSeedAudio15
+                  ? '时长由内容决定，最长 360 秒。支持 1 张图片，或最多 6 段音频/声线 + 1 段视频对轨。'
+                  : '时长由内容决定，最长 120 秒。预设声线不能与图片参考同时使用。'}
+              </p>
+              {(audioIssue || audioPromptIssue) && (
+                <div className="mp-inline-alert" role="status" data-testid="audio-param-issue">
+                  <AlertCircle size={13} aria-hidden="true" />
+                  <span>{audioIssue || audioPromptIssue}</span>
+                </div>
+              )}
+            </CanvasMobileParamSection>
+          </div>
+        )}
+      </div>
+
+      <section
+        data-param-section="references"
+        className={`cv-mobile-param-group cv-mobile-refs-section ${activeSection === 'references' ? 'is-highlighted' : ''}`}
+        aria-label="参考素材"
+      >
+        <div className="cv-mobile-refs-head">
+          <span className="cv-mobile-param-group-head">参考{inputAssets.length ? `（${inputAssets.length}）` : ''}</span>
+          <div className="cv-mobile-refs-head-actions">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onAddReference}>
+              <Plus size={14} aria-hidden="true" />
+              添加参考
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onUpload}>
+              <Upload size={14} aria-hidden="true" />
+              上传
+            </button>
+          </div>
+        </div>
+        {inputAssets.length > 0 ? (
+          <ReferenceThumbnails
+            assets={inputAssets}
+            frames={frames}
+            onReorder={onReorderReferences}
+            onRemove={onRemoveReference}
+            onPreview={onPreviewReference}
+          />
+        ) : (
+          <p className="mp-field-note">点击「添加参考」选择画布节点或素材库文件</p>
+        )}
+        {portWarnings.length > 0 && (
+          <div className="cv-reference-warning cv-port-limit" role="status" data-testid="reference-over-limit">
+            <span>{portWarnings.join('；')}。超出的参考已标红，生成已禁用；不会自动删除。</span>
+            {overLimitCount > 0 && onRemoveOverLimit && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={onRemoveOverLimit}>
+                移除超出的 {overLimitCount} 个参考
+              </button>
+            )}
+          </div>
+        )}
+        {node.referenceGroups?.map(group => <small key={group.id}>旧素材组：{group.title}</small>)}
+        {node.type === 'video' && params.video_mode === 'keyframe' && frames.issues.length > 0 && (
+          <div className="cv-panel-frames">
+            {frames.issues.map(issue => <span key={issue} role="status">{issue}</span>)}
+          </div>
+        )}
+        {(inputAssets.length > 0 || onOrganizeGroup) && (
+          <div className="cv-mobile-refs-footer">
+            {onOrganizeGroup && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={onOrganizeGroup}>
+                <LayoutGrid size={14} aria-hidden="true" />
+                整理首尾帧组
+              </button>
+            )}
+            {inputAssets.length > 0 && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={onClearReferences}>
+                <Trash2 size={14} aria-hidden="true" />
+                清空所有参考
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+
+      {regenerateConfirm && (
+        <ConfirmDialog
+          className="canvas-studio-confirm"
+          title="确认重新生成？"
+          danger
+          confirmLabel="确认重新生成（会再次计费）"
+          onClose={() => setRegenerateConfirm(false)}
+          onConfirm={() => { setRegenerateConfirm(false); onGenerate() }}
+        >
+          <p>{failureClass?.hint || '上次生成失败。'}</p>
+          <p>重新生成会按当前提示词与参数<strong>提交新任务并再次计费</strong>；不会自动重试。</p>
+        </ConfirmDialog>
+      )}
+    </div>
+  )
 }
 export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeaveRef }) {
   const [sidebarRename,setSidebarRename]=useState(null)
@@ -290,6 +1140,10 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   isMobileRef.current = isMobile
   const [mobileView, setMobileView] = useState('canvas')
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false)
+  const [mobileFocusSection, setMobileFocusSection] = useState('')
+  const [hasMobileHeaderSlot, setHasMobileHeaderSlot] = useState(() =>
+    typeof document !== 'undefined' && Boolean(document.getElementById(MOBILE_HEADER_SLOT_ID))
+  )
   const [mobileProjectsOpen, setMobileProjectsOpen] = useState(false)
   const [mobileAddOpen, setMobileAddOpen] = useState(false)
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
@@ -309,13 +1163,21 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     if (!isMobile) {
       setMobileView('canvas')
       setMobileSheetOpen(false)
+      setMobileFocusSection('')
       setMobileProjectsOpen(false)
       setMobileAddOpen(false)
       setMobileMoreOpen(false)
       setMobileTasksOpen(false)
       setMobileTitleOpen(false)
       setMobileRefTarget(null)
+      setHasMobileHeaderSlot(false)
+      return undefined
     }
+    if (typeof document === 'undefined') return undefined
+    const syncSlot = () => setHasMobileHeaderSlot(Boolean(document.getElementById(MOBILE_HEADER_SLOT_ID)))
+    syncSlot()
+    window.addEventListener(MOBILE_HEADER_SLOT_EVENT, syncSlot)
+    return () => window.removeEventListener(MOBILE_HEADER_SLOT_EVENT, syncSlot)
   }, [isMobile])
   useEffect(() => {
     if (!isTablet) setTabletPropsOpen(false)
@@ -2580,6 +3442,51 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   }
   const canUndoCanvas = Boolean(editHistory.current.past.length && !ioCount && !busy && !conflict)
   const canRedoCanvas = Boolean(editHistory.current.future.length && !ioCount && !busy && !conflict)
+  const selectedResolvedPrompt = selectedNode ? (inputMap.get(selectedNode.id)?.prompt || String(selectedNode.text || '').trim()) : ''
+  const mobileGenerateDisabledReason = selectedGen.disabledReason || (selectedGenerationNode && !selectedResolvedPrompt ? '请先输入提示词' : '')
+  const selectedMobileMentionRebind = selectedNode
+    ? (mentionNotice?.nodeId === selectedNode.id && mentionNotice.key === JSON.stringify(selectedNode.referenceMentions || {})
+      ? mentionNotice.text
+      : positionalMentionRebinds(selectedNode, selectedAssets).map(item => `${item.token} 已改为指向 ${item.name}`).join('；'))
+    : ''
+  const selectedMobilePromptIssue = promptEditor?.mentionError || promptEditor?.mentionIssues?.join('；') || ''
+  const activeProjectTitle = projects.find(item => String(item.id) === String(projectId))?.title || ''
+  const openMobileSheet = (sectionKey = '') => {
+    setMobileFocusSection(typeof sectionKey === 'string' ? sectionKey : '')
+    setMobileSheetOpen(true)
+  }
+  const closeMobileSheet = () => {
+    setMobileSheetOpen(false)
+    setMobileFocusSection('')
+  }
+  const mobileHeaderControls = isMobile ? (
+    <>
+      <button type="button" className="cv-mobile-top-btn cv-mobile-projects-btn" data-testid="mobile-canvas-projects-btn" aria-label="项目与画布" onClick={()=>setMobileProjectsOpen(true)}>
+        <FolderKanban size={15} aria-hidden="true"/>
+        <span>项目</span>
+      </button>
+      <button type="button" className="cv-mobile-title-btn" data-testid="mobile-canvas-title-btn" aria-label={`画布名称：${title||'未命名画布'}，${saveState}，点击查看或改名`} title={title||'未命名画布'} onClick={()=>{setMobileTitleDraft(title||'');setMobileTitleOpen(true)}}>
+        <span className="cv-mobile-title-text">{title||'未命名画布'}</span>
+        <span className={`cv-mobile-title-caption ${saveState==='保存失败'?'is-error':''}`} data-testid="mobile-canvas-save-state">
+          {(saveState==='未保存'||saveState==='保存中…'||saveState==='保存失败')&&<span className={`cv-mobile-save-dot ${saveState==='保存失败'?'is-error':''}`} aria-hidden="true"/>}
+          {activeProjectTitle&&<span className="cv-mobile-title-caption-text">{activeProjectTitle}</span>}
+          <span className="cv-mobile-title-caption-state">{activeProjectTitle?`· ${saveState}`:saveState}</span>
+        </span>
+      </button>
+      {/* MOB-M4: 画布|列表 segmented switch (one toggle button, both options visible; testid kept for the M1-era specs). */}
+      <button type="button" className="cv-mobile-view-seg" data-testid="mobile-canvas-view-toggle" aria-pressed={mobileView==='list'} aria-label={mobileView==='list'?'切换到画布视图':'切换到节点列表视图'} onClick={()=>setMobileView(v=>v==='list'?'canvas':'list')}>
+        <span className={mobileView==='canvas'?'is-active':''}>画布</span>
+        <span className={mobileView==='list'?'is-active':''}>列表</span>
+      </button>
+      <button type="button" className="cv-mobile-top-btn is-icon" data-testid="mobile-canvas-undo-btn" aria-label={undoDescription?`撤销：${undoDescription}`:'撤销画布编辑'} title={undoDescription?`撤销：${undoDescription}`:'撤销'} disabled={!canUndoCanvas} onClick={()=>travelHistory()}>
+        <Undo2 size={16} aria-hidden="true"/>
+      </button>
+      <button type="button" className="cv-mobile-top-btn is-icon" data-testid="mobile-canvas-more-btn" aria-label="更多画布操作" onClick={()=>setMobileMoreOpen(true)}>
+        <MoreHorizontal size={16} aria-hidden="true"/>
+        {taskBadge>0&&<span className="cv-mobile-top-badge" aria-label={`${taskBadge} 个进行中任务`}>{taskBadge>99?'99+':taskBadge}</span>}
+      </button>
+    </>
+  ) : null
   const commitMobileTitle = () => {
     const trimmed = mobileTitleDraft.trim() || '未命名画布'
     if (trimmed !== titleRef.current) {
@@ -2592,7 +3499,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     }
     setMobileTitleOpen(false)
   }
-  return <section className={`canvas-studio ${isMobile ? 'is-mobile-layout' : isTablet ? 'is-tablet-layout' : ''}`} aria-label="创作画布">
+  return <section className={`canvas-studio ${isMobile ? `is-mobile-layout${hasMobileHeaderSlot ? ' has-header-slot' : ''}` : isTablet ? 'is-tablet-layout' : ''}`} aria-label="创作画布">
     <div className="cv-layout">
     {/* MOB-M3-TABLET-CANVAS-20261203: on tablets the shell rail owns the left edge — the canvas rail moves into the
         floating panel as a tab strip, opened from the topbar 「项目与画布」 button (no double side rail). */}
@@ -2600,29 +3507,17 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
      {!isMobile && rail.panel && <CanvasRailPanel id={rail.panel} pinned={effectiveRailPinned} autoFocus={rail.autoFocus} onFocused={rail.consumeFocus} onClose={isTablet?closeTabletPanel:rail.close} onTogglePin={togglePin} pinDisabledReason={isTablet?'平板视图下弹出面板以浮层显示':pinRefusal()} onWidth={setRailPanelPx} hidePin={isTablet} tabs={isTablet?<CanvasRail orientation="horizontal" active={rail.panel} onToggle={id=>rail.open(id)} onCharacters={()=>{rail.close();openLibrary('__browse__','characters')}} onShortcuts={()=>{rail.close();setShortcutsOpen(true)}} badges={{tasks:taskBadge}}/>:null}>{rail.panel==='project'?<CanvasProjectPanel edges={doc.edges} groups={doc.groups||[]} onLocateGroup={locateGroup} onRenameGroup={renameGroup} onUngroup={ungroup} navigationError={error} projects={projects} projectId={projectId} workflows={workflows} workflow={workflow} nodes={doc.nodes} selected={selected} selectedIds={interaction.selectedIds} disabled={loading||busy||ioCount>0||generationCount>0} onProject={chooseProject} onWorkflow={chooseWorkflow} onNewProject={requestNewProject} onNewWorkflow={()=>newWorkflow({focusTitle:true})} onDuplicateWorkflow={duplicateWorkflow} onRenameProject={()=>{setError('');setRenameMode('rename');setRenameDraft(projects.find(item=>String(item.id)===String(projectId))?.title || '')}} onRenameProjectDirect={renameSidebarProject} onRenameWorkflow={renameSidebarWorkflow} onLibrary={()=>openLibrary('__browse__')} onCharacters={()=>openLibrary('__browse__','characters')} onLocate={locateNode} onSelect={locateNode} onCopy={copyNode} onDelete={deleteNode} onRating={(id,rating)=>patchNode(id,{rating})} onToggleFinalized={toggleNodeFinalized} onAddAssets={addProjectAssets} ioBusy={ioCount>0} onRenameNode={node=>{setSelected(node.id);setSidebarRename({id:node.id,title:node.title})}} onDeleteProject={()=>setDeletion({kind:'project',id:projectId,title:projects.find(p=>p.id===projectId)?.title || '当前项目'})} onBulkDeleteProjects={handleBulkDeleteProjects} onDeleteWorkflow={(target=workflow)=>target&&setDeletion({kind:'workflow',id:target.id,title:String(target.id)===String(workflow?.id)?title:target.title})} onPendingDeletions={()=>save().then(()=>setPendingDeletions(true)).catch(showError)} assetRefresh={assetRefresh} mediaRefresh={mediaRefresh} referenceTarget={interaction.selectedIds.length===1&&['image','video','audio'].includes(selectedNode?.type)?{id:selectedNode.id,title:selectedNode.title}:null} onAddReference={(assets,kinds)=>{const target=interaction.selectedIds.length===1?interaction.selectedIds[0]:null;if(!target)throw new Error('请先选择一个生成节点');return addProjectReferences(assets,kinds,target)}} revealMedia={revealMedia} uploadFolder={uploadFolder} onUploadFolder={setUploadFolder}/>:rail.panel==='assets'?<CanvasAssetPanel edges={doc.edges} groups={doc.groups||[]} onLocateGroup={locateGroup} onRenameGroup={renameGroup} onUngroup={ungroup} navigationError={error} projects={projects} projectId={projectId} workflows={workflows} workflow={workflow} nodes={doc.nodes} selected={selected} selectedIds={interaction.selectedIds} disabled={loading||busy||ioCount>0||generationCount>0} onProject={chooseProject} onWorkflow={chooseWorkflow} onNewProject={requestNewProject} onNewWorkflow={()=>newWorkflow({focusTitle:true})} onRenameProject={()=>{setError('');setRenameMode('rename');setRenameDraft(projects.find(item=>String(item.id)===String(projectId))?.title || '')}} onRenameProjectDirect={renameSidebarProject} onRenameWorkflow={renameSidebarWorkflow} onLibrary={()=>openLibrary('__browse__')} onCharacters={()=>openLibrary('__browse__','characters')} onLocate={locateNode} onSelect={locateNode} onCopy={copyNode} onDelete={deleteNode} onRating={(id,rating)=>patchNode(id,{rating})} onAddAssets={addProjectAssets} ioBusy={ioCount>0} onRenameNode={node=>{setSelected(node.id);setSidebarRename({id:node.id,title:node.title})}} onDeleteProject={()=>setDeletion({kind:'project',id:projectId,title:projects.find(p=>p.id===projectId)?.title || '当前项目'})} onBulkDeleteProjects={handleBulkDeleteProjects} onDeleteWorkflow={(target=workflow)=>target&&setDeletion({kind:'workflow',id:target.id,title:String(target.id)===String(workflow?.id)?title:target.title})} onPendingDeletions={()=>save().then(()=>setPendingDeletions(true)).catch(showError)} assetRefresh={assetRefresh} mediaRefresh={mediaRefresh} referenceTarget={interaction.selectedIds.length===1&&['image','video','audio'].includes(selectedNode?.type)?{id:selectedNode.id,title:selectedNode.title}:null} onAddReference={(assets,kinds)=>{const target=interaction.selectedIds.length===1?interaction.selectedIds[0]:null;if(!target)throw new Error('请先选择一个生成节点');return addProjectReferences(assets,kinds,target)}} revealMedia={revealMedia} uploadFolder={uploadFolder} onUploadFolder={setUploadFolder} onBeforeDelete={flushBeforeLibraryDelete} onDeleted={afterLibraryDelete}/>:rail.panel==='prompts'?<CanvasPromptPanel onInsert={insertLibraryPrompt} insertDisabledReason={promptTarget?'':'请先选中一个生成节点'} targetLabel={promptTarget?.title||''} selectedPromptText={promptTarget?.text||''}/>:<CanvasTaskPanel nodes={doc.nodes} onLocate={id=>locateNode(id)} onCancelTask={cancelNodeTask} cancellingTaskIds={cancellingTasks} onUnhandled={message=>notify?.(message,'info')}/>}</CanvasRailPanel>}
      <div className={isTablet && tabletPropsOpen ? 'cv-main is-tablet-props-open' : 'cv-main'} style={isMobile?{'--cv-mobile-cover':`${mobileCardHeight}px`}:rail.panel&&!effectiveRailPinned?{'--cv-float-panel':`${Math.round(railPanelPx||railPanelDefaultWidth(panelPrefs.viewportWidth))}px`}:undefined}>
     {isMobile ? (
-      <header className="cv-topbar cv-mobile-topbar">
-        <button type="button" className="cv-mobile-top-btn" data-testid="mobile-canvas-projects-btn" aria-label="项目与画布" onClick={()=>setMobileProjectsOpen(true)}>
-          <FolderKanban size={15} aria-hidden="true"/>
-          <span>项目</span>
-        </button>
-        <button type="button" className="cv-mobile-title-btn" data-testid="mobile-canvas-title-btn" aria-label={`画布名称：${title||'未命名画布'}，${saveState}，点击查看或改名`} title={title||'未命名画布'} onClick={()=>{setMobileTitleDraft(title||'');setMobileTitleOpen(true)}}>
-          <span className="cv-mobile-title-text">{title||'未命名画布'}</span>
-          <span className={`cv-mobile-title-caption ${saveState==='保存失败'?'is-error':''}`} data-testid="mobile-canvas-save-state">
-            {(saveState==='未保存'||saveState==='保存中…'||saveState==='保存失败')&&<span className={`cv-mobile-save-dot ${saveState==='保存失败'?'is-error':''}`} aria-hidden="true"/>}
-            {projects.find(item=>String(item.id)===String(projectId))?.title&&<span className="cv-mobile-title-caption-text">{projects.find(item=>String(item.id)===String(projectId))?.title}</span>}
-            <span className="cv-mobile-title-caption-state">{projects.find(item=>String(item.id)===String(projectId))?.title?`· ${saveState}`:saveState}</span>
-          </span>
-        </button>
-        {/* MOB-M4: 画布|列表 segmented switch (one toggle button, both options visible; testid kept for the M1-era specs). */}
-        <button type="button" className="cv-mobile-view-seg" data-testid="mobile-canvas-view-toggle" aria-pressed={mobileView==='list'} aria-label={mobileView==='list'?'切换到画布视图':'切换到节点列表视图'} onClick={()=>setMobileView(v=>v==='list'?'canvas':'list')}>
-          <span className={mobileView==='canvas'?'is-active':''}>画布</span>
-          <span className={mobileView==='list'?'is-active':''}>列表</span>
-        </button>
-        <button type="button" className="cv-mobile-top-btn is-icon" data-testid="mobile-canvas-more-btn" aria-label="更多画布操作" onClick={()=>setMobileMoreOpen(true)}>
-          <MoreHorizontal size={16} aria-hidden="true"/>
-          {taskBadge>0&&<span className="cv-mobile-top-badge" aria-label={`${taskBadge} 个进行中任务`}>{taskBadge>99?'99+':taskBadge}</span>}
-        </button>
-      </header>
+      hasMobileHeaderSlot ? (
+        <MobileHeaderSlot active={isMobile}>
+          <div className="cv-mobile-header-actions" data-testid="mobile-canvas-header-actions">
+            {mobileHeaderControls}
+          </div>
+        </MobileHeaderSlot>
+      ) : (
+        <header className="cv-topbar cv-mobile-topbar">
+          {mobileHeaderControls}
+        </header>
+      )
     ) : (
       <header className="cv-topbar">{isTablet && <button ref={tabletPanelsBtnRef} type="button" className={`cv-tablet-panels-btn ${rail.panel?'is-active':''}`} data-canvas-rail-toggle="" data-testid="tablet-canvas-panels-btn" aria-label={rail.panel?'收起项目与画布面板':'展开项目与画布面板'} title="项目、画布、素材、提示词与任务" aria-expanded={!!rail.panel} onClick={toggleTabletPanel}><FolderKanban size={18} aria-hidden="true"/></button>}{workflow && <input ref={titleInputRef} className="cv-project-name" aria-label="画布名称" title={title} value={title} onChange={e => { titleRef.current = e.target.value; setTitle(e.target.value); version.current += 1; contentVersion.current += 1; setSaveState('未保存') }} />}<span className="cv-spacer" /><div className="cv-topbar-actions" role="group" aria-label="画布快捷工具"><button type="button" className="cv-topbar-btn" data-testid="topbar-sequence-preview" aria-label="连播预览" title="纯浏览器只读镜头序列连播预览" disabled={loading} onClick={() => setSequencePreviewOpen(true)}><Clapperboard size={14} aria-hidden="true" /><span>连播预览</span></button><button type="button" className="cv-topbar-btn" data-testid="topbar-export-pack" aria-label="导出素材包" title="按镜头顺序导出本场定稿或选中素材包 (ZIP + 镜头表)" disabled={loading || !workflow?.id} onClick={() => save().then(() => setExportPackOpen(true)).catch(showError)}><Package size={14} aria-hidden="true" /><span>导出素材包</span></button><button type="button" className="cv-topbar-btn" data-testid="topbar-cost-ledger" aria-label="费用账本" title="查看本项目费用账本（估算）" disabled={loading} onClick={() => setLedgerOpen(true)}><Receipt size={14} aria-hidden="true" /><span>费用账本</span></button></div>
       {isTablet && <button type="button" className={`cv-tablet-props-btn ${selectedNode||selectionNodes.length>1||panelGroup?'has-selection':''}`} data-testid="tablet-canvas-props-btn" aria-label={tabletPropsOpen?'收起属性面板':'展开属性面板'} aria-expanded={tabletPropsOpen} onClick={()=>setTabletPropsOpen(open=>!open)}><PanelRightOpen size={14} aria-hidden="true"/><span>属性</span></button>}
@@ -2767,15 +3662,16 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
         referenceText={selectedAssets.length ? `${selectedAssets.length} 个参考` : '无参考'}
         chips={mobileEditChips(selectedNode, { gen: selectedGen, provider: selectedNodeProvider })}
         estimate={selectedEstimate}
-        disabledReason={selectedGen.disabledReason}
+        disabledReason={mobileGenerateDisabledReason}
         taskBusy={selectedTaskBusy}
         hasMedia={selectedHasLiveMedia}
         addReferenceDisabled={ioCount > 0 || busy}
         onGenerate={() => requestGenerate(selectedNode.id)}
         onAddReference={() => setMobileRefTarget(selectedNode.id)}
-        onAllParams={() => setMobileSheetOpen(true)}
+        onAllParams={openMobileSheet}
         onMore={event => openNodeMenu(selectedNode.id, event)}
         onPreview={() => openPreview(selectedNode.id)}
+        onClose={() => { setSelectedEdge(null); setSelected(null) }}
       >
         <div ref={mobilePromptHostRef} className="cv-mobile-edit-prompt-host">
           <PromptMentionTextarea
@@ -2801,12 +3697,12 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     {isMobile && (
       <div className="cv-mobile-fabs" data-testid="mobile-canvas-fabs" style={{ bottom: `calc(${mobileView === 'canvas' && !mobileSheetOpen && (selectedNode || selectionNodes.length > 1 || panelGroup) ? mobileCardHeight : 0}px + 12px + var(--safe-bottom, 0px))` }} onPointerDown={e => e.stopPropagation()}>
         {mobileView === 'canvas' && (
-          <>
+          <div className="cv-mobile-fab-cluster">
             <span className="cv-mobile-zoom-tag" data-testid="mobile-canvas-zoom" aria-live="off">{Math.round((view.zoom || 1) * 100)}%</span>
             <button type="button" className="cv-mobile-fab" data-testid="mobile-canvas-fit-btn" aria-label="适应画面" title="适应画面：显示全部节点" disabled={!doc.nodes.length} onClick={fit}>
-              <Maximize2 size={18} aria-hidden="true" />
+              <Maximize2 size={17} aria-hidden="true" />
             </button>
-          </>
+          </div>
         )}
         <button type="button" className="cv-mobile-fab is-primary" data-testid="mobile-canvas-add-btn" aria-label="添加节点或素材" disabled={loading || busy} onClick={() => setMobileAddOpen(true)}>
           <Plus size={22} aria-hidden="true" />
@@ -2855,7 +3751,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     {isMobile && (
       <BottomSheet
         open={mobileSheetOpen && !modalOverlayOpen}
-        onClose={() => setMobileSheetOpen(false)}
+        onClose={closeMobileSheet}
         title={panelGroup ? panelGroup.title : selectionNodes.length > 1 ? `已选 ${selectionNodes.length} 个节点` : (selectedNode?.title || panelContent.label || '节点编辑')}
         subtitle={selectedNode && !panelGroup && selectionNodes.length === 1 ? selectedStatusSummary : ''}
         height="tall"
@@ -2864,7 +3760,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
         headerExtra={selectedNode && !panelGroup && selectionNodes.length === 1 ? (
           <>
             {mobileView === 'list' && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setMobileSheetOpen(false); setMobileView('canvas'); requestAnimationFrame(() => locateNode(selectedNode.id)) }}>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { closeMobileSheet(); setMobileView('canvas'); requestAnimationFrame(() => locateNode(selectedNode.id)) }}>
                 <Crosshair size={14} aria-hidden="true" />
                 定位
               </button>
@@ -2877,7 +3773,18 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
             )}
           </>
         ) : null}
-        footer={panelContent.footer ? <div className="cv-properties-footer cv-mobile-sheet-footer-inner">{panelContent.footer}</div> : null}
+        footer={selectedGenerationNode ? (
+          <div className="cv-properties-footer cv-mobile-sheet-footer-inner">
+            <MobileCanvasGenerateFooter
+              node={selectedNode}
+              estimate={selectedEstimate}
+              disabledReason={mobileGenerateDisabledReason}
+              onGenerate={() => requestGenerate(selectedNode.id)}
+            />
+          </div>
+        ) : panelContent.footer ? (
+          <div className="cv-properties-footer cv-mobile-sheet-footer-inner">{panelContent.footer}</div>
+        ) : null}
       >
         <div className="cv-mobile-props-scope cv-properties" data-panel-node-id={panelContent.nodeId || undefined} data-panel-kind={panelContent.kind}>
           {selectedGenerationNode && (
@@ -2958,7 +3865,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
                   className="btn btn-secondary btn-sm"
                   data-testid="mobile-prompt-add-ref-btn"
                   disabled={ioCount > 0}
-                  onClick={() => { setMobileSheetOpen(false); setMobileRefTarget(selectedNode.id) }}
+                  onClick={() => { closeMobileSheet(); setMobileRefTarget(selectedNode.id) }}
                 >
                   <ImagePlus size={14} aria-hidden="true" />
                   添加参考
@@ -2984,6 +3891,30 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
                   角色卡
                 </button>
               </div>
+              {promptEditor?.characterBusy && (
+                <div className="cv-reference-note" role="status" data-testid="character-busy">
+                  正在导入角色卡“{promptEditor.characterBusy}”的参考素材…
+                </div>
+              )}
+              {promptEditor?.notices?.map(notice => (
+                <div key={notice.id} className="cv-stale-notice" role="status" data-testid="character-notice" data-status={notice.status}>
+                  <span>{notice.text}</span>
+                  {notice.status === 'updated' ? (
+                    <button type="button" disabled={!!promptEditor.characterBusy} onClick={() => promptEditor.syncCharacter(notice.id)}>同步角色卡</button>
+                  ) : (
+                    <button type="button" onClick={() => promptEditor.dismissCharacter(notice.id)}>不再提示</button>
+                  )}
+                </div>
+              ))}
+              {promptEditor?.libraryUnknown && (
+                <div className="cv-reference-note" role="status">无法读取角色卡库，暂不能检查角色卡是否已更新</div>
+              )}
+              {selectedMobilePromptIssue && (
+                <div id={`cv-prompt-issue-${selectedNode.id}`} className="cv-reference-warning" role="alert">{selectedMobilePromptIssue}</div>
+              )}
+              {selectedMobileMentionRebind && (
+                <div className="cv-reference-note" role="status" data-testid="mention-rebind-note">{selectedMobileMentionRebind}（按参考顺序解释，可撤销或重新 @ 选择）</div>
+              )}
             </div>
           )}
           {selectedNode && selectedNode.type === 'asset' && !panelGroup && selectionNodes.length === 1 && (
@@ -3046,7 +3977,50 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
               </label>
             </div>
           )}
-          <div className="cv-properties-body">{panelContent.body}</div>
+          {selectedGenerationNode ? (
+            <MobileCanvasGenerationBody
+              node={selectedNode}
+              provider={selectedNodeProvider}
+              providerOptions={capabilities[selectedNode.type] || []}
+              gen={selectedGen}
+              inputAssets={selectedAssets}
+              resultUnknown={isUnknownResult(selectedNode)}
+              errorMessage={error}
+              subtitleMeta={selectedHasAudioSubtitle ? selectedAudioSubtitleMeta : null}
+              onDownloadSubtitle={selectedHasAudioSubtitle ? () => downloadAudioSubtitle(selectedAudioSubtitleMeta) : null}
+              onChange={patch => nodePatch(selectedNode.id, patch)}
+              onGenerate={() => requestGenerate(selectedNode.id)}
+              onCancelTask={cancelNodeTask}
+              cancellingTaskIds={cancellingTasks}
+              groupRunActive={Boolean(groupRun.owningRun(selectedNode.id))}
+              onOrganizeGroup={selectedNode.type === 'video' && selectedNode.params?.video_mode === 'keyframe' && !doc.groups?.some(group => group.keyframeNodeId === selectedNode.id) ? () => organizeKeyframes(selectedNode.id) : null}
+              onClearReferences={() => clearReferences(selectedNode.id)}
+              onRemoveReference={asset => removeReference(selectedNode.id, asset)}
+              onPreviewReference={openReferencePreview}
+              portWarnings={portMap.get(selectedNode.id)?.warnings || []}
+              overLimitCount={portMap.get(selectedNode.id)?.derived.overLimitCount || 0}
+              onRemoveOverLimit={() => removeOverLimit(selectedNode.id)}
+              onReorderReferences={order => {
+                try {
+                  const before = docRef.current.nodes.find(n => n.id === selectedNode.id)?.text
+                  edit(current => reorderNodeReferences(current, selectedNode.id, order), { description: '调整参考素材顺序并同步提及' })
+                  if (docRef.current.nodes.find(n => n.id === selectedNode.id)?.text !== before) {
+                    notify?.(`已同步更新提示词中的引用（${canvasModifier()}+Z 可撤销）`, 'success')
+                  }
+                } catch (err) {
+                  showError(err)
+                }
+              }}
+              onAddReference={() => { closeMobileSheet(); setMobileRefTarget(selectedNode.id) }}
+              onUpload={() => pickFile(selectedNode.id)}
+              onLinkTask={taskId => linkTask(selectedNode.id, taskId)}
+              onOpenTask={task => openTaskCenter(task, selectedNode.type)}
+              onDismissStale={() => edit(current => clearStale(current, selectedNode.id), { description: '清除“上游已更新”标记' })}
+              focusSection={mobileFocusSection}
+            />
+          ) : (
+            <div className="cv-properties-body">{panelContent.body}</div>
+          )}
         </div>
       </BottomSheet>
     )}
@@ -3289,6 +4263,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
             )}
           </div>
           <div className="cv-mobile-title-sheet-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => { setMobileTitleOpen(false); setMobileProjectsOpen(true) }}>切换项目/画布</button>
             <button type="button" className="btn btn-secondary" onClick={() => setMobileTitleOpen(false)}>取消</button>
             <button type="button" className="btn btn-primary" disabled={!workflow || !mobileTitleDraft.trim()} onClick={commitMobileTitle}>保存名称</button>
           </div>
