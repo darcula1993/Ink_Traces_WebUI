@@ -101,7 +101,12 @@ export default function CanvasMobileNodeList({
               ? 'v1'
               : ''
         const hasLiveMedia = Boolean(node.asset?.url && !deleted && ['image', 'video', 'audio'].includes(kind))
-        const searchHaystack = [node.title, node.text, node.asset?.name].filter(Boolean).join('\n').toLowerCase()
+        const typeLabel = node.type === 'asset' ? `${KIND_LABELS[kind] || ''}素材`
+          : node.type === 'text' ? '文本' : `${KIND_LABELS[node.type] || '节点'}生成`
+        const searchHaystack = [
+          node.title, node.text, node.asset?.name, typeLabel, status.label, finalized && '已定稿',
+          (node.type === 'image' || kind === 'image') && '图像', node.type === 'image' && '图像生成',
+        ].filter(Boolean).join('\n').toLowerCase()
         return {
           node,
           kind,
@@ -112,6 +117,7 @@ export default function CanvasMobileNodeList({
           versionBadge,
           hasLiveMedia,
           searchHaystack,
+          typeLabel,
         }
       }),
     [nodes, isDeleted, isTrashed, isUnknownResult],
@@ -151,7 +157,7 @@ export default function CanvasMobileNodeList({
             className="cv-mobile-list-search"
             data-testid="mobile-list-search"
             aria-label="搜索节点标题或提示词"
-            placeholder="搜索节点标题或提示词…"
+            placeholder="搜索节点、类型、状态或提示词"
             value={searchQuery}
             onChange={event => setSearchQuery(event.target.value)}
           />
@@ -167,7 +173,7 @@ export default function CanvasMobileNodeList({
           )}
         </div>
 
-        <div className="cv-mobile-filter-row" role="group" aria-label="按类型与状态筛选节点">
+        <div className="cv-mobile-filter-row" role="group" aria-label="按类型筛选节点">
           {TYPE_FILTERS.map(item => {
             const active = typeFilter === item.id
             const count = typeCounts[item.id] ?? 0
@@ -185,7 +191,8 @@ export default function CanvasMobileNodeList({
               </button>
             )
           })}
-          <span className="cv-mobile-filter-sep" aria-hidden="true" />
+        </div>
+        <div className="cv-mobile-filter-row is-status" role="group" aria-label="按状态筛选节点">
           {STATUS_FILTERS.map(item => {
             const active = statusFilter === item.id
             return (
@@ -244,15 +251,9 @@ export default function CanvasMobileNodeList({
           </div>
         ) : (
           <ul className="cv-mobile-list-cards">
-            {filtered.map(({ node, kind, deleted, status, finalized, versionBadge, hasLiveMedia }) => {
+            {filtered.map(({ node, kind, deleted, status, finalized, versionBadge, hasLiveMedia, typeLabel: typeBadge }) => {
               const Icon = KIND_ICONS[kind] || FileText
               const isSelected = selectedSet.has(node.id)
-              const typeBadge =
-                node.type === 'asset'
-                  ? `${KIND_LABELS[kind] || '素材'}素材`
-                  : node.type === 'text'
-                    ? '文本'
-                    : `${KIND_LABELS[node.type] || '节点'}生成`
               const promptSummary =
                 node.type === 'asset'
                   ? node.asset?.name && node.asset.name !== node.title

@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.9.0 - 2026-12-13
+
+### Mobile creation and review
+
+- Keep the prompt, reference picker, settings, cost estimate and Generate button together. Model and output options open in a separate panel, with a summary for each setting. Collapse the composer to browse more results.
+- Browse Create and Tasks in matching 80 px rows with 56 × 56 px thumbnails. Wide and tall images keep their full framing. A task with multiple images takes one row and shows the image count.
+- Tap a thumbnail or prompt to review the result full screen. Swipe through images, inspect settings on demand, or tap Reuse to restore the inputs. Generation still requires an explicit action.
+- Play audio directly from the list or tap the waveform for details. Video previews can fall back to the last frame if a thumbnail is unavailable.
+
+### Editing on smaller screens
+
+- The full-screen prompt editor keeps character mentions and editing controls accessible when the keyboard opens. Short landscape screens place results beside the composer.
+- Open references in their own panel. Uploads continue after the panel closes, and the composer shows the selection.
+- Use larger touch targets on the canvas, preview assets from the three-column library, and reach layer tools, usage and Trash from Me.
+- Task details show recovery guidance and can take you to the setting that needs attention. Unknown results retain the possible-charge warning. Tablet previews, task actions and audio controls adapt to short landscape layouts.
+
+### Upgrading from 2.8.0
+
+This release changes the client and documentation. Rebuild and serve the new frontend assets. Server code, package dependencies, configuration and the database schema are unchanged.
+
 ## 2.8.0 - 2026-12-12
 
 Mobile App V3 redesign & real-touch polish release: single-header portal architecture, slimmer unified creation dock with keyboard-safe `@` mentions, full-screen darkroom result viewer with cross-type reference handoff and 8-second trash undo, 3-column album Asset Library, zero-`<select>` opaque touch BottomSheets with swipe physics, responsive Cost Ledger & Me overview, plus 11 interactive fixes verified via real-touch E2E walkthroughs.

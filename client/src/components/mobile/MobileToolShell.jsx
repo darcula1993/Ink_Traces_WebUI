@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { AtSign, ChevronDown, Library, Play, Save, Settings, SlidersHorizontal } from 'lucide-react'
+import { AtSign, ChevronDown, ChevronUp, Library, Play, Save, Settings, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { getMobileGenerateLabel } from './mobileShellHelpers.js'
+import MobileCostButton from './MobileCostButton.jsx'
 import MobileResultStream from './stream/MobileResultStream.jsx'
 import useComposeViewport from './stream/useComposeViewport.js'
 import { findGalleryProps, nextDockCollapsed, STREAM_KIND_LABELS, streamKind } from './stream/streamModel.js'
@@ -43,18 +44,33 @@ export default function MobileToolShell({
   layout = 'phone',
 }) {
   const shellRef = useRef(null)
+  const promptRef = useRef(null)
   const isTablet = layout === 'tablet'
   const [composing, setComposing] = useState(false)
   const [dockCollapsed, setDockCollapsed] = useState(false)
   const lastScrollTop = useRef(0)
+  const manualCollapse = useRef(false)
+  const showDock = useCallback(() => {
+    manualCollapse.current = false
+    setDockCollapsed(false)
+  }, [])
+  const toggleDock = () => {
+    manualCollapse.current = !dockCollapsed
+    setDockCollapsed(!dockCollapsed)
+  }
+  const focusPrompt = () => {
+    showDock()
+    promptRef.current?.querySelector('textarea')?.focus({ preventScroll: true })
+  }
   useComposeViewport(shellRef, composing && !isTablet)
-  useEffect(() => { if (composing) setDockCollapsed(false) }, [composing])
+  useEffect(() => { if (composing) showDock() }, [composing, showDock])
   const onStreamScroll = useCallback(top => {
-    if (isTablet) return
+    if (isTablet || composing) return
     const previousTop = lastScrollTop.current
     lastScrollTop.current = top
+    if (manualCollapse.current) return
     setDockCollapsed(previous => nextDockCollapsed(previous, top, previousTop))
-  }, [isTablet])
+  }, [isTablet, composing])
 
   const gallery = findGalleryProps(resultsView)
   const declaredKind = streamMode || kind || summary?.kind || gallery.mode
@@ -82,13 +98,8 @@ export default function MobileToolShell({
     if (isTablet) return
     if (event.target?.tagName === 'TEXTAREA') setComposing(true)
   }
-  // A tap anywhere on the collapsed dock (except 生成) expands it again.
-  const onDockPointerDown = event => {
-    if (!dockCollapsed) return
-    if (event.target?.closest?.('[data-testid="mobile-generate-button"]')) return
-    setDockCollapsed(false)
-  }
   const onShellKeyDown = event => {
+    if (!event.currentTarget.contains(event.target)) return
     if (composing && event.key === 'Escape' && !event.defaultPrevented) {
       event.preventDefault()
       leaveCompose()
@@ -126,11 +137,31 @@ export default function MobileToolShell({
         onUseAsReference={onUseAsReference}
         notify={notify}
         onScrollTop={isTablet ? undefined : onStreamScroll}
+        onEdit={showDock}
+        onFocusPrompt={focusPrompt}
+        onOpenPromptLibrary={onOpenPromptLibrary}
+        onToggleDock={isTablet ? undefined : toggleDock}
+        collapsed={dockCollapsed}
       />
     </div>
   )
 
-  const quickParamsBar = (
+  const paramsButton = (
+    <button
+      type="button"
+      data-testid="mobile-params-trigger"
+      className={`mobile-params-trigger-btn ${hasParamWarning ? 'has-warning' : ''}`}
+      aria-haspopup="dialog"
+      aria-label={`打开参数设置：${summary?.fullText || '参数'}`}
+      onClick={() => onOpenParams?.('')}
+    >
+      <SlidersHorizontal size={isTablet ? 16 : 19} aria-hidden="true" />
+      <span>{isTablet ? '全部参数' : '设置'}</span>
+      {hasParamWarning && <span className="mobile-params-warn-dot" aria-hidden="true" />}
+    </button>
+  )
+
+  const quickParamsBar = isTablet && (
     <div className="mobile-quick-params-bar" data-testid="mobile-quick-params-bar">
       <div
         className="mobile-quick-params-rail"
@@ -142,6 +173,7 @@ export default function MobileToolShell({
           <button
             key={item.id}
             type="button"
+            data-param={item.id}
             data-testid={item.testId || `mobile-quick-param-${item.id}`}
             aria-label={item.ariaLabel || item.label}
             aria-pressed={item.isToggle ? Boolean(item.active) : undefined}
@@ -149,39 +181,33 @@ export default function MobileToolShell({
             onClick={item.onClick}
           >
             {item.icon && <span className="mobile-quick-pill-icon" aria-hidden="true">{item.icon}</span>}
-            {item.prefix && <span className="mobile-quick-pill-prefix">{item.prefix}</span>}
+            {(item.prefix || (mode === 'image' && item.id === 'resolution')) && (
+              <span className="mobile-quick-pill-prefix">{item.prefix || '分辨率'}</span>
+            )}
             <span className="mobile-quick-pill-label">{item.label}</span>
           </button>
         ))}
       </div>
-      <button
-        type="button"
-        data-testid="mobile-params-trigger"
-        className={`mobile-params-trigger-btn ${hasParamWarning ? 'has-warning' : ''}`}
-        aria-label={`打开参数设置：${summary?.fullText || '参数'}`}
-        onClick={() => onOpenParams?.('')}
-      >
-        <SlidersHorizontal size={14} aria-hidden="true" />
-        <span>{isTablet ? '全部参数' : '参数'}</span>
-        {hasParamWarning && <span className="mobile-params-warn-dot" aria-hidden="true" />}
-      </button>
+      {paramsButton}
     </div>
   )
 
   const actionRow = (
     <div className="mobile-tool-action-row">
-      <button
-        type="button"
-        className="mobile-cost-pill"
-        data-testid="mobile-cost-summary"
+      {!isTablet && (
+        <div className="mts-compose-actions" hidden={dockCollapsed}>
+          {refsSection}
+          {paramsButton}
+        </div>
+      )}
+      <MobileCostButton
+        amount={costAmount}
+        tone={costTone}
+        inline={isTablet}
+        testId="mobile-cost-summary"
         title="点击查看或调整参数与费用明细"
         onClick={() => onOpenParams?.('')}
-      >
-        <span className="mobile-cost-pill-label">预估</span>
-        <span className={`mobile-cost-pill-value ${costTone === 'warn' ? 'is-warn' : costTone === 'muted' ? 'is-muted' : ''}`}>
-          {costAmount}
-        </span>
-      </button>
+      />
       <button
         type="button"
         data-testid="mobile-generate-button"
@@ -190,7 +216,7 @@ export default function MobileToolShell({
         onClick={generate}
         className="btn btn-primary mobile-generate-btn"
       >
-        <Play size={15} aria-hidden="true" />
+        {isTablet ? <Play size={15} aria-hidden="true" /> : <Sparkles size={17} aria-hidden="true" />}
         <span>{generateText}</span>
       </button>
     </div>
@@ -208,7 +234,7 @@ export default function MobileToolShell({
       >
         <div className="mts-tcard" data-testid="mobile-input-dock" role="group" aria-label={`${STREAM_KIND_LABELS[mode]}输入卡`}>
           <div className="mts-tcard-main">
-            <div className="mts-dock-prompt mts-tcard-prompt" data-testid="mobile-dock-prompt">
+            <div ref={promptRef} className="mts-dock-prompt mts-tcard-prompt" data-testid="mobile-dock-prompt">
               {promptSection}
             </div>
             {refsSection && <div className="mts-dock-refs mts-tcard-refs">{refsSection}</div>}
@@ -243,9 +269,12 @@ export default function MobileToolShell({
         data-testid="mobile-input-dock"
         role="group"
         aria-label={`${STREAM_KIND_LABELS[mode]}输入坞`}
-        onPointerDownCapture={onDockPointerDown}
-        title={dockCollapsed ? '点按展开输入坞' : undefined}
       >
+        {dockCollapsed && (
+          <button type="button" className="mts-icon-btn mts-expand-dock" data-testid="mobile-dock-expand" aria-label="展开创作区" onClick={showDock}>
+            <ChevronUp size={20} aria-hidden="true" />
+          </button>
+        )}
         {composing && (
           <header className="mts-compose-head">
             <button type="button" className="mts-icon-btn" data-testid="mobile-compose-close" aria-label="收起编辑" onClick={leaveCompose}>
@@ -301,8 +330,7 @@ export default function MobileToolShell({
         )}
 
         <div className="mts-dock-scroll">
-          {refsSection && <div className="mts-dock-refs">{refsSection}</div>}
-          <div className="mts-dock-prompt" data-testid="mobile-dock-prompt" onFocusCapture={onPromptFocus}>
+          <div ref={promptRef} className="mts-dock-prompt" data-testid="mobile-dock-prompt" onFocusCapture={onPromptFocus}>
             <div className="mts-dock-prompt-inner">
               {promptSection}
             </div>
@@ -316,7 +344,7 @@ export default function MobileToolShell({
                 onMouseDown={event => event.preventDefault()}
                 onClick={onTriggerCharacterMention}
               >
-                <AtSign size={16} aria-hidden="true" />
+                <AtSign size={19} aria-hidden="true" />
               </button>
             )}
           </div>
@@ -324,8 +352,7 @@ export default function MobileToolShell({
         </div>
 
         <div className="mts-dock-bar">
-          {quickParamsBar}
-          {resolvedActionError}
+          {!dockCollapsed && resolvedActionError}
           {actionRow}
         </div>
       </div>

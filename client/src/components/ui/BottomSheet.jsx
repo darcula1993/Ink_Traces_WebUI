@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import useModalFocus, { isTopModal } from './useModalFocus'
+import useKeyboardViewport from './useKeyboardViewport'
 import './bottomSheet.css'
 
 let activeSheetCount = 0
@@ -34,6 +35,7 @@ export default function BottomSheet({
   children,
 }) {
   const sheetRef = useRef(null)
+  const backdropRef = useRef(null)
   const bodyRef = useRef(null)
   const dragRef = useRef(null)
   const backdropDownRef = useRef(false)
@@ -67,6 +69,7 @@ export default function BottomSheet({
   }, [open, rendered])
 
   useModalFocus(sheetRef, open)
+  useKeyboardViewport(backdropRef, rendered)
 
   useEffect(() => {
     if (!open) return undefined
@@ -253,6 +256,7 @@ export default function BottomSheet({
 
   return createPortal(
     <div
+      ref={backdropRef}
       className={`ink-sheet-backdrop ${closing ? 'is-closing' : ''}`.trim()}
       style={backdropStyle}
       data-testid={testId ? `${testId}-backdrop` : undefined}

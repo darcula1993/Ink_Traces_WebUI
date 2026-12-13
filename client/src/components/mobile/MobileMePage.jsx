@@ -7,7 +7,7 @@ import './mobileMePage.css'
 
 // MOB-M1-SHELL-20261203 + MOBILE-APP-V3: 「我的」 page of the phone/tablet shell (scheme A).
 // Top Ink Traces workspace overview card (live enabled providers / trash task count / layer studio shortcut)
-// followed by the three grouped lists; every row opens an existing feature (>=48px touch height).
+// followed by grouped utility rows. On phones each tool has one destination on the page.
 
 // The install prompt can fire before this page is ever shown: capture it once at module load.
 let deferredInstallPrompt = null
@@ -32,18 +32,20 @@ export function isStandaloneDisplay() {
   return mediaMatches('(display-mode: standalone)') || Boolean(globalThis.navigator?.standalone)
 }
 
+const SECTION_NAMES = ['创作工具', '应用与数据', '账户']
+
 export const ME_PAGE_GROUPS = Object.freeze([
   [
-    { id: 'providers', label: '接口管理', hint: '模型端点与密钥配置', icon: KeyRound },
-    { id: 'prompts', label: '提示词库', hint: '浏览、编辑或填入提示词', icon: Library },
-    { id: 'pngInfo', label: 'PNG Info', hint: '读取图片元数据并复用参数', icon: FileSearch },
-    { id: 'ledger', label: '用量与费用', hint: '估算费用账本', icon: ReceiptText },
+    { id: 'providers', label: '接口管理', hint: '模型与密钥', icon: KeyRound },
+    { id: 'prompts', label: '提示词库', hint: '管理常用提示词', icon: Library },
+    { id: 'pngInfo', label: 'PNG Info', hint: '读取图片参数', icon: FileSearch },
+    { id: 'ledger', label: '用量与费用', hint: '查看费用估算', icon: ReceiptText },
+    { id: 'layer', label: '图层工作台', hint: '分解与导出', icon: Layers3 },
   ],
   [
-    { id: 'layer', label: '图层工作台', hint: '上传图片或从结果分解', icon: Layers3 },
-    { id: 'trash', label: '回收站', hint: '已移入回收站的任务', icon: Trash2 },
-    { id: 'display', label: '显示与动效', hint: '跟随系统设置', icon: MonitorCog },
-    { id: 'install', label: '安装到主屏幕', hint: 'PWA', icon: Download },
+    { id: 'trash', label: '回收站', hint: '恢复已移入的任务', icon: Trash2 },
+    { id: 'display', label: '显示与动效', hint: '跟随系统', icon: MonitorCog },
+    { id: 'install', label: '安装到主屏幕', hint: '安装方法', icon: Download },
   ],
   [
     { id: 'logout', label: '退出登录', hint: '', icon: LogOut, danger: true },
@@ -69,15 +71,30 @@ function countAvailableProviders(responses) {
   return names.size
 }
 
-export default function MobileMePage({ onAction, notify }) {
+const OVERVIEW_ACTIONS = [
+  { id: 'providers', label: '接口管理', tabletLabel: '已启用接口', describe: n => `已启用 ${n} 个接口` },
+  { id: 'trash', label: '回收站', tabletLabel: '回收站任务', describe: n => `${n} 项任务` },
+  { id: 'layer', label: '图层工作台' },
+]
+const PHONE_GROUPS = ME_PAGE_GROUPS.map(group =>
+  group.filter(item => !OVERVIEW_ACTIONS.some(action => action.id === item.id))
+)
+
+export default function MobileMePage({ onAction, notify, phone = false }) {
   const [displayOpen, setDisplayOpen] = useState(false)
   const [summary, setSummary] = useState({ providers: null, trash: null })
   const [, forceUpdate] = useState(0)
 
   useEffect(() => {
     const listener = () => forceUpdate(value => value + 1)
+    const preferences = ['prefers-reduced-motion: reduce', 'prefers-reduced-transparency: reduce', 'prefers-contrast: more']
+      .map(query => window.matchMedia?.(`(${query})`))
+    preferences.forEach(media => media?.addEventListener?.('change', listener))
     installListeners.add(listener)
-    return () => installListeners.delete(listener)
+    return () => {
+      installListeners.delete(listener)
+      preferences.forEach(media => media?.removeEventListener?.('change', listener))
+    }
   }, [])
 
   // Read-only workspace overview stats: enabled providers + trashed tasks (fails softly).
@@ -132,9 +149,8 @@ export default function MobileMePage({ onAction, notify }) {
   }
 
   const hintFor = item => {
-    if (item.id === 'install') return installed ? '已安装' : deferredInstallPrompt ? '可安装' : 'PWA'
-    if (item.id === 'providers' && summary.providers !== null) return `已启用 ${summary.providers} 个`
-    if (item.id === 'trash' && summary.trash !== null && summary.trash > 0) return `${summary.trash} 项`
+    if (phone && ['prompts', 'ledger'].includes(item.id)) return ''
+    if (item.id === 'install') return installed ? '已安装' : deferredInstallPrompt ? '可安装' : item.hint
     return item.hint
   }
 
@@ -145,69 +161,73 @@ export default function MobileMePage({ onAction, notify }) {
   return (
     <section className="me-page" data-testid="mobile-me-page" aria-label="我的">
       <div className="me-page-scroll">
-        <div className="me-overview-card" data-testid="me-overview-card" aria-label="工作台概览">
+        <div className="me-overview-card" role="group" data-testid="me-overview-card" aria-label="工作台概览">
           <div className="me-overview-brand">
             <span className="me-overview-mark" aria-hidden="true">
-              <BrandMark size={22} variant="default" />
+              <BrandMark size={30} variant="hero" />
             </span>
             <div className="me-overview-title-group">
               <strong className="me-overview-title">Ink Traces</strong>
-              <span className="me-overview-sub">AI 视觉与音频创作工作台</span>
+              <span className="me-overview-sub">{phone ? '个人工作台' : '图片、视频与音频创作工作台'}</span>
             </div>
+            {phone && (
+              <svg className="me-overview-trace" viewBox="0 0 155 64" fill="none" aria-hidden="true">
+                {Array.from({ length: 12 }, (_, index) => (
+                  <path key={index} stroke="currentColor" strokeWidth=".8" opacity={.5 - index * .035}
+                    d={`M0 ${48 - index * 2}Q36 ${32 + index * 4} 74 32T155 ${14 + index * 3}`} />
+                ))}
+              </svg>
+            )}
           </div>
           <div className="me-overview-grid">
-            <button
-              type="button"
-              className="me-overview-stat"
-              data-testid="me-overview-providers"
-              onClick={() => run('providers')}
-            >
-              <strong className="me-overview-value">{summary.providers === null ? '—' : summary.providers}</strong>
-              <span className="me-overview-label">已启用接口</span>
-            </button>
-            <button
-              type="button"
-              className="me-overview-stat"
-              data-testid="me-overview-trash"
-              onClick={() => run('trash')}
-            >
-              <strong className="me-overview-value">{summary.trash === null ? '—' : summary.trash}</strong>
-              <span className="me-overview-label">回收站任务</span>
-            </button>
-            <button
-              type="button"
-              className="me-overview-stat is-action"
-              data-testid="me-overview-layer"
-              onClick={() => run('layer')}
-            >
-              <strong className="me-overview-value"><Layers3 size={17} aria-hidden="true" /></strong>
-              <span className="me-overview-label">图层工作台</span>
-            </button>
-          </div>
-        </div>
-
-        {ME_PAGE_GROUPS.map((group, index) => (
-          <div className="me-group" role="list" key={index}>
-            {group.map(item => {
-              const Icon = item.icon
-              const hint = hintFor(item)
+            {OVERVIEW_ACTIONS.map(({ id, label, tabletLabel, describe }) => {
+              const value = summary[id] ?? '—'
               return (
                 <button
-                  key={item.id}
                   type="button"
-                  role="listitem"
-                  data-testid={`me-item-${item.id}`}
-                  className={`me-row ${item.danger ? 'is-danger' : ''}`}
-                  onClick={() => run(item.id)}
+                  key={id}
+                  className={`me-overview-stat${describe ? '' : ' is-action'}`}
+                  data-testid={phone ? `me-item-${id}` : `me-overview-${id}`}
+                  aria-label={describe ? `${label}，${describe(value)}` : label}
+                  onClick={() => run(id)}
                 >
-                  <span className="me-row-icon" aria-hidden="true"><Icon size={17} /></span>
-                  <span className="me-row-label">{item.label}</span>
-                  {hint && <span className="me-row-hint">{hint}</span>}
-                  {!item.danger && <ChevronRight size={16} className="me-row-chevron" aria-hidden="true" />}
+                  <strong className="me-overview-value" data-testid={phone ? `me-overview-${id}` : undefined}>
+                    {describe ? value : <Layers3 size={20} aria-hidden="true" />}
+                  </strong>
+                  <span className="me-overview-label">
+                    {phone ? label : (tabletLabel || label)}
+                  </span>
                 </button>
               )
             })}
           </div>
+        </div>
+
+        {(phone ? PHONE_GROUPS : ME_PAGE_GROUPS).map((group, index) => (
+          <section className="me-section" key={SECTION_NAMES[index]}>
+            <h2 className={group[0].danger ? 'sr-only' : 'me-section-title'}>{SECTION_NAMES[index]}</h2>
+            <ul className="me-group" aria-label={SECTION_NAMES[index]}>
+              {group.map(item => {
+                const Icon = item.icon
+                const hint = hintFor(item)
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      data-testid={`me-item-${item.id}`}
+                      className={`me-row ${item.danger ? 'is-danger' : ''}`}
+                      onClick={() => run(item.id)}
+                    >
+                      <span className="me-row-icon" aria-hidden="true"><Icon size={19} /></span>
+                      <span className="me-row-label">{item.label}</span>
+                      {hint && <span className="me-row-hint">{hint}</span>}
+                      {!item.danger && <ChevronRight size={16} className="me-row-chevron" aria-hidden="true" />}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
         ))}
       </div>
       <BottomSheet
@@ -224,7 +244,7 @@ export default function MobileMePage({ onAction, notify }) {
           <div><dt>降低透明度</dt><dd>{reducedTransparency ? '已开启（系统）' : '未开启'}</dd></div>
           <div><dt>增强对比度</dt><dd>{highContrast ? '已开启（系统）' : '未开启'}</dd></div>
         </dl>
-        <p className="me-display-note">开机启幕、代码雨和过渡动画会跟随系统「减少动态效果」；浮层玻璃会跟随「降低透明度」。请在系统的辅助功能设置中修改。</p>
+        <p className="me-display-note">启幕、代码雨和过渡动画跟随系统的「减少动态效果」设置。浮层透明度跟随「降低透明度」设置。可在设备的辅助功能中修改。</p>
       </BottomSheet>
     </section>
   )

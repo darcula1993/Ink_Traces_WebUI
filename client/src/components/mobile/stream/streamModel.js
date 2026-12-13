@@ -3,6 +3,7 @@
 // here fetches, submits or retries a task.
 import React from 'react'
 import { ACTIVE_STATUSES, serverItem } from '../../gallery/taskModel.js'
+import { mobileModelName } from '../mobileShellHelpers.js'
 
 export const STREAM_PAGE_SIZE = 30
 export const STREAM_POLL_DELAY = 4000
@@ -89,15 +90,6 @@ export function swipeDirection(dx, dy, threshold = 48) {
   return dx < 0 ? 1 : -1
 }
 
-// visualViewport → the box the compose page must occupy so its bottom row sits on the keyboard.
-export function composeViewportBox(vv, innerHeight) {
-  if (!vv || !Number.isFinite(vv.height) || vv.height <= 0) return null
-  const top = Math.max(0, Math.round(vv.offsetTop || 0))
-  const height = Math.round(vv.height)
-  const keyboard = Number.isFinite(innerHeight) ? Math.max(0, Math.round(innerHeight - height - top)) : 0
-  return { top, height, keyboard }
-}
-
 // Deterministic pseudo-waveform bar heights (0..1) for the compact audio row; no audio decoding.
 export function waveformBars(seed, count = 36) {
   let value = (Math.abs(Number(seed) || 1) * 2654435761) % 4294967296
@@ -163,13 +155,28 @@ export function clampZoom(value, min = 1, max = 3) {
   return Math.min(max, Math.max(min, Math.round(num * 100) / 100))
 }
 
+// The image uses object-fit: contain. Do not pan a letterboxed axis past the
+// edges of the visible photo, even when the phone is held sideways.
+export function reviewPan(stage, image, zoom, x, y) {
+  if (!image?.naturalWidth || !image.naturalHeight || !stage || zoom <= 1) return { x: 0, y: 0 }
+  const fit = Math.min(stage.width / image.naturalWidth, stage.height / image.naturalHeight)
+  const clamp = (value, size, viewport) => {
+    const bound = Math.max(0, (size * fit * zoom - viewport) / 2)
+    return bound ? Math.max(-bound, Math.min(bound, value)) : 0
+  }
+  return {
+    x: clamp(x, image.naturalWidth, stage.width),
+    y: clamp(y, image.naturalHeight, stage.height),
+  }
+}
+
 // Compact single-line spec chips for darkroom review metadata bar (model · ratio/resolution/duration).
 export function streamMetaChips(item) {
   if (!item) return []
   const params = item.params || {}
   const chips = []
   const model = params.model || params.model_name || ''
-  if (model) chips.push(String(model))
+  if (model) chips.push(mobileModelName(model))
   const ratio = params.aspect_ratio === 'auto'
     ? '自动'
     : params.aspect_ratio === 'custom'

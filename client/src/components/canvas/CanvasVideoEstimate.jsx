@@ -14,7 +14,7 @@ export function useCanvasEstimate({node,provider,references=[],imageIssue=''}) {
   const result=estimateImageParamsCost({provider,params,references,issue:imageIssue})
   if(!result.known){const reason=`${result.reason}，暂不估价；不代表免费`;return {known:false,text:'费用待估',title:reason,label:`费用待估：${reason}`,testId:'canvas-cost-estimate'}}
   const detail=describeImageEstimate(result.estimate),amount=formatImageUsd(result.estimate.minimumCost)
-  return {known:true,text:`预估 ${amount} USD`,title:detail,label:`预估费用 ${amount} USD。${detail}`,testId:'canvas-cost-estimate'}
+  return {known:true,amount,text:`预估 ${amount} USD`,title:detail,label:`预估费用 ${amount} USD。${detail}`,testId:'canvas-cost-estimate'}
  }
  if(!video)return {known:false,text:'费用待估',title:'暂无音频接口的价格资料，暂不估价；不代表免费',label:undefined,testId:'canvas-cost-estimate'}
  if(!provider||!supported||error){const title=!provider?'项目接口未配置或尚未就绪，暂不估价':!supported?'当前接口不支持此模型，暂不估价':`${error}，暂不估价`;return {known:false,text:'费用待估',title,label:undefined,testId:'canvas-video-estimate'}}
@@ -22,7 +22,8 @@ export function useCanvasEstimate({node,provider,references=[],imageIssue=''}) {
  if(!estimate.known)return {known:false,text:'费用待估',title:'当前分辨率暂无价格资料，暂不估价；不代表免费',label:undefined,testId:'canvas-video-estimate'}
  const output=estimate.minimumOutputSeconds===estimate.maximumOutputSeconds?`${estimate.minimumOutputSeconds}s`:`${estimate.minimumOutputSeconds}–${estimate.maximumOutputSeconds}s`
  const assumptions=[`${model} · ${estimate.width}×${estimate.height} · ${estimate.fps}fps · 输出 ${output}`,estimate.hasVideo?`参考视频 ${estimate.inputVideoSeconds}s${estimate.inputDurationAssumed?'（未知时长按每段5s估算）':''}`:'无参考视频',estimate.ratioAssumed?'Adaptive 按16:9估算':'', '按现有费率估算，非实际扣费'].filter(Boolean).join('；')
- return {known:true,text:`预估 ${formatUsdEstimate(estimate)} USD`,title:assumptions,label:`预估费用 ${formatUsdEstimate(estimate)} USD。${assumptions}`,testId:'canvas-video-estimate'}
+ const amount=formatUsdEstimate(estimate)
+ return {known:true,amount,text:`预估 ${amount} USD`,title:assumptions,label:`预估费用 ${amount} USD。${assumptions}`,testId:'canvas-video-estimate'}
 }
 // Card button tooltip / accessible name: an unknown cost reads "费用未知", never zero.
 export const estimateSpeech=estimate=>estimate.known?estimate.text:'费用未知'

@@ -14,6 +14,7 @@ export { GLOBAL_TASK_TYPE_TABS }
 // the docked detail's 作为参考 / 分解图层.
 export default function GlobalTaskCenter({
   activeType = 'all',
+  activeCount,
   onTypeChange,
   refreshToken,
   onReuseTask,
@@ -43,6 +44,7 @@ export default function GlobalTaskCenter({
           onTypeTabChange={onTypeChange}
           initialView={initialView}
           mobilePage={page}
+          globalActiveCount={activeCount}
           onUseAsReference={onUseAsReference}
           onDecompose={onDecompose}
         />

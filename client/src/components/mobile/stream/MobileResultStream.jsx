@@ -1,9 +1,9 @@
 // MOB-M2-STREAM-20261203 + MOBILE-APP-V3: the result stream above the input dock (spec §4.1, scheme A).
-// Single-image hero framing, platinum code rain for running cards, quick in-card reuse button,
+// Task-sized phone rows, tablet output grids, platinum code rain for running cards, quick in-card reuse button,
 // video posters, compact audio waveform rows, and immediate-trash + 8s undo toast integration.
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
-import { AlertTriangle, Ban, LoaderCircle, Pause, Play, RotateCcw } from 'lucide-react'
+import { AlertTriangle, Ban, ChevronDown, ChevronUp, ImageOff, Library, LoaderCircle, Pause, PencilLine, Play, RotateCcw } from 'lucide-react'
 import CodeRainCanvas from '../../CodeRainCanvas'
 import TaskToast from '../../gallery/TaskToast.jsx'
 import { announceMediaStatusChange } from '../../gallery/taskDeletePreview.js'
@@ -13,45 +13,36 @@ import { formatClock } from '../../gallery/audioRowModel.js'
 import { takeTaskCenterFocus } from '../../../lib/taskCenterLink.js'
 import useResultStream from './useResultStream.js'
 import MobileResultDetail from './MobileResultDetail.jsx'
+import CreationArt from './CreationArt.jsx'
+import { mobileModelName } from '../mobileShellHelpers.js'
 import { STREAM_KIND_LABELS, streamCardState, streamOutputs, waveformBars } from './streamModel.js'
 
 const STREAM_AUDIO_PLAY_EVENT = 'nb:mobile-stream-audio-play'
 
 function modelLabel(item) {
   const params = item.params || {}
-  return params.model || params.model_name || item.provider || ''
+  return mobileModelName(params.model || params.model_name || item.provider)
 }
 
-function CardMeta({ item, state, onFillBack }) {
+function TabletCardMeta({ item, state, children }) {
   const info = taskStatusInfo(item)
-  const canQuickReuse = state === 'done' && Boolean(onFillBack && item?.source)
   return (
     <div className="mts-card-meta">
-      <span className={`mts-kind-dot is-${item.type || 'image'}`} aria-hidden="true" />
-      {modelLabel(item) && <span className="mts-card-model">{modelLabel(item)}</span>}
-      <span className="mts-card-prompt" title={item.prompt}>{item.prompt || '（无提示词）'}</span>
-      {state === 'running'
-        ? <span className="mts-card-status is-run">{item.progress > 0 ? `${Math.min(100, item.progress)}%` : (info?.label || '生成中')}</span>
-        : state === 'failed'
-          ? <span className="mts-card-status is-fail">{item.resultUnknown ? '结果未知' : '失败'}</span>
-          : <span className="mts-card-time">{formatTime(item.createdAt)}</span>}
-      {canQuickReuse && (
-        <button
-          type="button"
-          className="mts-card-reuse-btn"
-          data-testid={`mobile-stream-fill-${item.taskId}`}
-          aria-label={`复用任务 #${item.taskId} 参数`}
-          title="把这次的提示词与参数填回输入坞（不会自动重新生成）"
-          onClick={() => onFillBack(item)}
-        >
-          <RotateCcw size={14} aria-hidden="true" />
-        </button>
-      )}
+      <div className="mts-card-caption">
+        <span className="mts-card-prompt" title={item.prompt}>{item.prompt || '（无提示词）'}</span>
+        <div className="mts-card-byline">
+          <span className={`mts-kind-dot is-${item.type || 'image'}`} aria-hidden="true" />
+          {modelLabel(item) && <span className="mts-card-model">{modelLabel(item)}</span>}
+          <span className="mts-card-time">{formatTime(item.createdAt)}</span>
+          {state === 'failed' && <span className="mts-card-status is-fail">{info?.label || '失败'}</span>}
+        </div>
+      </div>
+      {children}
     </div>
   )
 }
 
-function AudioWaveRow({ item, output, onOpen }) {
+function AudioWaveRow({ item, output, onOpen, showPrompt = false }) {
   const audioRef = useRef(null)
   const [playing, setPlaying] = useState(false)
   const [current, setCurrent] = useState(0)
@@ -96,7 +87,8 @@ function AudioWaveRow({ item, output, onOpen }) {
       >
         {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
       </button>
-      <button type="button" className="mts-audio-wave" aria-label={`查看音频结果 #${item.taskId}`} onClick={() => onOpen(0)}>
+      <button type="button" className="mts-audio-wave" aria-label={`查看音频结果 #${item.taskId}`} aria-description={item.prompt} onClick={() => onOpen(0)}>
+        {showPrompt && <span className="mts-card-prompt" title={item.prompt}>{item.prompt || '（无提示词）'}</span>}
         <span className="mts-audio-bars" aria-hidden="true">
           {bars.map((height, index) => (
             <span key={index} className={index / bars.length < ratio ? 'is-played' : ''} style={{ height: `${Math.round(height * 100)}%` }} />
@@ -108,12 +100,99 @@ function AudioWaveRow({ item, output, onOpen }) {
   )
 }
 
-const StreamCard = React.memo(function StreamCard({ item, onOpen, onFillBack }) {
+function RowPreview({ item, state, output }) {
+  const [unavailable, setUnavailable] = useState([])
+  if (state === 'running') return <CodeRainCanvas status={item.status} compact useLayoutSize className="mts-run-rain" />
+  if (state !== 'done') {
+    const Icon = state === 'failed' || state === 'cancelled' ? taskStatusInfo(item).icon : ImageOff
+    return <Icon size={18} />
+  }
+
+  // Try a task thumbnail before the output preview. Never mount a video player in the list.
+  const thumbnail = [item.thumbnail, output.thumbnail].find(url => url && !unavailable.includes(url))
+  const video = item.type === 'video'
+  if (!video && !thumbnail) return <ImageOff size={18} />
+  return (
+    <>
+      {thumbnail && (
+        <img src={thumbnail} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setUnavailable(previous => [...previous, thumbnail])} />
+      )}
+      {video && <span className="mts-thumb-play"><Play size={14} /></span>}
+    </>
+  )
+}
+
+// A single entry opens the task's entire output set in the full-screen viewer.
+function PhoneTaskRow({ item, state, outputs, open, failureText }) {
+  const done = state === 'done'
+  const status = taskStatusInfo(item)
+  const Icon = status?.icon || ImageOff
+  const kind = STREAM_KIND_LABELS[item.type] || '图片'
+  const count = outputs.length > 1 ? ` · ${outputs.length} 张` : ''
+  const content = (
+    <>
+      <span className="mts-row-preview" data-testid={done ? `mobile-stream-thumb-${item.taskId}-0` : undefined} aria-hidden="true">
+        <RowPreview item={item} state={state} output={outputs[0]} />
+      </span>
+      <span className="mts-card-caption">
+        <span className="mts-card-prompt" title={item.prompt}>{item.prompt || '（无提示词）'}</span>
+        {failureText || (
+          <span className="mts-card-byline">
+            {done && <span className="mts-row-done"><Icon size={13} aria-hidden="true" />{kind}已完成{count}</span>}
+            {state === 'running' && (
+              <span className="mts-row-running" role="status" aria-label={`任务 #${item.taskId}`}>
+                <Icon size={13} className={status?.spin ? 'mts-spin' : undefined} aria-hidden="true" />
+                {status?.label || '生成中'}{item.progress > 0 ? ` ${Math.min(100, item.progress)}%` : ''}
+              </span>
+            )}
+            {state === 'deleted' && <span>结果已删除</span>}
+            {state === 'empty' && <span>暂无可查看的结果</span>}
+            <time className="mts-card-time">{formatTime(item.createdAt)}</time>
+          </span>
+        )}
+      </span>
+    </>
+  )
+  if (!done) return <div className="mts-row-main">{content}</div>
+  return (
+    <button type="button" className="mts-row-main" aria-label={`查看${kind}结果 #${item.taskId}${count}`} aria-description={item.prompt} onClick={() => open(0)}>
+      {content}
+    </button>
+  )
+}
+
+const StreamCard = React.memo(function StreamCard({ item, onOpen, onFillBack, tablet }) {
   const state = streamCardState(item)
   const outputs = state === 'done' ? streamOutputs(item) : []
   const open = index => onOpen(item, index)
+  const recovery = state === 'failed' ? taskFailureRecovery(item) : null
+  const failureText = (state === 'failed' || state === 'cancelled') && (
+    <span className="mts-failbox-text" data-testid={tablet ? undefined : `mobile-stream-failed-${item.taskId}`}>
+      {recovery ? recovery.decoded?.title || recovery.title : '任务已取消'}
+      {recovery?.resultUnknown && <small>{tablet ? '请先到任务中心核实，不要直接重试' : '请先到任务中心核实，暂勿重试'}</small>}
+    </span>
+  )
+  const reuse = state === 'done' && Boolean(item.source)
+  const canFill = reuse || recovery?.canReuse || (state === 'cancelled' && item.kind === 'history')
+  const fillButton = onFillBack && canFill && (
+    <button
+      type="button"
+      className={tablet && !reuse ? 'btn btn-secondary btn-sm mts-fill-btn' : 'mts-card-reuse-btn'}
+      data-testid={`mobile-stream-fill-${item.taskId}`}
+      aria-label={reuse ? `复用任务 #${item.taskId} 参数` : `填回编辑任务 #${item.taskId}`}
+      title="把这次的提示词、参考与参数填回输入坞（不会自动重新生成）"
+      onClick={() => onFillBack(item)}
+    >
+      {tablet && <RotateCcw size={reuse ? 15 : 14} aria-hidden="true" />}
+      {reuse ? '复用' : '填回编辑'}
+    </button>
+  )
   let body = null
-  if (state === 'running') {
+  if (state === 'done' && item.type === 'audio') {
+    body = <AudioWaveRow item={item} output={outputs[0]} onOpen={open} showPrompt={!tablet} />
+  } else if (!tablet) {
+    body = <PhoneTaskRow item={item} state={state} outputs={outputs} open={open} failureText={failureText} />
+  } else if (state === 'running') {
     const label = STATUS[item.status]?.label || '生成中'
     const pct = item.progress > 0 ? Math.min(100, item.progress) : 0
     body = (
@@ -125,44 +204,26 @@ const StreamCard = React.memo(function StreamCard({ item, onOpen, onFillBack }) 
             <span className="mts-run-label">{label}</span>
             {pct > 0 && <span className="mts-run-pct">{pct}%</span>}
           </div>
-          <span className="mts-run-bar" aria-hidden="true">
-            <span style={{ width: `${pct > 0 ? pct : 32}%` }} />
-          </span>
+          {pct > 0 && (
+            <span className="mts-run-bar" aria-hidden="true">
+              <span style={{ width: `${pct}%` }} />
+            </span>
+          )}
         </div>
       </div>
     )
-  } else if (state === 'failed' || state === 'cancelled') {
-    const recovery = state === 'failed' ? taskFailureRecovery(item) : null
-    const reason = recovery
-      ? (recovery.decoded?.title || recovery.title)
-      : '任务已取消'
-    const canFill = Boolean(onFillBack) && (recovery ? recovery.canReuse : item.kind === 'history')
+  } else if (failureText) {
     body = (
       <div className={`mts-failbox ${recovery?.resultUnknown ? 'is-unknown' : ''}`} data-testid={`mobile-stream-failed-${item.taskId}`}>
         {state === 'failed' ? <AlertTriangle size={16} aria-hidden="true" /> : <Ban size={16} aria-hidden="true" />}
-        <span className="mts-failbox-text">
-          {reason}
-          {recovery?.resultUnknown && <small>请先到任务中心核实，不要直接重试</small>}
-        </span>
-        {canFill && (
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm mts-fill-btn"
-            data-testid={`mobile-stream-fill-${item.taskId}`}
-            title="把这次的提示词、参考与参数填回输入坞（不会自动重新生成）"
-            onClick={() => onFillBack(item)}
-          >
-            <RotateCcw size={14} aria-hidden="true" />填回编辑
-          </button>
-        )}
+        {failureText}
+        {fillButton}
       </div>
     )
   } else if (state === 'deleted') {
     body = <div className="mts-emptybox">结果已删除</div>
   } else if (state === 'empty') {
     body = <div className="mts-emptybox">暂无可查看的结果</div>
-  } else if (item.type === 'audio') {
-    body = <AudioWaveRow item={item} output={outputs[0]} onOpen={open} />
   } else {
     body = (
       <div className={`mts-grid is-${item.type || 'image'} ${outputs.length === 1 ? 'is-single' : ''}`}>
@@ -185,14 +246,24 @@ const StreamCard = React.memo(function StreamCard({ item, onOpen, onFillBack }) 
     )
   }
   return (
-    <article className={`mts-card is-${state}`} data-testid={`mobile-stream-card-${item.taskId}`} data-state={state}>
-      <CardMeta item={item} state={state} onFillBack={onFillBack} />
+    <article
+      className={`mts-card is-${state}${tablet ? '' : ' mts-row'}`}
+      data-testid={`mobile-stream-card-${item.taskId}`}
+      data-state={state}
+      data-status={item.status}
+      data-result-unknown={item.resultUnknown || undefined}
+    >
+      {tablet && <TabletCardMeta item={item} state={state}>{reuse && fillButton}</TabletCardMeta>}
       {body}
+      {!tablet && fillButton}
     </article>
   )
 })
 
-export default function MobileResultStream({ mode, refreshToken, onReuseTask, onUseAsReference, notify, layout = 'phone', onScrollTop }) {
+export default function MobileResultStream({
+  mode, refreshToken, onReuseTask, onUseAsReference, notify, layout = 'phone', onScrollTop,
+  onFocusPrompt, onOpenPromptLibrary, onToggleDock, onEdit, collapsed,
+}) {
   const stream = useResultStream({ mode, refreshToken })
   const [detail, setDetail] = useState(null)
   const [toast, setToast] = useState(null)
@@ -241,11 +312,18 @@ export default function MobileResultStream({ mode, refreshToken, onReuseTask, on
     } catch { /* keep the summary */ }
   }, [])
 
-  const fillBack = useCallback(item => {
+  const reuse = useCallback(async source => {
     if (!onReuseTask) return
-    onReuseTask(item.source)
-    notify?.(`已把任务 #${item.taskId} 填回输入坞，确认后再点「生成」`)
-  }, [notify, onReuseTask])
+    onEdit?.()
+    await onReuseTask(source)
+    notify?.(`已复用任务 #${source.id} 的参数，请检查后再生成`)
+  }, [notify, onReuseTask, onEdit])
+  const fillBack = useCallback(item => reuse(item.source), [reuse])
+  const useReference = payload => {
+    const accepted = onUseAsReference(payload)
+    if (accepted !== false) onEdit?.()
+    return accepted
+  }
 
   const undoTrash = useCallback(async taskId => {
     try {
@@ -274,7 +352,16 @@ export default function MobileResultStream({ mode, refreshToken, onReuseTask, on
 
   return (
     <section className={`mts-stream ${layout === 'tablet' ? 'is-tablet' : ''}`} aria-label={`${kindLabel}结果流`} data-testid="mobile-result-stream" data-layout={layout}>
-      <div ref={scrollRef} className="mts-stream-scroll" data-testid="mobile-result-stream-scroll" onScroll={onScroll}>
+      <div ref={scrollRef} className={`mts-stream-scroll${layout === 'phone' && items.length ? ' is-list' : ''}`} data-testid="mobile-result-stream-scroll" onScroll={onScroll}>
+        {items.length > 0 && onToggleDock && (
+          <div className="mts-stream-toolbar">
+            <h2>最近生成</h2>
+            <button type="button" onClick={onToggleDock} aria-expanded={!collapsed} data-testid="mobile-dock-toggle">
+              {collapsed ? '展开' : '收起'}创作区
+              {collapsed ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+            </button>
+          </div>
+        )}
         {error && <p className="mts-stream-error" role="alert">{error}<button type="button" className="btn btn-ghost btn-sm" onClick={() => stream.reload()}>重试</button></p>}
         {loading && !items.length && (
           <div className="mts-stream-skeleton" aria-busy="true" aria-label="结果加载中">
@@ -283,12 +370,17 @@ export default function MobileResultStream({ mode, refreshToken, onReuseTask, on
         )}
         {!loading && !items.length && !error && (
           <div className="mts-stream-empty" data-testid="mobile-result-stream-empty">
-            <strong>还没有{kindLabel}结果</strong>
-            <span>{layout === 'tablet' ? '在上方输入卡填写提示词并点「生成」' : '在下方输入提示词并点「生成」'}，进行中的任务会出现在这里最上方。</span>
+            <CreationArt kind={mode} />
+            <strong>{{ image: '想创作怎样的画面？', video: '画面要怎么动？', audio: '想听见什么声音？' }[mode]}</strong>
+            <span>{{ image: '用文字描述，或从一张参考图开始', video: '描述镜头和动作，或添加首尾帧', audio: '输入台词，或添加一段参考声音' }[mode]}</span>
+            <div className="mts-start-actions">
+              {onFocusPrompt && <button type="button" onClick={onFocusPrompt}><PencilLine size={16} aria-hidden="true" />写提示词</button>}
+              {layout === 'tablet' && onOpenPromptLibrary && <button type="button" onClick={onOpenPromptLibrary}><Library size={16} aria-hidden="true" />提示词库</button>}
+            </div>
           </div>
         )}
         {items.map(item => (
-          <StreamCard key={item.key} item={item} onOpen={openDetail} onFillBack={onReuseTask ? fillBack : null} />
+          <StreamCard key={item.key} tablet={layout === 'tablet'} item={item} onOpen={openDetail} onFillBack={onReuseTask ? fillBack : null} />
         ))}
         {hasMore && (
           <div ref={sentinelRef} className="mts-stream-more">
@@ -305,8 +397,8 @@ export default function MobileResultStream({ mode, refreshToken, onReuseTask, on
           item={detail.item}
           initialIndex={detail.index}
           onClose={() => setDetail(null)}
-          onReuse={onReuseTask}
-          onUseAsReference={onUseAsReference}
+          onReuse={onReuseTask ? reuse : undefined}
+          onUseAsReference={onUseAsReference ? useReference : undefined}
           onFavoriteChanged={(taskId, favorite, groups) => patchTask(taskId, { favorite, favorite_groups: groups })}
           onTrashed={handleTrashed}
           notify={notify}

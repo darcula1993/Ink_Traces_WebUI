@@ -69,6 +69,7 @@ function TaskGallery({
   onTypeTabChange,
   initialView = 'all',
   mobilePage = false,
+  globalActiveCount,
   onUseAsReference = null,
   onDecompose = null,
 }) {
@@ -428,21 +429,23 @@ function TaskGallery({
     if (!isMobilePage) return
     const sequence = ++viewCountsSequenceRef.current
     const scopes = [['all', {}], ['favorite', { favorite: true }], ['failed', { status: 'failed' }], ...(allowTrash ? [['trash', { deleted: true }]] : [])]
+    if (mode !== 'all') scopes.push(['active', { active: true }])
     try {
       const entries = await Promise.all(scopes.map(async ([key, params]) => {
         const response = await axios.get('/api/tasks', { params: { type: mode, limit: 1, offset: 0, ...params } })
         return [key, Number(response.data?.total) || 0]
       }))
-      if (sequence === viewCountsSequenceRef.current) setViewCounts(Object.fromEntries(entries))
+      if (sequence === viewCountsSequenceRef.current) setViewCounts({ mode, ...Object.fromEntries(entries) })
     } catch (requestError) {
       console.warn('Task view counts unavailable', requestError.message)
     }
   })
+  const typeCountRefresh = mode === 'all' ? null : globalActiveCount
   useEffect(() => {
     if (isMobilePage) refreshViewCounts()
-  }, [isMobilePage, mode, total, refreshToken, refreshViewCounts])
+  }, [isMobilePage, mode, total, refreshToken, refreshViewCounts, typeCountRefresh])
   const chipCount = key => {
-    if (viewCounts && Number.isFinite(viewCounts[key])) return viewCounts[key]
+    if (viewCounts?.mode === mode && Number.isFinite(viewCounts[key])) return viewCounts[key]
     return scopeReady && effectiveView === key ? categoryTotal : 0
   }
 
@@ -487,9 +490,9 @@ function TaskGallery({
     () => items.reduce((count, item) => count + (ACTIVE_STATUSES.has(item.status) ? 1 : 0), 0),
     [items],
   )
-  const activeIndicatorCount = effectiveView === 'active'
-    ? (scopeReady ? categoryTotal : loadedActiveCount)
-    : loadedActiveCount
+  const activeIndicatorCount = isMobilePage
+    ? (mode === 'all' && Number.isFinite(globalActiveCount) ? globalActiveCount : chipCount('active'))
+    : (effectiveView === 'active' && scopeReady ? categoryTotal : loadedActiveCount)
   const selectedTaskCount = [...selectedKeys].filter(token => token.startsWith('task-')).length
   const activeFavoriteGroup = favoriteGroups.find(group => Number(group.id) === Number(favoriteGroup))
   const favoriteGroupLabel = favoriteGroup === 'ungrouped'
@@ -1660,7 +1663,7 @@ function TaskGallery({
                   onClick={() => setTypeSheetOpen(true)}
                   className={`task-header-slot-type ${typeTab && typeTab !== 'all' ? 'is-active' : ''}`}
                 >
-                  <TaskTypeIcon type={typeTab && typeTab !== 'all' ? typeTab : 'all'} size={13} />
+                  <TaskTypeIcon type={typeTab && typeTab !== 'all' ? typeTab : 'all'} size={16} />
                   <span>{typeTab && typeTab !== 'all' ? taskTypeLabel(typeTab) : '类型'}</span>
                   <ChevronDown size={11} aria-hidden="true" />
                 </button>
@@ -1879,7 +1882,7 @@ function TaskGallery({
                       onClick={() => setTypeSheetOpen(true)}
                       className={`task-compact-pill task-type-chip ${typeTab && typeTab !== 'all' ? 'is-active' : ''}`}
                     >
-                      <TaskTypeIcon type={typeTab && typeTab !== 'all' ? typeTab : 'all'} size={13} />
+                      <TaskTypeIcon type={typeTab && typeTab !== 'all' ? typeTab : 'all'} size={16} />
                       <span>{typeTab && typeTab !== 'all' ? taskTypeLabel(typeTab) : '类型'}</span>
                       <ChevronDown size={11} aria-hidden="true" />
                     </button>
@@ -2320,9 +2323,22 @@ function TaskGallery({
           <div className="task-empty-state" data-empty-kind={emptyArtKind}>
             <TaskEmptyArt kind={emptyArtKind} className="mb-1" />
             <div className="text-sm font-medium text-fg-1">{emptyTitle}</div>
-            <div className="tabular-nums text-xs text-fg-3">{hasSearchOrFilters ? '筛选结果 0 条' : `${mode === 'all' ? '全部' : ({ image: '图片', video: '视频', audio: '音频', layer: '图层' })[mode] || ''}任务 0 条`}</div>
+            {isMobilePage ? (
+              <p className="task-empty-hint">
+                {hasSearchOrFilters ? '换个关键词或调整筛选条件。'
+                  : effectiveView === 'trash' ? '移到回收站的任务会显示在这里。'
+                  : effectiveView === 'favorite' ? '在任务行左滑，点「收藏」后可在这里查看。'
+                  : effectiveView === 'active' || failedView ? '可以返回全部任务查看其他结果。'
+                  : '在创作或画布提交后，到这里查看进度和结果。'}
+              </p>
+            ) : (
+              <div className="tabular-nums text-xs text-fg-3">{hasSearchOrFilters ? '筛选结果 0 条' : `${mode === 'all' ? '全部' : ({ image: '图片', video: '视频', audio: '音频', layer: '图层' })[mode] || ''}任务 0 条`}</div>
+            )}
             {hasSearchOrFilters && (
               <button type="button" onClick={clearSearchAndFilters} className="btn btn-secondary btn-sm mt-2">清除筛选</button>
+            )}
+            {isMobilePage && !hasSearchOrFilters && effectiveView !== 'all' && (
+              <button type="button" onClick={() => changeView('all')} className="btn btn-secondary mt-2">查看全部任务</button>
             )}
           </div>
         )}
@@ -2666,10 +2682,10 @@ const MemoTaskGallery = React.memo(TaskGallery)
 
 export { TaskGallery }
 
-export default function TaskGalleryBoundary({ mode, showTypeBadge = false, allowTrash = false, compactMobile = false, refreshToken, onReuseTask, typeTab = null, onTypeTabChange, initialView = 'all', mobilePage = false, onUseAsReference = null, onDecompose = null }) {
+export default function TaskGalleryBoundary({ mode, showTypeBadge = false, allowTrash = false, compactMobile = false, refreshToken, onReuseTask, typeTab = null, onTypeTabChange, initialView = 'all', mobilePage = false, globalActiveCount, onUseAsReference = null, onDecompose = null }) {
   const reuseTask = useLiveCallback(onReuseTask)
   const changeTypeTab = useLiveCallback(onTypeTabChange || (() => {}))
   const useAsReference = useLiveCallback(onUseAsReference || (() => false))
   const decompose = useLiveCallback(onDecompose || (() => {}))
-  return <MemoTaskGallery mode={mode} showTypeBadge={showTypeBadge} allowTrash={allowTrash} compactMobile={compactMobile} refreshToken={refreshToken} onReuseTask={reuseTask} typeTab={typeTab} onTypeTabChange={changeTypeTab} initialView={initialView} mobilePage={mobilePage} onUseAsReference={onUseAsReference ? useAsReference : null} onDecompose={onDecompose ? decompose : null} />
+  return <MemoTaskGallery mode={mode} showTypeBadge={showTypeBadge} allowTrash={allowTrash} compactMobile={compactMobile} refreshToken={refreshToken} onReuseTask={reuseTask} typeTab={typeTab} onTypeTabChange={changeTypeTab} initialView={initialView} mobilePage={mobilePage} globalActiveCount={globalActiveCount} onUseAsReference={onUseAsReference ? useAsReference : null} onDecompose={onDecompose ? decompose : null} />
 }

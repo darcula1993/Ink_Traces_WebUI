@@ -1,4 +1,4 @@
-import React, { forwardRef, useEffect, useRef, useState } from 'react'
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import {
   AlertCircle,
   Eye,
@@ -11,7 +11,8 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import CanvasVideoEstimate from './CanvasVideoEstimate'
+import MobileCostButton from '../mobile/MobileCostButton.jsx'
+import useKeyboardViewport from '../ui/useKeyboardViewport.js'
 
 const KIND_ICON = { image: Image, video: Film, audio: Music }
 const GENERATE_LABEL = { image: '图片', video: '视频', audio: '音频' }
@@ -19,7 +20,7 @@ const DISMISS_DRAG_PX = 56
 
 // MOB-M4-CANVAS-20261203 + Mobile App V3: phone bottom edit card for one selected generation node — real pull-down
 // handle to dismiss (>=56px), explicit 44px close button, visible disabled-reason hint above the single 生成 button,
-// parameter chips that deep-link into the matching section of the zero-<select> parameter sheet, and the shared @
+// one settings entry with the current choices in its accessible description, and the shared @
 // mention prompt editor passed in as children. Never auto-runs; generation stays an explicit tap on 生成.
 const CanvasMobileEditCard = forwardRef(function CanvasMobileEditCard({
   node,
@@ -39,11 +40,17 @@ const CanvasMobileEditCard = forwardRef(function CanvasMobileEditCard({
   addReferenceDisabled = false,
   children,
 }, ref) {
+  const cardRef = useRef(null)
+  const pressedButton = useRef(null)
+  useImperativeHandle(ref, () => cardRef.current, [])
+  const [editingPrompt, setEditingPrompt] = useState(false)
+  useKeyboardViewport(cardRef, editingPrompt)
   const dragRef = useRef(null)
   const [dragY, setDragY] = useState(0)
   const [dragging, setDragging] = useState(false)
 
   useEffect(() => {
+    pressedButton.current = null
     dragRef.current = null
     setDragY(0)
     setDragging(false)
@@ -93,11 +100,7 @@ const CanvasMobileEditCard = forwardRef(function CanvasMobileEditCard({
     setDragY(0)
   }
 
-  const chipSectionFor = chipKey => {
-    if (chipKey === 'model' && node.type === 'image') return 'provider'
-    return chipKey || ''
-  }
-
+  const settingsSummary = chips.map(chip => `${chip.title} ${chip.label}`).join('，')
   const cardStyle = dragY !== 0
     ? {
         transform: `translate3d(0, ${Math.round(dragY)}px, 0)`,
@@ -107,13 +110,25 @@ const CanvasMobileEditCard = forwardRef(function CanvasMobileEditCard({
 
   return (
     <div
-      ref={ref}
+      ref={cardRef}
       className={`cv-mobile-edit-card ${dragging ? 'is-dragging' : ''}`}
       style={cardStyle}
       data-testid="mobile-edit-card"
       data-node-id={node.id}
       role="region"
       aria-label={`编辑 ${node.title || '节点'}`}
+      onPointerDownCapture={event => { pressedButton.current = event.target.closest('button') }}
+      onPointerCancelCapture={() => { pressedButton.current = null }}
+      onClickCapture={event => {
+        // Selecting a node mounts this card during pointerdown. On touch screens
+        // the resulting click can land on a new button under the original finger.
+        const pressed = pressedButton.current
+        pressedButton.current = null
+        if (event.detail > 0 && pressed !== event.target.closest('button')) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      }}
       onPointerDown={event => event.stopPropagation()}
     >
       <div
@@ -133,9 +148,15 @@ const CanvasMobileEditCard = forwardRef(function CanvasMobileEditCard({
           <strong>{node.title || '节点'}</strong>
           <span>{[statusText, referenceText].filter(Boolean).join(' · ')}</span>
         </button>
+        <button type="button" className="cv-mobile-edit-done" onClick={() => cardRef.current?.querySelector('textarea')?.blur()}>
+          完成
+        </button>
         {hasMedia && onPreview && (
           <button type="button" className="cv-mobile-edit-icon" aria-label="预览结果" onClick={onPreview}><Eye size={18} aria-hidden="true" /></button>
         )}
+        <button type="button" className="cv-mobile-edit-icon" aria-label="更多节点操作" onClick={onMore}>
+          <MoreHorizontal size={20} aria-hidden="true" />
+        </button>
         {onClose && (
           <button
             type="button"
@@ -149,11 +170,19 @@ const CanvasMobileEditCard = forwardRef(function CanvasMobileEditCard({
           </button>
         )}
       </div>
-      <div className="cv-mobile-edit-prompt">{children}</div>
+      <div className="cv-mobile-edit-form">
+        <div
+          className="cv-mobile-edit-prompt"
+          onFocusCapture={() => setEditingPrompt(true)}
+          onBlurCapture={() => setEditingPrompt(false)}
+        >
+          {children}
+        </div>
+      </div>
       {disabledReason && (
         <div
           id={reasonId}
-          className="cv-mobile-edit-reason"
+          className={`cv-mobile-edit-reason${disabledReason === '请先输入提示词' ? ' is-hint' : ''}`}
           role="status"
           data-testid="mobile-edit-generate-reason"
         >
@@ -162,21 +191,33 @@ const CanvasMobileEditCard = forwardRef(function CanvasMobileEditCard({
         </div>
       )}
       <div className="cv-mobile-edit-row">
-        <div className="cv-mobile-edit-chips" role="group" aria-label="参数摘要">
-          {chips.map(chip => (
-            <button
-              key={chip.key}
-              type="button"
-              className="cv-mobile-edit-chip"
-              data-testid={`mobile-edit-chip-${chip.key}`}
-              aria-label={`${chip.title}：${chip.label}，打开全部参数`}
-              onClick={() => onAllParams?.(chipSectionFor(chip.key))}
-            >
-              {chip.label}
-            </button>
-          ))}
+        <div className="cv-mobile-edit-actions">
+          <button type="button" className="btn btn-ghost" data-testid="mobile-edit-add-ref" aria-label="添加参考" disabled={addReferenceDisabled} onClick={onAddReference}>
+            <Plus size={20} aria-hidden="true" /><span>参考</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            data-testid="mobile-edit-all-params"
+            aria-label="参数设置"
+            aria-description={settingsSummary}
+            aria-haspopup="dialog"
+            title={settingsSummary}
+            onClick={() => onAllParams?.('')}
+          >
+            <SlidersHorizontal size={19} aria-hidden="true" /><span>设置</span>
+          </button>
         </div>
-        {estimate && <span className="cv-mobile-edit-cost"><CanvasVideoEstimate estimate={estimate} /></span>}
+        {estimate && (
+          <MobileCostButton
+            amount={estimate.amount ?? estimate.text}
+            tone={estimate.known ? 'default' : 'muted'}
+            testId={estimate.testId}
+            title={estimate.title}
+            label={`${estimate.label || estimate.text}，打开参数设置`}
+            onClick={() => onAllParams?.('')}
+          />
+        )}
         <button
           type="button"
           className="btn btn-primary cv-mobile-edit-generate"
@@ -188,18 +229,7 @@ const CanvasMobileEditCard = forwardRef(function CanvasMobileEditCard({
           onClick={onGenerate}
         >
           <Sparkles size={15} aria-hidden="true" />
-          {taskBusy ? '生成中' : '生成'}
-        </button>
-      </div>
-      <div className="cv-mobile-edit-actions">
-        <button type="button" className="btn btn-ghost" data-testid="mobile-edit-add-ref" disabled={addReferenceDisabled} onClick={onAddReference}>
-          <Plus size={16} aria-hidden="true" />添加参考
-        </button>
-        <button type="button" className="btn btn-ghost" data-testid="mobile-edit-all-params" onClick={() => onAllParams?.('')}>
-          <SlidersHorizontal size={16} aria-hidden="true" />全部参数
-        </button>
-        <button type="button" className="btn btn-ghost cv-mobile-edit-more" aria-label="更多节点操作" onClick={onMore}>
-          <MoreHorizontal size={16} aria-hidden="true" />
+          {taskBusy ? '生成中' : `生成${kindLabel}`}
         </button>
       </div>
     </div>

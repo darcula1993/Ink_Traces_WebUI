@@ -2,15 +2,19 @@
  * for LibraryShell, UnifiedAssetLibrary, CupsyLibrary, MediaFolderTree and sub-dialogs.
  * Desktop >=1024px remains 100% untouched. */
 
-/* Touch devices: keep folder tree action button visible without hover */
+.ul-mobile-empty > strong { font-size: var(--fs-title); font-weight: 600; }
+.ul-mobile-empty > p { color: var(--text-2); font-size: var(--fs-body); text-wrap: balance; }
+.ul-mobile-empty > .btn { min-height: var(--touch-target); margin-top: 6px; }
+
+/* A touch user cannot hover a folder to discover its menu. */
 @media (hover: none), (pointer: coarse) {
-  .ul-tree-row .ul-more {
+  .ul-nav .ul-tree-row .ul-more {
     opacity: 1;
   }
 }
 
-/* Tablet 768-1023px: balanced margin & 180-200px left nav without cramping cards */
-@media (min-width: 768px) and (max-width: 1023px) {
+/* Tablet, including 1024px touch devices. */
+@media (min-width: 768px) and (max-width: 1023px), (width: 1024px) and (pointer: coarse) {
   body .ul-overlay {
     padding: 14px;
   }
@@ -27,6 +31,31 @@
     padding: 18px 10px;
   }
 
+  .ul-overlay .ul-nav .ul-tree-row {
+    padding-left: min(24px, calc(var(--depth, 0) * 8px));
+  }
+  .ul-overlay .ul-nav .ul-tree-item { padding-inline: 4px; gap: 4px; }
+  .ul-overlay .ul-nav .ul-tree-row .ul-more { flex: 0 0 44px; }
+  .ul-overlay .ul-nav button,
+  .ul-overlay .ul-library :is(.ul-tools, .ul-kinds, .ul-footer, .ul-history-filters) button,
+  .ul-overlay .ul-tools input {
+    min-height: var(--touch-target);
+  }
+  .ul-overlay .ul-nav :is(button.ul-tree-toggle, .ul-more > button),
+  .ul-overlay .ul-library .ul-close,
+  .ul-overlay .ul-library .ul-item-meta .ul-more > button,
+  .ul-overlay .ul-library .ul-upload-split > button.ul-upload-more,
+  .ul-overlay .ul-library .ul-footer :is(button.btn.btn-icon, .ul-selected button) {
+    width: var(--touch-target);
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ul-overlay .ul-library .ul-title { padding-right: 48px; }
+  .ul-overlay .ul-library .ul-pager button { min-height: var(--touch-target); }
+
   .ul-overlay .ul-main {
     padding: 18px 16px 0;
   }
@@ -40,6 +69,7 @@
      search shrinks first, sort select narrows, 全选当前筛选 reads 全选 (aria-label unchanged). */
   .ul-overlay .ul-tools {
     flex-wrap: nowrap;
+    gap: 4px;
   }
 
   .ul-overlay .ul-tools input {
@@ -47,13 +77,35 @@
   }
 
   .ul-overlay .ul-tools .ul-sort-select {
-    min-width: 120px;
+    min-width: 112px;
     max-width: 144px;
   }
 
   .ul-overlay .ul-selected {
     flex-basis: auto;
+    min-width: 44px;
   }
+}
+
+@media (max-height: 492px) {
+  .app-shell.has-shell-rail .ul-overlay.is-embedded .ul-main,
+  .app-shell.has-shell-rail .ul-overlay.is-embedded .ul-nav {
+    padding-block: 8px;
+    gap: 6px;
+  }
+  .app-shell .ul-overlay.is-embedded .ul-empty-center {
+    min-height: 100%;
+    padding: 4px 8px;
+    gap: 4px;
+    justify-content: safe center;
+  }
+  .app-shell .ul-overlay.is-embedded .ul-empty-center > .ila-svg { display: none; }
+  .app-shell.has-shell-rail .ul-overlay.is-embedded .ul-footer:has(.ul-selected:empty):not(:has(button:enabled)) {
+    display: none;
+  }
+}
+@media (max-height: 380px) {
+  .app-shell.is-mobile .ul-overlay.is-embedded .ul-mobile-empty > p { display: none; }
 }
 
 /* Mobile <768px: full-bleed 100vw x 100dvh, top source nav, folder BottomSheet, 2-col grid */
@@ -516,7 +568,7 @@
     margin: 0 -12px;
     padding: 10px 12px calc(10px + var(--safe-bottom));
     gap: 8px;
-    background: rgba(8, 8, 12, .94);
+    background: var(--surface-1);
     border-top: 1px solid var(--border);
     align-items: center;
   }
@@ -536,9 +588,9 @@
   }
 
   .ul-overlay .ul-selected button:where(:not(.btn)) {
-    min-width: 42px;
-    width: 42px;
-    height: 42px;
+    min-width: 44px;
+    width: 44px;
+    height: 44px;
   }
 
   .ul-overlay .ul-footer > span {
@@ -548,7 +600,7 @@
 
   .ul-overlay .ul-footer button,
   .ul-overlay .ul-footer button:where(:not(.btn)) {
-    min-height: 40px;
+    min-height: 44px;
     padding: 0 11px;
     font-size: var(--fs-control);
     white-space: nowrap;
@@ -558,9 +610,9 @@
   }
 
   .ul-overlay .ul-footer .btn-icon {
-    min-width: 40px;
-    width: 40px;
-    height: 40px;
+    min-width: 44px;
+    width: 44px;
+    height: 44px;
     padding: 0;
   }
 
@@ -584,8 +636,8 @@
   }
 
   .ul-mobile-folder-sheet .ul-tree-toggle {
-    width: 34px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -635,13 +687,13 @@
 
   .ul-mobile-folder-sheet .ul-tree-row .ul-more {
     opacity: 1;
-    width: 36px;
-    flex: 0 0 36px;
+    width: 44px;
+    flex: 0 0 44px;
   }
 
   .ul-mobile-folder-sheet .ul-tree-row .ul-more > button {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -656,7 +708,7 @@
   }
 
   .ul-mobile-folder-sheet .ul-more-menu button {
-    min-height: 42px;
+    min-height: 44px;
     padding: 8px 12px;
     font-size: var(--fs-body);
   }
@@ -743,7 +795,7 @@
 
   .ul-library .ul-tools > button:where(:not(.btn)).ul-mobile-filter {
     position: relative;
-    width: 40px;
+    width: 44px;
     padding: 0;
   }
 
@@ -783,8 +835,9 @@
   }
 
   .ul-mobile-filter-sheet [role="radio"] {
-    min-height: 40px;
-    padding: 0 14px;
+    min-height: 44px;
+    flex: 1 1 auto;
+    padding: 0 10px;
     border-radius: var(--r-md);
     border: 1px solid var(--border);
     background: var(--white-a04);
@@ -807,7 +860,7 @@
   }
 
   .ul-mobile-filter-sheet .ul-filter-actions button {
-    min-height: 40px;
+    min-height: 44px;
     padding: 0 16px;
   }
 
@@ -847,6 +900,13 @@
     color: var(--state-selected-text);
   }
 
+  .ul-album-select-mode {
+    width: auto;
+    padding-inline: 8px;
+    font-size: var(--fs-control);
+    color: var(--text-1);
+  }
+
   .ul-header-slot-upload {
     display: inline-flex;
     align-items: center;
@@ -856,22 +916,26 @@
     min-height: 44px;
     min-width: 44px;
     padding: 0 10px;
-    border: 1px solid var(--border);
+    border: 0;
     border-radius: var(--r-md);
-    background: var(--surface-2);
+    background: transparent;
     color: var(--text-1);
-    font-size: var(--fs-caption);
+    font-size: var(--fs-control);
     font-weight: 500;
     white-space: nowrap;
     -webkit-tap-highlight-color: transparent;
   }
 
   .ul-library.is-embedded .ul-chips button:where(:not(.btn)).ul-chip.ul-chip-folder-trigger {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    box-shadow: -12px 0 0 4px var(--surface-1), 4px 0 0 var(--surface-1);
     min-width: 44px;
     padding: 0 10px;
     gap: 3px;
-    border-color: var(--border-strong);
-    background: var(--surface-3);
+    border-color: transparent;
+    background: var(--surface-1);
     color: var(--text-1);
   }
 
@@ -885,9 +949,25 @@
     gap: 6px;
   }
 
+  .ul-mobile-filter-sheet .ul-history-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .ul-mobile-filter-sheet :is(.ul-history-select, .ui-select-trigger, .ul-history-finalized) {
+    min-width: 0;
+    min-height: 44px;
+    width: 100%;
+  }
+  .ul-mobile-filter-sheet .ul-history-finalized { display: flex; align-items: center; gap: 8px; }
+
   .ul-library .ul-tools > button:where(:not(.btn)).ul-mobile-search-close {
-    width: 40px;
-    min-width: 40px;
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
     padding: 0;
   }
 
@@ -972,16 +1052,27 @@
     min-height: 40px;
   }
 
-  /* Album-grade 3-column clean grid on embedded phone Library */
+  /* Only the embedded album reaches the edges. Picker dialogs keep their selection gutters. */
+  .ul-overlay.is-embedded .ul-main:has(.ul-grid.is-mobile-album) {
+    padding-top: 0;
+    padding-inline: 0;
+    gap: 4px;
+  }
+  .ul-overlay.is-embedded .ul-main:has(.ul-grid.is-mobile-album) > :not(.ul-scroll) {
+    margin-inline: 12px;
+  }
+  .ul-overlay.is-embedded .ul-scroll:has(.ul-grid.is-mobile-album) {
+    padding-inline: max(2px, var(--safe-left)) max(2px, var(--safe-right));
+  }
   .ul-overlay.is-embedded .ul-library.is-embedded .ul-grid.is-mobile-album {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
+    gap: 2px;
   }
 
   .ul-overlay.is-embedded .ul-grid.is-mobile-album > .ul-item.ul-album-item {
     position: relative;
-    border-radius: var(--r-md);
-    border: 1px solid var(--border-subtle);
+    border-radius: 0;
+    border: 0;
     background: var(--stage);
     box-shadow: none;
     aspect-ratio: 1 / 1;
@@ -989,8 +1080,11 @@
   }
 
   .ul-overlay.is-embedded .ul-grid.is-mobile-album > .ul-item.ul-album-item.is-selected {
-    border-color: var(--border-strong);
-    box-shadow: var(--state-selected-inset), 0 0 0 1.5px var(--text-1);
+    /* Keep the selection ring inside the tile, including at both scroll edges. */
+    border-color: var(--text-1);
+    outline: 2px solid var(--text-1);
+    outline-offset: -2px;
+    box-shadow: none;
   }
 
   .ul-overlay.is-embedded .ul-grid.is-mobile-album .ul-card.ul-album-card {
@@ -1046,7 +1140,12 @@
     pointer-events: none;
   }
 
-  .ul-album-kind.is-image { color: var(--port-image, #34D399); }
+  .ul-album-kind.is-image { display: none; }
+  .ul-album-media:has(.is-image) .ul-album-scrim {
+    height: 32px;
+    background: radial-gradient(ellipse 44px 32px at right bottom, rgba(6,6,8,.54), transparent);
+  }
+  .is-selecting .ul-album-media:has(.is-image) .ul-album-scrim { display: none; }
   .ul-album-kind.is-video { color: var(--port-video, #7DD3F5); }
   .ul-album-kind.is-audio { color: var(--port-audio, #A47CF3); }
 
@@ -1114,12 +1213,59 @@
     opacity: 1;
   }
 
+  /* An invisible selection corner must never intercept an ordinary preview tap.
+     Keyboard focus still reveals it. Touch users enter via 选择 or a long press. */
+  .ul-grid.is-mobile-album:not(.is-selecting) .ul-album-select-btn {
+    pointer-events: none;
+  }
+  .ul-grid.is-mobile-album .ul-album-card { -webkit-touch-callout: none; }
+  .ul-grid.is-mobile-album.is-selecting .ul-album-more-wrap { display: none; }
+
+  .ul-overlay.is-embedded .ul-footer.is-mobile-batch-bar {
+    gap: 4px;
+    padding-block: 6px;
+    background: var(--surface-1);
+  }
+  .ul-album-summary {
+    display: flex;
+    align-items: center;
+    flex-basis: 100%;
+    min-width: 0;
+    gap: 8px;
+    color: var(--text-2);
+    font-size: var(--fs-control);
+    white-space: nowrap;
+  }
+  .ul-overlay.is-embedded .ul-footer.is-mobile-batch-bar .ul-selected {
+    flex: 1 1 0;
+    min-width: 0;
+    margin-right: 8px;
+  }
+  .ul-overlay.is-embedded .ul-footer.is-mobile-batch-bar > .btn-icon {
+    flex: 1 0 calc(20% - 4px);
+    height: 56px;
+    gap: 4px;
+    flex-direction: column;
+    font-size: var(--fs-caption);
+    color: var(--text-1);
+    background: var(--surface-2);
+    box-shadow: none;
+    border-color: transparent;
+  }
+  .ul-overlay.is-embedded .ul-footer.is-mobile-batch-bar > .btn-icon.btn-danger {
+    color: var(--danger);
+    order: 1;
+  }
+  .ul-overlay.is-embedded .ul-footer.is-mobile-batch-bar > .btn-icon:active:not(:disabled) {
+    background: var(--surface-3);
+  }
+
   .ul-album-select-btn.is-selected .ul-album-select-dot {
     border-color: var(--text-1);
     background: var(--accent, #f4f4f6);
   }
 
-  /* 44x44 transparent touch-target "…" corner drawing a compact 24x24 frosted pill */
+  /* The menu stays reachable without covering every photo with a second card. */
   .ul-album-more-wrap {
     position: absolute;
     right: 0;
@@ -1145,24 +1291,11 @@
     box-shadow: none;
   }
 
-  .ul-album-more-wrap .ul-more > button:where(:not(.btn))::before {
-    content: '';
-    position: absolute;
-    right: 4px;
-    bottom: 4px;
-    z-index: -1;
-    width: 24px;
-    height: 20px;
-    border-radius: var(--r-sm);
-    border: 1px solid var(--border-strong);
-    background: rgba(6, 6, 8, .76);
-  }
-
   .ul-album-more-wrap .ul-more > button:where(:not(.btn)) svg {
-    width: 14px;
-    height: 14px;
-    margin-right: 3px;
-    margin-bottom: 1px;
+    width: 18px;
+    height: 18px;
+    filter: drop-shadow(0 1px 2px #060608);
+    color: #fff;
   }
 
   /* Phone darkroom MediaPreview */

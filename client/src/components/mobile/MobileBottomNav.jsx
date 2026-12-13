@@ -55,15 +55,16 @@ export default function MobileBottomNav({
             type="button"
             data-testid={rail ? `shell-rail-${item.value}` : item.testId}
             data-active-tasks={showTaskDot ? String(activeTaskCount) : undefined}
+            aria-description={showTaskDot ? `${activeTaskCount} 个任务进行中` : undefined}
             aria-current={active ? 'page' : undefined}
             title={rail && !expanded ? item.label : undefined}
             className={`${rail ? 'shell-rail-item' : 'mobile-bottom-nav-item'} ${active ? 'is-active' : ''}`}
             onClick={() => onSelect?.(item.value)}
           >
             <span className={rail ? 'shell-rail-icon' : 'mobile-bottom-nav-icon'} aria-hidden="true">
-              {Icon && <Icon size={20} strokeWidth={active ? 2.15 : 1.75} />}
+              {Icon && <Icon size={22} strokeWidth={active ? 2.1 : 1.75} />}
               {showTaskDot && (
-                <span className="mobile-nav-badge-dot" data-testid="nav-active-tasks-dot" aria-hidden="true" />
+                <span className="mobile-nav-badge-dot" data-testid="nav-active-tasks-dot" aria-hidden="true" data-count={activeTaskCount > 99 ? '99+' : activeTaskCount} />
               )}
             </span>
             <span className={rail ? 'shell-rail-label' : 'mobile-bottom-nav-label'}>{item.label}</span>

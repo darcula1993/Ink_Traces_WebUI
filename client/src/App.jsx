@@ -1183,12 +1183,10 @@ function App({ onLogout }) {
     let timer = null
     const pollActiveCount = async () => {
       try {
-        const response = await axios.get('/api/tasks', { params: { active: true, limit: 20, offset: 0 } })
+        const response = await axios.get('/api/tasks', { params: { active: true, limit: 1, offset: 0 } })
         if (!alive) return
-        const rows = Array.isArray(response.data?.tasks) ? response.data.tasks : []
-        const activeRows = rows.filter(task => ['pending', 'preparing', 'processing'].includes(task?.status))
-        const total = Number(response.data?.total)
-        const count = rows.length >= 20 && Number.isFinite(total) ? Math.max(activeRows.length, total) : activeRows.length
+        // The server owns the active scope, including pending cancellations.
+        const count = Number(response.data?.total) || 0
         setMobileActiveTaskCount(count)
         scheduleNext(count > 0 ? 6000 : 30000)
       } catch {
@@ -2121,6 +2119,7 @@ function App({ onLogout }) {
           <MobileHeaderMenu
             appMode={appMode}
             onChangeCreationType={changeCreationType}
+            onOpenPromptLibrary={handleTogglePromptLibrary}
             onBack={() => changeAppMode(layerReturnModeRef.current || 'me')}
           />
         ) : (
@@ -2183,6 +2182,7 @@ function App({ onLogout }) {
         <GlobalTaskCenter
           key={taskCenterView.key}
           activeType={globalTaskCenterType}
+          activeCount={mobileActiveTaskCount}
           onTypeChange={setGlobalTaskCenterType}
           refreshToken={taskGalleryRevision}
           onReuseTask={handleLoadTask}
@@ -2206,7 +2206,7 @@ function App({ onLogout }) {
             />
           </div>
         ) : (
-          <MobileMePage onAction={handleMeAction} notify={notify} />
+          <MobileMePage onAction={handleMeAction} phone={isMobile} notify={notify} />
         )
       ) : appMode === 'image' ? (() => {
         const imageModelLabel = isSeedream
@@ -2475,6 +2475,7 @@ function App({ onLogout }) {
                 onOpenParams={openMobileParams}
                 refsSection={
                   <MobileImageRefsStrip
+                    phone={isMobile}
                     uploadedImages={activeImgTab.uploadedImages}
                     createPreviewUrl={createReferencePreview}
                     onPreview={setReferenceMedia}
@@ -2537,7 +2538,7 @@ function App({ onLogout }) {
                 open={showParamsSheet}
                 onClose={closeMobileParams}
                 title="图片参数"
-                subtitle={imageSizeSummary}
+                subtitle={isTablet ? imageSizeSummary : ''}
                 height="auto"
                 testId="mobile-params-sheet"
                 className="mobile-params-sheet pf-panel"
@@ -2553,6 +2554,7 @@ function App({ onLogout }) {
                 }
               >
                 <MobileImageParams
+                  compact={isMobile}
                   providerSelectionState={imageSelectionState}
                   capabilitiesReady={capabilitiesReady}
                   onProviderChange={handleImageProviderChange}
@@ -3283,6 +3285,7 @@ function App({ onLogout }) {
                 inlineBanner={!showParamsSheet ? videoGuardrailNode : null}
                 refsSection={
                   <MobileVideoRefsStrip
+                    phone={isMobile}
                     mode={activeTab.mode}
                     onModeChange={handleMobileVideoModeChange}
                     isCupsy={activeVideoProvider === 'cupsy'}
@@ -3375,7 +3378,7 @@ function App({ onLogout }) {
                       wrapperClassName="mobile-prompt-editor-wrap"
                       className="mobile-prompt-textarea"
                       spellCheck="true"
-                      placeholder="描述镜头、主体、动作、光线与节奏...（输入 @ 可引用参考素材与角色卡）"
+                      placeholder="描述画面、动作和镜头变化…"
                     />
                   </div>
                 }
@@ -3409,7 +3412,7 @@ function App({ onLogout }) {
                 open={showParamsSheet}
                 onClose={closeMobileParams}
                 title="视频参数"
-                subtitle={videoSummary}
+                subtitle={isTablet ? videoSummary : ''}
                 height="auto"
                 testId="mobile-params-sheet"
                 className="mobile-params-sheet pf-panel"
@@ -3432,6 +3435,7 @@ function App({ onLogout }) {
                 }
               >
                 <MobileVideoParams
+                  compact={isMobile}
                   providerSelectionState={videoSelectionState}
                   capabilitiesReady={capabilitiesReady}
                   onProviderChange={handleVideoProviderChange}
@@ -4009,6 +4013,7 @@ function App({ onLogout }) {
                 onOpenParams={openMobileParams}
                 refsSection={
                   <MobileAudioRefsStrip
+                    phone={isMobile}
                     model={selectedAudioModel}
                     referenceMode={normalizedAudioRefMode}
                     onReferenceModeChange={async referenceMode => {
@@ -4094,7 +4099,7 @@ function App({ onLogout }) {
                       onKeyDown={handleStandaloneMentionKeyDown}
                       wrapperClassName="mobile-prompt-editor-wrap"
                       className="mobile-prompt-textarea"
-                      placeholder="描述对白、音乐、环境声、音效及时间关系...（输入 @ 可引用参考与角色卡）"
+                      placeholder="输入对白，或描述音乐和音效…"
                     />
                   </div>
                 }
@@ -4122,7 +4127,7 @@ function App({ onLogout }) {
                 open={showParamsSheet}
                 onClose={closeMobileParams}
                 title="音频参数"
-                subtitle={audioSummary}
+                subtitle={isTablet ? audioSummary : ''}
                 height="auto"
                 testId="mobile-params-sheet"
                 className="mobile-params-sheet pf-panel"
@@ -4143,6 +4148,7 @@ function App({ onLogout }) {
                 }
               >
                 <MobileAudioParams
+                  compact={isMobile}
                   providerSelectionState={audioSelectionState}
                   capabilitiesReady={capabilitiesReady}
                   onProviderChange={handleAudioProviderChange}

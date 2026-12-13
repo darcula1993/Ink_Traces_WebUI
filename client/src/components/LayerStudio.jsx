@@ -1127,19 +1127,21 @@ export default function LayerStudio({ notify }) {
               aria-label={saveState === 'saving' ? '自动保存中' : '保存失败'}
             />
           )}
-          <span className={`ml-project-badge ${projectBadgeTone}`.trim()}>{projectBadgeText}</span>
+          {(project || projects.length > 0) && <span className={`ml-project-badge ${projectBadgeTone}`.trim()}>{projectBadgeText}</span>}
           <ChevronDown size={14} className="ml-project-chevron" aria-hidden="true" />
         </button>
 
-        <button
-          type="button"
-          className={`btn ${project ? 'btn-primary' : 'btn-secondary'} ml-new-btn`}
-          data-testid="layer-mobile-new-btn"
-          onClick={() => openMobileDecomposeSheet()}
-        >
-          <Plus size={15} aria-hidden="true" />
-          <span>分解</span>
-        </button>
+        {project && (
+          <button
+            type="button"
+            className="btn btn-primary ml-new-btn"
+            data-testid="layer-mobile-new-btn"
+            onClick={() => openMobileDecomposeSheet()}
+          >
+            <Plus size={15} aria-hidden="true" />
+            <span>分解</span>
+          </button>
+        )}
       </>
     )
 
@@ -1168,16 +1170,16 @@ export default function LayerStudio({ notify }) {
                 ) : (
                   <div className="ml-empty-card" data-testid="layer-mobile-empty">
                     <LayerExplodeArt />
-                    <strong>移动图层分解工作台</strong>
-                    <p>从手机相册或全局素材库选图，一键拆分为透明独立图层，随时显隐检视与导出 PNG。</p>
+                    <strong>将图片拆分为图层</strong>
+                    <p>从相册或素材库选图，逐层查看和导出。</p>
                     <button
                       type="button"
                       className="btn btn-primary ml-empty-cta"
                       data-testid="layer-mobile-empty-decompose-btn"
                       onClick={() => openMobileDecomposeSheet('new')}
                     >
-                      <Sparkles size={15} aria-hidden="true" />
-                      <span>选择图片开始分解</span>
+                      <ImagePlus size={17} aria-hidden="true" />
+                      <span>选择图片</span>
                     </button>
                   </div>
                 )
@@ -1461,41 +1463,42 @@ export default function LayerStudio({ notify }) {
               )}
             </div>
 
-            <div className={`ml-bottom-bar ${!project ? 'is-empty' : ''}`.trim()} data-testid="layer-mobile-bottom-bar">
-              <button
-                type="button"
-                className="btn btn-primary ml-bar-primary"
-                data-testid="layer-mobile-export-png"
-                disabled={!project || exporting || (!project?.document?.layers?.length && !hasLayers)}
-                onClick={() => exportCanvas('png')}
-              >
-                <Download size={15} aria-hidden="true" />
-                <span>导出 PNG</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary ml-bar-secondary"
-                data-testid="layer-save-composite-to-library"
-                disabled={!project || exporting || !hasLayers}
-                onClick={() => setSaveToLibraryMode(soloLayer ? 'layer' : 'composite')}
-              >
-                <Library size={15} aria-hidden="true" />
-                <span>存到素材库</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary ml-bar-more"
-                data-testid="layer-mobile-more-btn"
-                aria-haspopup="dialog"
-                aria-expanded={mobileMoreOpen}
-                aria-label="更多操作"
-                disabled={!project}
-                onClick={() => setMobileMoreOpen(true)}
-              >
-                <MoreHorizontal size={16} aria-hidden="true" />
-                <span>更多</span>
-              </button>
-            </div>
+            {project && (
+              <div className="ml-bottom-bar" data-testid="layer-mobile-bottom-bar">
+                <button
+                  type="button"
+                  className="btn btn-primary ml-bar-primary"
+                  data-testid="layer-mobile-export-png"
+                  disabled={exporting || (!project?.document?.layers?.length && !hasLayers)}
+                  onClick={() => exportCanvas('png')}
+                >
+                  <Download size={15} aria-hidden="true" />
+                  <span>导出 PNG</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary ml-bar-secondary"
+                  data-testid="layer-save-composite-to-library"
+                  disabled={exporting || !hasLayers}
+                  onClick={() => setSaveToLibraryMode(soloLayer ? 'layer' : 'composite')}
+                >
+                  <Library size={15} aria-hidden="true" />
+                  <span>存到素材库</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary ml-bar-more"
+                  data-testid="layer-mobile-more-btn"
+                  aria-haspopup="dialog"
+                  aria-expanded={mobileMoreOpen}
+                  aria-label="更多操作"
+                  onClick={() => setMobileMoreOpen(true)}
+                >
+                  <MoreHorizontal size={16} aria-hidden="true" />
+                  <span>更多</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -1742,46 +1745,6 @@ export default function LayerStudio({ notify }) {
 
           <div className="ml-field">
             <div className="ml-field-head">
-              <span className="ml-field-label">分解接口</span>
-              <span className="ml-field-hint">BytePlus Ark 图像接口</span>
-            </div>
-            {!modelKnown ? (
-              <span className="ml-field-hint" role="status">正在载入接口配置…</span>
-            ) : providerOptions.length > 0 ? (
-              <div className="ml-chip-strip" role="radiogroup" aria-label="图层分解接口" data-testid="layer-mobile-provider-chips">
-                {providerOptions.map(item => {
-                  const selected = resolvedProvider.selectValue === item.id
-                  const is55 = isSeedream55(item.capability_model || item.model)
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      data-testid={`layer-mobile-provider-${item.id}`}
-                      className={`ml-provider-chip ${selected ? 'is-active' : ''}`}
-                      onClick={() => {
-                        setSelectedProviderId(item.id)
-                        writeSessionValue(LAYER_PROVIDER_STORAGE_KEY, item.id)
-                      }}
-                    >
-                      <span>{item.name}</span>
-                      {is55 && <span className="ml-provider-chip-tag">5.5</span>}
-                    </button>
-                  )
-                })}
-              </div>
-            ) : null}
-            {providerUnavailable && resolvedProvider.reason && (
-              <div className="ml-alert" role="alert" data-testid="layer-mobile-provider-alert">
-                <AlertCircle size={15} aria-hidden="true" />
-                <span>{resolvedProvider.reason}</span>
-              </div>
-            )}
-          </div>
-
-          <div className="ml-field">
-            <div className="ml-field-head">
               <label className="ml-field-label" htmlFor="layer-mobile-prompt-textarea">拆分说明提示词</label>
               <span className="ml-field-hint">选填</span>
             </div>
@@ -1797,74 +1760,123 @@ export default function LayerStudio({ notify }) {
             />
           </div>
 
-          <div className="ml-field">
-            <div className="ml-field-head">
-              <span className="ml-field-label">最大图层数</span>
-              <span className="ml-field-hint">{modern ? '含底图 · 一键点选' : '当前模型自动决定'}</span>
-            </div>
-            <div className="ml-segment-capsule" role="radiogroup" aria-label="最大图层数" data-testid="layer-mobile-max-layers">
-              {MOBILE_MAX_LAYER_OPTIONS.map(option => {
-                const isActive = effectiveMobileMaxChoice === option.value
-                const disabledOption = mobileSubmitting || (!modern && option.value !== 'auto')
-                return (
-                  <button
-                    key={String(option.value)}
-                    type="button"
-                    role="radio"
-                    aria-checked={isActive}
-                    disabled={disabledOption}
-                    data-testid={`layer-mobile-max-layer-${option.value}`}
-                    className={`ml-segment-option ${isActive ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setMobileMaxLayerChoice(option.value)
-                      setMaxImages(resolveEffectiveMaxImages(option.value))
-                    }}
-                  >
-                    {option.label}
-                  </button>
-                )
-              })}
-            </div>
-            {modelKnown && activeProvider && !modern && (
-              <span className="ml-field-hint">切换 Seedream 5.5 接口后可自定义最大图层数与 OCR 文字识别</span>
-            )}
-          </div>
+          <details className="ml-settings" data-testid="layer-mobile-settings" open={providerUnavailable || undefined}>
+            <summary>
+              <span>分解设置</span>
+              <span className="ml-settings-value">{[activeProvider?.name, size, modern && recognize ? 'OCR' : ''].filter(Boolean).join(' · ')}</span>
+              <ChevronDown size={16} aria-hidden="true" />
+            </summary>
+            <div className="ml-settings-controls">
+              <div className="ml-field">
+                <div className="ml-field-head">
+                  <span className="ml-field-label">分解接口</span>
+                  <span className="ml-field-hint">BytePlus Ark 图像接口</span>
+                </div>
+                {!modelKnown ? (
+                  <span className="ml-field-hint" role="status">正在载入接口配置…</span>
+                ) : providerOptions.length > 0 ? (
+                  <div className="ml-chip-strip" role="radiogroup" aria-label="图层分解接口" data-testid="layer-mobile-provider-chips">
+                    {providerOptions.map(item => {
+                      const selected = resolvedProvider.selectValue === item.id
+                      const is55 = isSeedream55(item.capability_model || item.model)
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          data-testid={`layer-mobile-provider-${item.id}`}
+                          className={`ml-provider-chip ${selected ? 'is-active' : ''}`}
+                          onClick={() => {
+                            setSelectedProviderId(item.id)
+                            writeSessionValue(LAYER_PROVIDER_STORAGE_KEY, item.id)
+                          }}
+                        >
+                          <span>{item.name}</span>
+                          {is55 && <span className="ml-provider-chip-tag">5.5</span>}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : null}
+              </div>
 
-          <div className="ml-field">
-            <div className="ml-field-head">
-              <span className="ml-field-label">输出分辨率</span>
-            </div>
-            <div className="ml-segment-capsule cols-4" role="radiogroup" aria-label="图层分解分辨率" data-testid="layer-mobile-size-options">
-              {MOBILE_SIZE_OPTIONS.map(option => {
-                const isActive = size === option.value
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={isActive}
+              <div className="ml-field">
+                <div className="ml-field-head">
+                  <span className="ml-field-label">最大图层数</span>
+                  <span className="ml-field-hint">{modern ? '含底图 · 一键点选' : '当前模型自动决定'}</span>
+                </div>
+                <div className="ml-segment-capsule" role="radiogroup" aria-label="最大图层数" data-testid="layer-mobile-max-layers">
+                  {MOBILE_MAX_LAYER_OPTIONS.map(option => {
+                    const isActive = effectiveMobileMaxChoice === option.value
+                    const disabledOption = mobileSubmitting || (!modern && option.value !== 'auto')
+                    return (
+                      <button
+                        key={String(option.value)}
+                        type="button"
+                        role="radio"
+                        aria-checked={isActive}
+                        disabled={disabledOption}
+                        data-testid={`layer-mobile-max-layer-${option.value}`}
+                        className={`ml-segment-option ${isActive ? 'is-active' : ''}`}
+                        onClick={() => {
+                          setMobileMaxLayerChoice(option.value)
+                          setMaxImages(resolveEffectiveMaxImages(option.value))
+                        }}
+                      >
+                        {option.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                {modelKnown && activeProvider && !modern && (
+                  <span className="ml-field-hint">切换 Seedream 5.5 接口后可自定义最大图层数与 OCR 文字识别</span>
+                )}
+              </div>
+
+              <div className="ml-field">
+                <div className="ml-field-head">
+                  <span className="ml-field-label">输出分辨率</span>
+                </div>
+                <div className="ml-segment-capsule cols-4" role="radiogroup" aria-label="图层分解分辨率" data-testid="layer-mobile-size-options">
+                  {MOBILE_SIZE_OPTIONS.map(option => {
+                    const isActive = size === option.value
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={isActive}
+                        disabled={mobileSubmitting}
+                        data-testid={`layer-mobile-size-${option.value}`}
+                        className={`ml-segment-option ${isActive ? 'is-active' : ''}`}
+                        onClick={() => setSize(option.value)}
+                      >
+                        {option.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {modern && (
+                <label className="ml-toggle-row" data-testid="layer-mobile-ocr-toggle">
+                  <span>识别图层文字（OCR）</span>
+                  <input
+                    type="checkbox"
+                    checked={recognize}
                     disabled={mobileSubmitting}
-                    data-testid={`layer-mobile-size-${option.value}`}
-                    className={`ml-segment-option ${isActive ? 'is-active' : ''}`}
-                    onClick={() => setSize(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                )
-              })}
+                    onChange={event => setRecognize(event.target.checked)}
+                  />
+                </label>
+              )}
             </div>
-          </div>
-
-          {modern && (
-            <label className="ml-toggle-row" data-testid="layer-mobile-ocr-toggle">
-              <span>识别图层文字（OCR）</span>
-              <input
-                type="checkbox"
-                checked={recognize}
-                disabled={mobileSubmitting}
-                onChange={event => setRecognize(event.target.checked)}
-              />
-            </label>
+          </details>
+          {providerUnavailable && resolvedProvider.reason && (
+            <div className="ml-alert" role="alert" data-testid="layer-mobile-provider-alert">
+              <AlertCircle size={15} aria-hidden="true" />
+              <span>{resolvedProvider.reason}</span>
+            </div>
           )}
 
           {mobileDecomposeError && (

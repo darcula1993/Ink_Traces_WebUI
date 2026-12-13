@@ -16,7 +16,16 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 12px max(16px, var(--safe-right, 0px)) 24px max(16px, var(--safe-left, 0px));
+  padding: 12px max(12px, var(--safe-right)) 20px max(12px, var(--safe-left));
+}
+
+.me-page-scroll > * { flex-shrink: 0; }
+.me-section-title {
+  font-size: var(--fs-control);
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-2);
+  margin: 0 4px 6px;
 }
 
 .app-shell.is-tablet .me-page-scroll {
@@ -30,8 +39,8 @@
 .me-overview-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
+  gap: 10px;
+  padding: 14px 12px 8px;
   border: 1px solid var(--border);
   border-radius: var(--r-xl);
   background: var(--surface-1);
@@ -40,7 +49,8 @@
 .me-overview-brand {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
+  padding: 0 4px;
   min-width: 0;
 }
 
@@ -49,8 +59,8 @@
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border: 1px solid var(--border-strong);
   border-radius: var(--r-md);
   background: var(--surface-2);
@@ -73,7 +83,7 @@
 
 .me-overview-sub {
   font-size: var(--fs-caption);
-  color: var(--text-3);
+  color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -82,29 +92,38 @@
 .me-overview-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
 
 .me-overview-stat {
+  position: relative;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: 58px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-subtle);
+  min-width: 0;
+  min-height: 52px;
+  padding: 2px;
+  border: 0;
   border-radius: var(--r-md);
-  background: var(--surface-2);
+  background: transparent;
   color: var(--text-1);
   text-align: left;
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 
-.me-overview-stat:active,
-.me-overview-stat:hover {
-  border-color: var(--border-strong);
+.me-overview-stat + .me-overview-stat::before {
+  content: '';
+  position: absolute;
+  inset: 8px auto 8px 0;
+  border-left: 1px solid var(--border);
+}
+
+.me-overview-stat:active {
   background: var(--surface-3);
 }
 
@@ -117,7 +136,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 22px;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--fs-title);
   font-weight: 600;
   line-height: 1.2;
@@ -126,8 +145,8 @@
 }
 
 .me-overview-label {
-  font-size: var(--fs-micro);
-  color: var(--text-3);
+  font-size: var(--fs-caption);
+  color: var(--text-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -135,6 +154,9 @@
 }
 
 .me-group {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -146,10 +168,10 @@
 .me-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
   min-height: 52px;
-  padding: 0 14px 0 16px;
+  padding: 0 12px;
   border: 0;
   border-bottom: 1px solid var(--border-subtle);
   border-radius: 0;
@@ -160,13 +182,17 @@
   transition: background-color var(--dur-fast) var(--ease-out);
 }
 
-.me-row:last-child {
+.me-group > li:last-child .me-row {
   border-bottom: 0;
 }
 
-.me-row:active,
-.me-row:hover {
+.me-row:active {
   background: var(--surface-3);
+}
+
+@media (hover: hover) {
+  .me-row:hover,
+  .me-overview-stat:hover { background: var(--surface-3); }
 }
 
 .me-row:focus-visible {
@@ -182,12 +208,12 @@
   width: 30px;
   height: 30px;
   border-radius: var(--r-md);
-  background: var(--surface-3);
-  color: var(--text-2);
+  background: var(--surface-2);
+  color: var(--text-1);
 }
 
 .me-row-label {
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   min-width: 0;
   font-size: var(--fs-body);
   line-height: 1.3;
@@ -199,12 +225,17 @@
 .me-row-hint {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 50%;
-  color: var(--text-3);
+  max-width: 46%;
+  color: var(--text-2);
   font-size: var(--fs-control);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 359px) {
+  .me-row { gap: 6px; padding-inline: 8px; }
+  .me-row-hint { font-size: var(--fs-caption); }
 }
 
 .me-row-chevron {
@@ -216,6 +247,38 @@
 .me-row.is-danger .me-row-icon {
   color: var(--danger);
 }
+
+/* The overview is the only home for these shortcuts on phones. */
+.app-shell.is-mobile .me-page-scroll { gap: 20px; padding-top: 16px; }
+.app-shell.is-mobile .me-overview-card {
+  gap: 16px;
+  padding: 16px 12px 12px;
+  border-color: var(--border-subtle);
+  background: linear-gradient(150deg, var(--surface-2), var(--surface-1) 70%);
+}
+.app-shell.is-mobile .me-overview-brand { position: relative; }
+.me-overview-trace {
+  position: absolute;
+  top: -8px;
+  right: -12px;
+  width: 44%;
+  max-height: 64px;
+  color: var(--text-2);
+  mask-image: linear-gradient(90deg, transparent, black 64%);
+  pointer-events: none;
+}
+.app-shell.is-mobile .me-overview-mark { background: transparent; border: 0; }
+.app-shell.is-mobile .me-overview-title { font-size: var(--fs-display); }
+.app-shell.is-mobile .me-overview-grid { border-color: var(--border-subtle); padding-top: 12px; }
+.app-shell.is-mobile .me-overview-label { font-size: var(--fs-control); }
+.app-shell.is-mobile .me-section-title { color: var(--text-3); margin: 0 8px 8px; }
+.app-shell.is-mobile .me-group { border: 0; }
+.app-shell.is-mobile .me-row-icon { background: transparent; width: 24px; color: var(--text-2); }
+.app-shell.is-mobile .me-row { min-height: 56px; padding-inline: 16px; gap: 12px; }
+.app-shell.is-mobile .me-row-hint { color: var(--text-3); }
+.app-shell.is-mobile .me-row.is-danger { justify-content: center; gap: 8px; }
+.app-shell.is-mobile .me-row.is-danger .me-row-label { flex: none; }
+.app-shell.is-mobile .me-row.is-danger .me-row-icon { color: var(--danger); }
 
 .me-display-body {
   padding: 4px 16px calc(16px + var(--safe-bottom, 0px));
@@ -264,7 +327,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .me-row {
+  .me-row,
+  .me-overview-stat {
     transition: none;
   }
 }

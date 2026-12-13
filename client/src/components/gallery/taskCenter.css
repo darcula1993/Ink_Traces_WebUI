@@ -347,6 +347,18 @@ div.task-param-row.is-highlighted { margin-inline: -6px; padding-inline: 6px; }
   box-shadow: inset 0 1px 0 var(--white-a20);
 }
 
+@media (max-width: 1023px), (max-width: 1024px) and (pointer: coarse) {
+  .task-toast {
+    gap: 6px;
+    padding: 4px 4px 4px 12px;
+  }
+  .task-toast :is(.task-toast-action, .task-toast-close) {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    font-size: var(--fs-control);
+  }
+}
+
 /* ---------- Phone overrides ---------- */
 @media (max-width: 767px) {
   .task-toast {

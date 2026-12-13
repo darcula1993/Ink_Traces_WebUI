@@ -6,13 +6,15 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import axios from 'axios'
-import { AudioLines, Check, ChevronLeft, ChevronRight, Copy, Download, Film, FolderInput, Heart, Layers3, MoreHorizontal, Plus, RotateCcw, Subtitles, Trash2, X } from 'lucide-react'
+import { AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Film, FolderInput, Heart, Info, Layers3, MoreHorizontal, Plus, RotateCcw, Subtitles, Trash2, X } from 'lucide-react'
 import useModalFocus, { isTopModal } from '../../ui/useModalFocus'
 import { formatTime, subtitleFormatLabel, taskDownloadUrl, uniqueDownloadName } from '../../gallery/taskModel.js'
 import { announceMediaStatusChange } from '../../gallery/taskDeletePreview.js'
 import { buildLayerSourceRequest, requestLayerSource } from '../../../lib/canvasBridge.js'
 import MoveToFolderDialog from '../../library/MoveToFolderDialog.jsx'
-import { clampZoom, outputLibraryMedia, pullDismiss, stepIndex, streamMetaChips, streamOutputs, swipeDirection } from './streamModel.js'
+import { clampZoom, outputLibraryMedia, pullDismiss, reviewPan, stepIndex, streamMetaChips, streamOutputs, swipeDirection } from './streamModel.js'
+
+const DOUBLE_TAP_MS = 280
 
 function triggerDownload(href, filename) {
   const link = document.createElement('a')
@@ -44,7 +46,8 @@ export default function MobileResultDetail({
   const openedAt = useRef(new Date())
   const pointersRef = useRef(new Map())
   const gestureRef = useRef(null)
-  const lastTapRef = useRef(0)
+  const lastTapRef = useRef(null)
+  const imageRef = useRef(null)
   const singleTapTimerRef = useRef(0)
   const copyTimerRef = useRef(0)
   const outputs = streamOutputs(item)
@@ -57,7 +60,9 @@ export default function MobileResultDetail({
   const [pullY, setPullY] = useState(0)
   const [chromeHidden, setChromeHidden] = useState(false)
   const [zoom, setZoom] = useState(1)
+  const zoomRef = useRef(zoom)
   const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [showMetadata, setShowMetadata] = useState(false)
   const [promptExpanded, setPromptExpanded] = useState(false)
   const [promptCopied, setPromptCopied] = useState(false)
   const [subtitleMeta, setSubtitleMeta] = useState(() => (
@@ -68,6 +73,8 @@ export default function MobileResultDetail({
   const current = outputs[index] || null
   const total = outputs.length
   const go = delta => {
+    window.clearTimeout(singleTapTimerRef.current)
+    lastTapRef.current = null
     setIndex(previous => stepIndex(previous, delta, total))
     setZoom(1)
     setPan({ x: 0, y: 0 })
@@ -77,6 +84,26 @@ export default function MobileResultDetail({
     setZoom(1)
     setPan({ x: 0, y: 0 })
   }, [index])
+
+  useEffect(() => { zoomRef.current = zoom }, [zoom])
+
+  // The review stage also resizes when the user hides the toolbar or expands
+  // a prompt. Keep the current focal point inside the new image bounds.
+  useEffect(() => {
+    const image = imageRef.current
+    const stage = image?.parentElement
+    if (!stage || typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(([entry]) => {
+      const scale = zoomRef.current
+      if (scale <= 1 || !entry) return
+      setPan(previous => {
+        const next = reviewPan(entry.contentRect, image, scale, previous.x, previous.y)
+        return next.x === previous.x && next.y === previous.y ? previous : next
+      })
+    })
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [current?.url])
 
   // Audio subtitle detection: use existing subtitleUrl or probe /api/tasks/:id/subtitle?meta=1 lazily.
   useEffect(() => {
@@ -181,17 +208,20 @@ export default function MobileResultDetail({
     setMenuOpen(false)
   }
 
-  const copyPrompt = () => {
+  const copyPrompt = async () => {
     const text = item?.prompt || ''
     if (!text) return
-    Promise.resolve(navigator.clipboard?.writeText(text)).then(() => {
+    try {
+      await navigator.clipboard.writeText(text)
       setPromptCopied(true)
       setStatus('已复制提示词')
       window.clearTimeout(copyTimerRef.current)
       copyTimerRef.current = window.setTimeout(() => setPromptCopied(false), 2000)
-    }).catch(() => {
+    } catch {
+      setPromptCopied(false)
+      setPromptExpanded(true)
       say('复制失败，请长按文本复制')
-    })
+    }
   }
 
   // Producer decision 2026-12-03/04: single-item move to trash on phone/tablet executes immediately
@@ -225,13 +255,19 @@ export default function MobileResultDetail({
   const onPointerDown = event => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
     if (event.target?.closest?.('button, a, video, audio')) return
-    if (menuOpen) setMenuOpen(false)
+    if (menuOpen) { setMenuOpen(false); return }
+    if (event.isTrusted) event.currentTarget.setPointerCapture?.(event.pointerId)
     pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
     const pts = [...pointersRef.current.values()]
     if (pts.length === 2 && current?.kind === 'image') {
       window.clearTimeout(singleTapTimerRef.current)
+      lastTapRef.current = null
+      const stage = event.currentTarget.getBoundingClientRect()
       gestureRef.current = {
         mode: 'pinch',
+        stage,
+        x: (pts[0].x + pts[1].x) / 2 - stage.left - stage.width / 2 - pan.x,
+        y: (pts[0].y + pts[1].y) / 2 - stage.top - stage.height / 2 - pan.y,
         startDist: Math.max(1, pointerDistance(pts[0], pts[1])),
         startZoom: zoom,
         moved: true,
@@ -242,6 +278,7 @@ export default function MobileResultDetail({
     if (pts.length === 1) {
       gestureRef.current = {
         mode: zoom > 1 ? 'pan' : 'drag',
+        stage: event.currentTarget.getBoundingClientRect(),
         x: event.clientX,
         y: event.clientY,
         startPanX: pan.x,
@@ -260,19 +297,21 @@ export default function MobileResultDetail({
     if (gesture.mode === 'pinch' && pts.length >= 2) {
       const dist = pointerDistance(pts[0], pts[1])
       const nextZoom = clampZoom(gesture.startZoom * (dist / gesture.startDist))
-      setZoom(nextZoom <= 1.03 ? 1 : nextZoom)
-      if (nextZoom <= 1.03) setPan({ x: 0, y: 0 })
+      if (nextZoom <= 1.03) { resetZoom(); return }
+      const { stage } = gesture
+      const factor = nextZoom / gesture.startZoom
+      setZoom(nextZoom)
+      setPan(reviewPan(stage, imageRef.current, nextZoom,
+        (pts[0].x + pts[1].x) / 2 - stage.left - stage.width / 2 - gesture.x * factor,
+        (pts[0].y + pts[1].y) / 2 - stage.top - stage.height / 2 - gesture.y * factor,
+      ))
       return
     }
     const dx = event.clientX - gesture.x
     const dy = event.clientY - gesture.y
     if (Math.hypot(dx, dy) > 8) gesture.moved = true
     if (gesture.mode === 'pan') {
-      const bound = Math.max(80, (zoom - 1) * 180)
-      setPan({
-        x: Math.max(-bound, Math.min(bound, gesture.startPanX + dx)),
-        y: Math.max(-bound, Math.min(bound, gesture.startPanY + dy)),
-      })
+      setPan(reviewPan(gesture.stage, imageRef.current, zoom, gesture.startPanX + dx, gesture.startPanY + dy))
       return
     }
     if (!isTablet && zoom <= 1) {
@@ -281,7 +320,7 @@ export default function MobileResultDetail({
   }
 
   const onPointerUp = event => {
-    pointersRef.current.delete(event.pointerId)
+    if (!pointersRef.current.delete(event.pointerId)) return
     const gesture = gestureRef.current
     if (pointersRef.current.size > 0) {
       if (pointersRef.current.size === 1) gestureRef.current = null
@@ -291,38 +330,30 @@ export default function MobileResultDetail({
     setPullY(0)
     if (!gesture) return
     if (gesture.mode === 'pinch') return
-    if (gesture.mode === 'pan') {
-      if (!gesture.moved && current?.kind === 'image') {
-        const now = Date.now()
-        if (now - lastTapRef.current < 280) {
-          lastTapRef.current = 0
-          resetZoom()
-        } else {
-          lastTapRef.current = now
-          if (!isTablet) {
-            singleTapTimerRef.current = window.setTimeout(() => setChromeHidden(v => !v), 260)
-          }
-        }
-      }
-      return
-    }
     const dx = event.clientX - gesture.x
     const dy = event.clientY - gesture.y
-    if (!isTablet && pullDismiss(dx, dy)) { onClose?.(); return }
-    const direction = swipeDirection(dx, dy)
-    if (direction) { go(direction); return }
+    if (gesture.mode === 'drag') {
+      if (!isTablet && pullDismiss(dx, dy)) { onClose?.(); return }
+      const direction = swipeDirection(dx, dy)
+      if (direction) { go(direction); return }
+    }
     if (!gesture.moved) {
-      const now = Date.now()
-      if (current?.kind === 'image' && now - lastTapRef.current < 280) {
-        window.clearTimeout(singleTapTimerRef.current)
-        lastTapRef.current = 0
-        setZoom(prev => (prev > 1 ? 1 : 2))
-        setPan({ x: 0, y: 0 })
+      const previous = lastTapRef.current
+      const tap = { x: event.clientX, y: event.clientY, time: Date.now() }
+      window.clearTimeout(singleTapTimerRef.current)
+      if (current?.kind === 'image' && previous && tap.time - previous.time < DOUBLE_TAP_MS && pointerDistance(previous, tap) < 48) {
+        lastTapRef.current = null
+        if (zoom > 1) { resetZoom(); return }
+        const { stage } = gesture
+        setZoom(2)
+        setPan(reviewPan(stage, imageRef.current, 2, stage.left + stage.width / 2 - tap.x, stage.top + stage.height / 2 - tap.y))
       } else {
-        lastTapRef.current = now
+        lastTapRef.current = tap
         if (!isTablet) {
-          window.clearTimeout(singleTapTimerRef.current)
-          singleTapTimerRef.current = window.setTimeout(() => setChromeHidden(v => !v), current?.kind === 'image' ? 240 : 0)
+          singleTapTimerRef.current = window.setTimeout(() => {
+            lastTapRef.current = null
+            setChromeHidden(v => !v)
+          }, current?.kind === 'image' ? DOUBLE_TAP_MS : 0)
         }
       }
     }
@@ -343,6 +374,8 @@ export default function MobileResultDetail({
   const modelName = item?.params?.model || item?.params?.model_name || ''
   const metaChips = streamMetaChips(item)
   const timeText = item?.createdAt ? formatTime(item.createdAt) : ''
+  const hasMetadata = Boolean(metaChips.length || timeText)
+  const metadataVisible = hasMetadata && (isTablet || showMetadata)
   const subtitleDownloadHref = subtitleMeta?.url
     ? `${subtitleMeta.url}${subtitleMeta.url.includes('?') ? '&' : '?'}download=1`
     : ''
@@ -368,6 +401,19 @@ export default function MobileResultDetail({
         <span className="mts-detail-count" data-testid="mobile-stream-detail-count">
           {total ? `${index + 1} / ${total}` : '0 / 0'} · #{item?.taskId}
         </span>
+        {hasMetadata && !isTablet && (
+          <button
+            type="button"
+            className="mts-icon-btn mts-detail-metadata-btn"
+            aria-label="生成信息"
+            title="生成信息"
+            data-testid="mobile-stream-detail-show-meta"
+            aria-expanded={showMetadata}
+            onClick={() => { setMenuOpen(false); setShowMetadata(open => !open) }}
+          >
+            <Info size={19} aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           className="mts-icon-btn"
@@ -465,6 +511,7 @@ export default function MobileResultDetail({
         {!current && <p className="mts-detail-empty">结果已删除或暂不可用</p>}
         {current?.kind === 'image' && (
           <img
+            ref={imageRef}
             key={current.url}
             src={current.url}
             alt={`${kindLabel}结果 ${index + 1}`}
@@ -507,12 +554,14 @@ export default function MobileResultDetail({
             </span>
           </div>
         )}
-        {(metaChips.length > 0 || timeText || subtitleDownloadHref) && (
-          <div className="mts-detail-meta-bar" data-testid="mobile-stream-detail-meta">
-            <div className="mts-detail-meta-chips">
-              {metaChips.map((chip, idx) => <span key={`${chip}-${idx}`} className="mts-detail-meta-chip">{chip}</span>)}
-              {!isTablet && timeText && <span className="mts-detail-meta-time">{timeText}</span>}
-            </div>
+        {(metadataVisible || subtitleDownloadHref) && (
+          <div className="mts-detail-meta-bar">
+            {metadataVisible && (
+              <div className="mts-detail-meta-chips" data-testid="mobile-stream-detail-meta">
+                {metaChips.map((chip, idx) => <span key={`${chip}-${idx}`} className="mts-detail-meta-chip">{chip}</span>)}
+                {!isTablet && timeText && <span className="mts-detail-meta-time">{timeText}</span>}
+              </div>
+            )}
             {subtitleDownloadHref && (
               <a
                 href={subtitleDownloadHref}
@@ -537,6 +586,7 @@ export default function MobileResultDetail({
               title={promptExpanded ? '点击收起提示词' : '点击展开完整提示词'}
             >
               <span className={`mts-detail-prompt ${promptExpanded ? 'is-expanded' : ''}`}>{item.prompt}</span>
+              <ChevronDown className="mts-detail-expand" size={16} aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -560,7 +610,7 @@ export default function MobileResultDetail({
             className="mts-act"
             data-testid="mobile-stream-detail-reference"
             disabled={!canReference}
-            title={onUseAsReference ? '加入当前输入坞的参考条' : '作为参考暂未接线'}
+            title={canReference ? '加入当前创作的参考素材' : '暂时无法用作参考'}
             onClick={() => useAsReference()}
           >
             <span className="mts-act-icon"><Plus size={18} aria-hidden="true" /></span>作为参考
@@ -569,6 +619,7 @@ export default function MobileResultDetail({
             type="button"
             className="mts-act"
             data-testid="mobile-stream-detail-layer"
+            hidden={!isTablet && !canDecompose}
             disabled={!canDecompose}
             title={canDecompose ? '在图层工作台打开（不会自动分解）' : '只有图片结果可以分解图层'}
             onClick={decompose}

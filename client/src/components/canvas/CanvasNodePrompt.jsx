@@ -54,7 +54,7 @@ function PromptEditor({node,inputAssets,editor,onText,valueOverride,onValueChang
 // V24-W2-CHAR-CARD-20261121: when a generation card starts with a 【人物】/【物件】 character block, fold it by default
 // into a 1-line badge above the textarea so the story body is visible immediately; clicking the badge toggles the
 // full plaintext inline while keeping the underlying prompt byte-for-byte intact.
-export default function CanvasNodePrompt({node,editable,inputAssets=[],editor,onText,onActivate,onExpand,focusRequest=0,generate}) {
+export default function CanvasNodePrompt({node,editable,previewOnly=false,inputAssets=[],editor,onText,onActivate,onExpand,focusRequest=0,generate}) {
  const rootRef=useRef(null),characterAt=useRef(null)
  const [expandedBlock,setExpandedBlock]=useState(false)
  useEffect(()=>{if(editable&&focusRequest)rootRef.current?.querySelector('textarea')?.focus({preventScroll:true})},[focusRequest,editable])
@@ -86,6 +86,13 @@ export default function CanvasNodePrompt({node,editable,inputAssets=[],editor,on
   return handled
  }:undefined
  const previewContent=displayText?(node.type==='text'?displayText:renderPromptPreviewTokens(displayText,referenceTokenState(node,inputAssets))):(node.type==='text'?'点击输入文本':PROMPT_PLACEHOLDER)
+ // On phones the entire node opens one edit card. A second textarea on the
+ // scaled canvas would both intercept taps and summon a second keyboard.
+ if(previewOnly)return <div className="cv-node-prompt is-card" data-testid="node-prompt">
+  <div className="cv-node-prompt-text">
+   <div className="cv-node-prompt-preview cv-mobile-prompt-preview">{previewContent}</div>
+  </div>
+ </div>
  const editorBox=editable?<PromptEditor node={node} inputAssets={inputAssets} editor={editor} onText={onText} valueOverride={displayText} onValueChangeOverride={handleEditText} onMentionSelectOverride={handleMentionSelect} className="cv-card-prompt" filterMentionItems={charactersOnly} isCharactersOnlyMention={isCharactersOnly} onBlur={()=>{characterAt.current=null}} onKeyDown={event=>{if(event.key==='@')characterAt.current=null;if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();rootRef.current?.closest('.cv-node')?.focus({preventScroll:true})}if(event.key==='Enter'&&event.shiftKey&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.defaultPrevented&&!event.nativeEvent?.isComposing&&event.keyCode!==229&&generate){event.preventDefault();event.stopPropagation();focusGenerate(rootRef.current)}}}/>
   :<button type="button" className={`cv-node-prompt-preview ${displayText?'':'is-empty'}`} aria-label={`编辑 ${node.title} ${node.type==='text'?'文本':'提示词'}`} title={text||(node.type==='text'?'点击输入文本':PROMPT_PLACEHOLDER)} onClick={event=>{event.stopPropagation();onActivate?.()}}>{previewContent}</button>
  // Legacy text nodes keep the plain editor (read-only compatibility, no new entry points).

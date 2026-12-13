@@ -1,4 +1,4 @@
-import React, { useRef } from 'react'
+import React, { useEffect, useRef } from 'react'
 import LibraryMore from './LibraryMore'
 import LibraryThumbnail from './LibraryThumbnail'
 // Local catalog and remote adapters share card geometry, selection and keyboard behavior.
@@ -31,14 +31,17 @@ export default function LibraryGrid({
   onItemDragStart,
   onItemDragEnd,
   mobileAlbum = false,
+  selectionMode = false,
   children,
 }) {
   const longPressRef = useRef({ timer: 0, fired: 0, x: 0, y: 0 })
+  useEffect(() => () => globalThis.clearTimeout(longPressRef.current.timer), [])
 
   const bindAlbumTouch = item => ({
     onTouchStart: event => {
       const touch = event.touches?.[0]
       globalThis.clearTimeout(longPressRef.current.timer)
+      if (event.touches.length !== 1 || busy || isDisabled(item)) return
       longPressRef.current = {
         timer: globalThis.setTimeout(() => {
           longPressRef.current.fired = Date.now()
@@ -58,13 +61,14 @@ export default function LibraryGrid({
     },
     onTouchEnd: () => {
       globalThis.clearTimeout(longPressRef.current.timer)
+      if (longPressRef.current.fired) longPressRef.current.fired = Date.now()
     },
     onTouchCancel: () => {
       globalThis.clearTimeout(longPressRef.current.timer)
     },
   })
 
-  const selecting = selectedKeys.size > 0
+  const selecting = selectionMode || selectedKeys.size > 0
 
   return (
     <div className={`ul-grid${mobileAlbum ? ' is-mobile-album' : ''}${mobileAlbum && selecting ? ' is-selecting' : ''}`}>
@@ -99,6 +103,8 @@ export default function LibraryGrid({
                 className="ul-card ul-album-card"
                 disabled={disabled}
                 aria-label={selecting ? `${isSelected ? '取消选择' : '选择'} ${item.asset.name}` : `预览素材 ${item.asset.name}`}
+                aria-pressed={selecting ? isSelected : undefined}
+                onContextMenu={event => event.preventDefault()}
                 onClick={handleMainClick}
                 {...bindAlbumTouch(item)}
               >

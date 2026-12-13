@@ -13,7 +13,7 @@ import { Plus, MousePointer2, Hand, Image, Film, Music, Upload, X, Trash2, MoreH
 import useViewportMode from '../../lib/useViewportMode'
 import BottomSheet from '../ui/BottomSheet'
 import MobileHeaderSlot, { MOBILE_HEADER_SLOT_EVENT, MOBILE_HEADER_SLOT_ID } from '../mobile/MobileHeaderSlot'
-import { MobileDurationStrip, MobileImageParams, MobileOptionPills, MobileProviderChips, MobileRatioGrid, MobileSwitchGrid } from '../mobile/MobileParamControls'
+import { activeProviderShortLabel, MobileParamForm, MobileParamSection, MobileDurationStrip, MobileImageParams, MobileOptionPills, MobileProviderChips, MobileRatioGrid, MobileSwitchGrid } from '../mobile/MobileParamControls'
 import { VIDEO_TASK_TYPE_LABELS, formatAudioSampleRateShort, formatRatioShortLabel } from '../mobile/mobileShellHelpers'
 import PromptMentionTextarea from '../PromptMentionTextarea'
 import ReferenceThumbnails from './ReferenceThumbnails'
@@ -74,7 +74,7 @@ import CanvasContextMenu from './CanvasContextMenu'
 import CanvasDownstreamMenu from './CanvasDownstreamMenu'
 import {reorderNodeReferences,reconcileReferenceMentions,insertNodeReferenceAt,removeNodeReference} from '../../lib/canvasReferenceOrder'
 import {deriveNodePorts,portAddError,pendingReferenceEdges,removeOverLimitReferences,PORT_KINDS} from '../../lib/canvasPorts'
-import {portLayout,overLimitMessages,overLimitBlock,portDropAnnouncement} from '../../lib/canvasPortLayout'
+import {portLayout,tabletPortGap,overLimitMessages,overLimitBlock,portDropAnnouncement} from '../../lib/canvasPortLayout'
 import { canConnect, resolveNodeInputs, mediaKind, referenceTokenState, positionalMentionRebinds } from '../../lib/canvasReferences'
 import { NODE_WIDTH, NODE_HEIGHT, nodeGeometry, nodeMediaKind, overlapsNode, fitViewport, LOD_ZOOM, COMPACT_ZOOM, resizableNode, clampNodeScale, sameViewport } from './canvasGeometry'
 import CanvasPropertiesPanel,{PANEL_MAX,usePropertiesPanelPrefs,canvasContent,multiContent,groupContent,textContent,assetContent,generationContent} from './CanvasPropertiesPanel'
@@ -191,21 +191,6 @@ function copyCanvasText(text, onDone) {
     return
   }
   fallback()
-}
-
-function CanvasMobileParamSection({ sectionKey, title, valueSummary = '', highlighted = false, children }) {
-  return (
-    <section
-      data-param-section={sectionKey}
-      className={`mp-section ${highlighted ? 'is-highlighted' : ''}`}
-    >
-      <div className="mp-section-head">
-        <span className="mp-section-title">{title}</span>
-        {valueSummary && <span className="mp-section-summary">{valueSummary}</span>}
-      </div>
-      {children}
-    </section>
-  )
 }
 
 function MobileCanvasGenerateFooter({ node, estimate, disabledReason, onGenerate }) {
@@ -593,6 +578,7 @@ function MobileCanvasGenerationBody({
         {node.type === 'image' ? (
           <>
             <MobileImageParams
+              compact
               providerSelectionState={providerSelectionState}
               capabilitiesReady
               onProviderChange={handleProviderChange}
@@ -613,8 +599,15 @@ function MobileCanvasGenerationBody({
             )}
           </>
         ) : node.type === 'video' ? (
-          <div className="mp-form" data-testid="mobile-canvas-video-params">
-            <CanvasMobileParamSection sectionKey="provider" title="接口" highlighted={activeSection === 'provider'}>
+          <MobileParamForm
+            key={node.id}
+            compact
+            testId="mobile-canvas-video-params"
+            provider={providerSelectionState}
+            highlight={activeSection}
+            warning={videoGuardrail ? 'ratio' : ''}
+          >
+            <MobileParamSection sectionKey="provider" title="接口" valueSummary={activeProviderShortLabel(providerSelectionState)} highlighted={activeSection === 'provider'}>
               <MobileProviderChips
                 label="视频接口"
                 ariaLabel="节点生成接口"
@@ -626,10 +619,10 @@ function MobileCanvasGenerationBody({
                 getSubtitle={option => (option.provider === 'cupsy' ? 'Seedance 2.5 · Cupsy' : 'Seedance 2.0 / 2.5 · Ark')}
                 onChange={handleProviderChange}
               />
-            </CanvasMobileParamSection>
+            </MobileParamSection>
 
             {provider?.models?.length > 0 && (
-              <CanvasMobileParamSection
+              <MobileParamSection
                 sectionKey="model"
                 title="模型"
                 valueSummary={provider.models.find(m => m.id === model)?.name || model}
@@ -648,10 +641,10 @@ function MobileCanvasGenerationBody({
                     <span>当前接口不支持原模型，请选择受支持的模型；原参数已保留。</span>
                   </div>
                 )}
-              </CanvasMobileParamSection>
+              </MobileParamSection>
             )}
 
-            <CanvasMobileParamSection
+            <MobileParamSection
               sectionKey="mode"
               title="生成模式"
               valueSummary={videoMode === 'keyframe' ? '首尾帧' : '全能参考'}
@@ -667,10 +660,10 @@ function MobileCanvasGenerationBody({
                 layout="equal"
                 onChange={value => setParam('video_mode', value)}
               />
-            </CanvasMobileParamSection>
+            </MobileParamSection>
 
             {provider?.provider === 'cupsy' && (
-              <CanvasMobileParamSection
+              <MobileParamSection
                 sectionKey="taskType"
                 title="任务类型"
                 valueSummary={VIDEO_TASK_TYPE_LABELS[normalizedTaskType]}
@@ -693,10 +686,10 @@ function MobileCanvasGenerationBody({
                     onChange({ params: { ...params, omni_reference_task_type: normalized, ...videoTaskTypeChangePatch(model, normalized) } })
                   }}
                 />
-              </CanvasMobileParamSection>
+              </MobileParamSection>
             )}
 
-            <CanvasMobileParamSection
+            <MobileParamSection
               sectionKey="ratio"
               title="画幅比例"
               valueSummary={formatRatioShortLabel(ratio.value)}
@@ -732,9 +725,9 @@ function MobileCanvasGenerationBody({
                   </button>
                 </div>
               )}
-            </CanvasMobileParamSection>
+            </MobileParamSection>
 
-            <CanvasMobileParamSection
+            <MobileParamSection
               sectionKey="duration"
               title="时长"
               valueSummary={(params.duration ?? 5) === VIDEO_AUTO_DURATION ? '自动' : `${params.duration ?? 5}s`}
@@ -748,9 +741,9 @@ function MobileCanvasGenerationBody({
                 ariaLabel="视频时长"
                 onChange={value => setParam('duration', Number(value))}
               />
-            </CanvasMobileParamSection>
+            </MobileParamSection>
 
-            <CanvasMobileParamSection
+            <MobileParamSection
               sectionKey="resolution"
               title="分辨率"
               valueSummary={videoResolutionLabel(videoResolution)}
@@ -763,10 +756,10 @@ function MobileCanvasGenerationBody({
                 layout="equal"
                 onChange={value => setParam('resolution', value)}
               />
-            </CanvasMobileParamSection>
+            </MobileParamSection>
 
             {(videoOutputFormats.length > 1 || !videoOutputFormats.includes(videoOutputFormat)) && (
-              <CanvasMobileParamSection
+              <MobileParamSection
                 sectionKey="format"
                 title="输出格式"
                 valueSummary={videoOutputFormatLabel(videoOutputFormat)}
@@ -779,10 +772,10 @@ function MobileCanvasGenerationBody({
                   layout="equal"
                   onChange={value => setParam('output_format', value)}
                 />
-              </CanvasMobileParamSection>
+              </MobileParamSection>
             )}
 
-            <CanvasMobileParamSection sectionKey="options" title="附加选项" highlighted={activeSection === 'options'}>
+            <MobileParamSection sectionKey="options" title="附加选项" valueSummary={params.generate_audio === false ? '静音' : '有声'} highlighted={activeSection === 'options'}>
               <MobileSwitchGrid
                 items={[
                   {
@@ -794,7 +787,7 @@ function MobileCanvasGenerationBody({
                   },
                 ]}
               />
-            </CanvasMobileParamSection>
+            </MobileParamSection>
 
             {videoParamError && (
               <div className="mp-inline-alert" role="status" data-testid="video-param-issue">
@@ -802,10 +795,17 @@ function MobileCanvasGenerationBody({
                 <span>{videoParamError}；原参数已保留，请重新选择受支持的参数。</span>
               </div>
             )}
-          </div>
+          </MobileParamForm>
         ) : (
-          <div className="mp-form" data-testid="mobile-canvas-audio-params">
-            <CanvasMobileParamSection sectionKey="provider" title="接口" highlighted={activeSection === 'provider'}>
+          <MobileParamForm
+            key={node.id}
+            compact
+            testId="mobile-canvas-audio-params"
+            provider={providerSelectionState}
+            highlight={activeSection}
+            warning={audioIssue || audioPromptIssue ? 'options' : ''}
+          >
+            <MobileParamSection sectionKey="provider" title="接口" valueSummary={activeProviderShortLabel(providerSelectionState)} highlighted={activeSection === 'provider'}>
               <MobileProviderChips
                 label="音频接口"
                 ariaLabel="节点生成接口"
@@ -817,9 +817,9 @@ function MobileCanvasGenerationBody({
                 getSubtitle={option => audioModelLabel(option.model || CUPSY_AUDIO_MODELS[0])}
                 onChange={handleProviderChange}
               />
-            </CanvasMobileParamSection>
+            </MobileParamSection>
 
-            <CanvasMobileParamSection
+            <MobileParamSection
               sectionKey="model"
               title="模型"
               valueSummary={audioModelLabel(audioParams.model)}
@@ -832,9 +832,9 @@ function MobileCanvasGenerationBody({
                 layout="equal"
                 onChange={value => setParam('model', value)}
               />
-            </CanvasMobileParamSection>
+            </MobileParamSection>
 
-            <CanvasMobileParamSection
+            <MobileParamSection
               sectionKey="speaker"
               title="预设声线"
               valueSummary={audioSpeakerLabel}
@@ -847,9 +847,9 @@ function MobileCanvasGenerationBody({
                 layout="scrollable"
                 onChange={value => setParam('speaker', value)}
               />
-            </CanvasMobileParamSection>
+            </MobileParamSection>
 
-            <CanvasMobileParamSection
+            <MobileParamSection
               sectionKey="format"
               title="输出格式"
               valueSummary={AUDIO_OUTPUT_FORMATS.find(item => item.value === audioParams.output_format)?.label || String(audioParams.output_format).toUpperCase()}
@@ -869,9 +869,9 @@ function MobileCanvasGenerationBody({
                   },
                 })}
               />
-            </CanvasMobileParamSection>
+            </MobileParamSection>
 
-            <CanvasMobileParamSection
+            <MobileParamSection
               sectionKey="sampleRate"
               title="采样率"
               valueSummary={formatAudioSampleRateShort(audioParams.sample_rate)}
@@ -886,9 +886,9 @@ function MobileCanvasGenerationBody({
                 layout={audioSampleRates.length === 1 ? 'equal' : 'grid3'}
                 onChange={rate => setParam('sample_rate', Number(rate))}
               />
-            </CanvasMobileParamSection>
+            </MobileParamSection>
 
-            <CanvasMobileParamSection sectionKey="options" title="附加选项" highlighted={activeSection === 'options'}>
+            <MobileParamSection sectionKey="options" title="附加选项" valueSummary={audioParams.enable_subtitle ? '生成字幕' : '仅音频'} highlighted={activeSection === 'options'}>
               <MobileSwitchGrid
                 items={[
                   {
@@ -926,8 +926,8 @@ function MobileCanvasGenerationBody({
                   <span>{audioIssue || audioPromptIssue}</span>
                 </div>
               )}
-            </CanvasMobileParamSection>
-          </div>
+            </MobileParamSection>
+          </MobileParamForm>
         )}
       </div>
 
@@ -3076,13 +3076,14 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   // CANVAS-PORTS-UI-20261118: dynamic reference ports, derived only from resolveNodeInputs (never written back).
   const dragSourceId = portDrag?.source || connection, dragSource = dragSourceId && doc.nodes.find(node => node.id === dragSourceId)
   const dragKind = dragSource ? mediaKind(dragSource) : null
+  const portGap = isTablet ? tabletPortGap(view.zoom) : undefined
   const portMap = useMemo(() => new Map(inputNodes.filter(node => ['image','video','audio'].includes(node.type)).map(node => {
     const derived = deriveNodePorts(node,doc.nodes,doc.edges,{provider:nodeProvider(capabilities,node),inputs:inputMap.get(node.id)})
     const other = !!dragSource && dragSource.id !== node.id, reason = other ? connectionRefusal(dragSource.id,node.id,doc) : null
     const candidate = other && !reason && PORT_KINDS.includes(dragKind)
     const expanded = interaction.selectedIds.includes(node.id) || portHover === node.id || portDrag?.target === node.id || candidate
-    return [node.id, {derived, layout: portLayout(derived,nodeGeometry(node),{expanded}), warnings: overLimitMessages(derived), block: overLimitBlock(derived), dragReason: other ? reason || null : null, dragKind: other && PORT_KINDS.includes(dragKind) ? dragKind : null}]
-  })), [inputNodes, doc.edges, inputMap, capabilities, mediaSizeRevision, dragSource, dragKind, interaction.selectedIds, portHover, portDrag?.target])
+    return [node.id, {derived, layout: portLayout(derived,nodeGeometry(node),{expanded,gap:portGap}), warnings: overLimitMessages(derived), block: overLimitBlock(derived), dragReason: other ? reason || null : null, dragKind: other && PORT_KINDS.includes(dragKind) ? dragKind : null}]
+  })), [inputNodes, doc.edges, inputMap, capabilities, mediaSizeRevision, dragSource, dragKind, interaction.selectedIds, portHover, portDrag?.target, portGap])
   const portBlock = node => portMap.get(node?.id)?.block || ''
   const dropAnnouncement = portDrag?.target ? (portMap.get(portDrag.target)?.dragReason || portDropAnnouncement(portMap.get(portDrag.target)?.derived, dragKind)) : ''
   const contextNode=doc.nodes.find(node=>node.id===nodeMenu?.id),contextDeleted=isMediaAsset(contextNode?.asset)&&isDeletedMedia(contextNode.asset.id),contextLiveVersions=(contextNode?.candidates||[]).filter(asset=>asset?.id&&!(isMediaAsset(asset)&&isDeletedMedia(asset.id)))
@@ -3145,7 +3146,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     // panel button once its checks are ready (same disabled reasons, result-unknown confirmation, estimate).
     const label={image:'图片',video:'视频',audio:'音频'}[node.type],nodeBlock=node.type==='text'?'':quickGenerationBlock(node,nodeProvider(capabilities,node),groupRun.owningRun(node.id)?groupRunBlock:portBlock(node))
     const generate=node.type==='text'?null:single?{nodeId:node.id,label,disabledReason:selectedGen.disabledReason,estimate:selectedEstimate,onGenerate:()=>requestGenerate(node.id)}:{nodeId:node.id,label,disabledReason:nodeBlock,provider:nodeProvider(capabilities,node),references:inputMap.get(node.id)?.assets||[],onGenerate:()=>{if(ioRef.current)return;setFocusedGroup(null);setSelectedEdge(null);interaction.selectSingle(node.id);setCardGenerate(node.id)}}
-    return <CanvasNodePrompt node={node} editable={editable} inputAssets={single?selectedAssets:(inputMap.get(node.id)?.assets||[])} editor={single?promptEditor:null} onText={text=>patchNode(node.id,{text})} onActivate={()=>activatePrompt(node.id)} onExpand={node.type==='text'?undefined:()=>{if(ioRef.current)return;setFocusedGroup(null);setSelectedEdge(null);if(!single)interaction.selectSingle(node.id);setPromptDialog(node.id)}} focusRequest={promptFocus.id===node.id?promptFocus.n:0} generate={generate}/>
+    return <CanvasNodePrompt node={node} previewOnly={isMobile && node.type!=='text'} editable={editable} inputAssets={single?selectedAssets:(inputMap.get(node.id)?.assets||[])} editor={single?promptEditor:null} onText={text=>patchNode(node.id,{text})} onActivate={()=>activatePrompt(node.id)} onExpand={node.type==='text'?undefined:()=>{if(ioRef.current)return;setFocusedGroup(null);setSelectedEdge(null);if(!single)interaction.selectSingle(node.id);setPromptDialog(node.id)}} focusRequest={promptFocus.id===node.id?promptFocus.n:0} generate={generate}/>
   }
   // Card 生成 on a node that was not the single selection: decide once that node is selected and its checks are ready.
   useEffect(()=>{
@@ -3403,6 +3404,8 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     mobileCardObserver.current = null
     if (!element) { setMobileCardHeight(0); return }
     const measure = () => {
+      // The keyboard editor is temporary and covers the canvas. Keep its zoom unchanged.
+      if (element.dataset.keyboard === 'open') return
       const surfaceBottom = rootRef.current?.getBoundingClientRect().bottom ?? window.innerHeight
       setMobileCardHeight(Math.max(0, Math.round(surfaceBottom - element.getBoundingClientRect().top)))
     }
@@ -3413,13 +3416,30 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   useEffect(() => {
     if (!mobileAvoidId) return undefined
     const frame = requestAnimationFrame(() => {
-      const rect = rootRef.current?.getBoundingClientRect(), node = docRef.current.nodes.find(item => item.id === mobileAvoidId)
-      if (!rect || !node) return
-      const next = viewportAvoidingCard(docRef.current.viewport, { x: node.x, y: node.y, ...nodeGeometry(node) }, { width: rect.width, height: rect.height }, mobileCardHeight)
+      const root = rootRef.current, node = docRef.current.nodes.find(item => item.id === mobileAvoidId)
+      const studio = root?.closest('.canvas-studio')
+      if (!root || !studio || !node || studio.querySelector('.cv-mobile-edit-card[data-keyboard="open"]')) return
+      // Include the labels left of the card in its world bounds. Keep the floating
+      // controls on the right clear without changing the saved node geometry.
+      const rect = root.getBoundingClientRect()
+      const fabs = studio.querySelector('.cv-mobile-fabs')?.getBoundingClientRect()
+      const width = fabs?.width ? fabs.left - rect.left : rect.width
+      const geometry = nodeGeometry(node)
+      const card = root.querySelector('.cv-world .cv-node.is-selected')
+      const box = card?.getBoundingClientRect()
+      let leading = 0
+      if (box?.width) {
+        for (const label of card.querySelectorAll('.cv-port-name')) {
+          const bounds = label.getBoundingClientRect()
+          if (bounds.width) leading = Math.max(leading, (box.left - bounds.left) * geometry.width / box.width)
+        }
+      }
+      const area = { x: node.x - leading, y: node.y, width: geometry.width + leading, height: geometry.height }
+      const next = viewportAvoidingCard(docRef.current.viewport, area, { width, height: rect.height }, mobileCardHeight)
       if (!sameViewport(docRef.current.viewport, next)) edit(current => ({ ...current, viewport: next }), { history: false, transient: true })
     })
     return () => cancelAnimationFrame(frame)
-  }, [mobileAvoidId, mobileCardHeight, edit])
+  }, [mobileAvoidId, mobileCardHeight, surfaceSize.width, edit])
   const mobileChainSource = isMobile && interaction.selectedIds.length === 1 && nodeHasResult(selectedNode) ? selectedNode : null
   const mobileRefNode = mobileRefTarget ? doc.nodes.find(node => node.id === mobileRefTarget) : null
   const mobileRefCandidates = mobileRefNode ? referenceCandidates(doc.nodes, doc.edges, mobileRefNode.id, { hasResult: nodeHasResult, refusalOf: sourceId => connectionRefusal(sourceId, mobileRefNode.id), kindOf: mediaKind }) : []
@@ -3469,15 +3489,14 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
         <span className="cv-mobile-title-text">{title||'未命名画布'}</span>
         <span className={`cv-mobile-title-caption ${saveState==='保存失败'?'is-error':''}`} data-testid="mobile-canvas-save-state">
           {(saveState==='未保存'||saveState==='保存中…'||saveState==='保存失败')&&<span className={`cv-mobile-save-dot ${saveState==='保存失败'?'is-error':''}`} aria-hidden="true"/>}
-          {activeProjectTitle&&<span className="cv-mobile-title-caption-text">{activeProjectTitle}</span>}
-          <span className="cv-mobile-title-caption-state">{activeProjectTitle?`· ${saveState}`:saveState}</span>
+          {activeProjectTitle&&<span className="cv-mobile-title-caption-text">{activeProjectTitle} ·</span>}
+          <span className="cv-mobile-title-caption-state">{saveState}</span>
         </span>
       </button>
-      {/* MOB-M4: 画布|列表 segmented switch (one toggle button, both options visible; testid kept for the M1-era specs). */}
-      <button type="button" className="cv-mobile-view-seg" data-testid="mobile-canvas-view-toggle" aria-pressed={mobileView==='list'} aria-label={mobileView==='list'?'切换到画布视图':'切换到节点列表视图'} onClick={()=>setMobileView(v=>v==='list'?'canvas':'list')}>
-        <span className={mobileView==='canvas'?'is-active':''}>画布</span>
-        <span className={mobileView==='list'?'is-active':''}>列表</span>
-      </button>
+      <div className="cv-mobile-view-seg" data-testid="mobile-canvas-view-toggle" role="group" aria-label="画布视图">
+        <button type="button" aria-pressed={mobileView==='canvas'} onClick={()=>setMobileView('canvas')}>画布</button>
+        <button type="button" aria-pressed={mobileView==='list'} onClick={()=>setMobileView('list')}>列表</button>
+      </div>
       <button type="button" className="cv-mobile-top-btn is-icon" data-testid="mobile-canvas-undo-btn" aria-label={undoDescription?`撤销：${undoDescription}`:'撤销画布编辑'} title={undoDescription?`撤销：${undoDescription}`:'撤销'} disabled={!canUndoCanvas} onClick={()=>travelHistory()}>
         <Undo2 size={16} aria-hidden="true"/>
       </button>
@@ -3527,7 +3546,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     )}
     {!isMobile && moreMenu && <SidebarMenu label="更多画布操作" position={moreMenu} onClose={()=>setMoreMenu(null)} className="cv-more-menu"><button role="menuitem" aria-label="复制画布选区" title={`复制画布选区 (${canvasModifier()}+C)`} disabled={!interaction.selectedIds.length||ioCount>0||busy} onClick={()=>{copySelection();setMoreMenu(null);rootRef.current?.focus()}}><Copy size={14}/>复制选区<kbd>{canvasModifier()}+C</kbd></button><button role="menuitem" aria-label="粘贴画布选区" title={`粘贴画布选区 (${canvasModifier()}+V)`} disabled={!hasClipboard||ioCount>0||busy||conflict} onClick={()=>{pasteSelection();setMoreMenu(null);rootRef.current?.focus()}}><ClipboardPaste size={14}/>粘贴<kbd>{canvasModifier()}+V</kbd></button><button role="menuitemcheckbox" aria-checked={systemOn} disabled={permission==='unsupported'} title={permission==='unsupported'?'当前浏览器不支持系统通知':permission==='denied'?'浏览器已阻止本站通知，需在浏览器网站设置中允许':'页面在后台时用系统通知提醒任务完成'} onClick={()=>{setMoreMenu(null);if(systemOn)chooseSystem('off');else enableSystem()}}><Bell size={14}/>系统完成通知<kbd>{systemOn?'开':'关'}</kbd></button><button role="menuitem" onClick={()=>{setMoreMenu(null);setShortcutsOpen(true)}}><Keyboard size={14}/>快捷键帮助<kbd>?</kbd></button></SidebarMenu>}
     <div ref={rootRef} className={`cv-surface ${tool === 'pan' ? 'is-pan' : ''} ${fileDragging ? 'is-file-dragging' : ''} ${isMobile && mobileView === 'list' ? 'is-covered-by-list' : ''}`} aria-hidden={isMobile && mobileView === 'list' ? true : undefined} tabIndex={0} aria-label="无限画布工作区" style={{ backgroundSize: `${24 * view.zoom}px ${24 * view.zoom}px`, backgroundPosition: `${view.x}px ${view.y}px` }} onContextMenu={e=>e.preventDefault()} onKeyDown={e=>{if(e.target===e.currentTarget && (e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')))openContextMenu(e)}} onPointerDownCapture={captureSurfacePointer} onPointerDown={startSurface} onPointerMove={event=>{lastPointer.current={x:event.clientX,y:event.clientY};movePointer(event)}} onPointerLeave={()=>{lastPointer.current=null}} onPointerUp={event=>{interaction.end(event);setGestureTick(value=>value+1)}} onPointerCancel={event=>interaction.cancel(event)} onDragEnter={e => { if (isExternalFileDrag(e.dataTransfer)) { e.preventDefault(); fileDragDepth.current += 1; if (fileDragDepth.current === 1) setFileDragging(true) } }} onDragOver={e => { e.preventDefault(); if (isExternalFileDrag(e.dataTransfer)) { e.dataTransfer.dropEffect = 'copy'; if (fileDragDepth.current === 0) fileDragDepth.current = 1; if (!fileDragging) setFileDragging(true) } }} onDragLeave={e => { if (fileDragDepth.current <= 0) return; fileDragDepth.current -= 1; if (fileDragDepth.current <= 0 || (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget))) { fileDragDepth.current = 0; setFileDragging(false) } }} onDrop={e => { e.preventDefault(); fileDragDepth.current = 0; setFileDragging(false); if ([...e.dataTransfer.types].includes(PROJECT_ASSET_DRAG)) { dropProjectAssets(e); return } const type = e.dataTransfer.getData('application/x-ink-node'); if (['image','video','audio'].includes(type)) addNode(type, worldPoint(e.clientX, e.clientY)); else importFiles(e.dataTransfer.files, worldPoint(e.clientX, e.clientY)) }}>
-      <style>{`#${CSS.escape(worldId)} :is(.cv-node-title, .cv-port, .cv-edge-hit, .cv-node-group header, .cv-node-run-mark) { --cv-zoom: ${Number(view.zoom)}; }${isTablet ? ` #${CSS.escape(worldId)} .cv-port-out::before { --cv-zoom: ${Number(view.zoom)}; }` : ''}`}</style>
+      <style>{`#${CSS.escape(worldId)} :is(.cv-node-title, .cv-port, .cv-edge-hit, .cv-node-group header, .cv-node-run-mark, .cv-node-prompt-tools, .cv-mobile-prompt-preview) { --cv-zoom: ${Number(view.zoom)}; }${isTablet ? ` #${CSS.escape(worldId)} :is(.cv-port-out, .cv-port-in)::before { --cv-zoom: ${Number(view.zoom)}; }` : ''}`}</style>
       <div id={worldId} className={`cv-world ${view.zoom < LOD_ZOOM ? 'is-lod-low' : ''} ${view.zoom < COMPACT_ZOOM ? 'is-zoom-compact' : ''} ${shouldHideTaskEcho(view.zoom) ? 'is-echo-hidden' : ''}`} style={{ transform: `translate(${view.x}px,${view.y}px) scale(${view.zoom})`, '--cv-zoom': view.zoom }}>
         <CanvasGroups groups={doc.groups} nodes={doc.nodes} edges={doc.edges} onLocateSource={locateNode} onUpload={id=>{keyframeSlot.current=id;pickFile(id)}} onLibrary={id=>{keyframeSlot.current=id;setSelected(id);openLibrary(id)}} disabled={busy||ioCount>0} onLocate={locateGroup} onRename={renameGroup} onColor={(group,color,label)=>edit(current=>({...current,groups:current.groups.map(item=>item.id===group.id?{...item,color}:item)}),{description:`节点组底色改为${label}`})} onUngroup={ungroup} onCopy={copyGroup} onSaveTemplate={openSaveTemplate} runFor={groupRun.runFor} onRun={isMobile?undefined:group=>groupRun.start(group)} onCancelRun={groupRun.requestCancel} onDismissRun={groupRun.dismiss} onDrag={(event,group)=>{if(isMobileRef.current){event.stopPropagation();setFocusedGroup(group.id);setSelectedEdge(null);interaction.choose(group.nodeIds);return}if(event.button===0){setFocusedGroup(group.id);interaction.choose(group.nodeIds);}const node=docRef.current.nodes.find(n=>group.nodeIds.includes(n.id));if(node)interaction.startNode(event,node)}}/><svg className="cv-connections">{doc.edges.map(edge => { const source = doc.nodes.find(n => n.id === edge.source), target = doc.nodes.find(n => n.id === edge.target); if (!source || !target) return null; const x1 = source.x + nodeGeometry(source).width, y1 = source.y + nodeGeometry(source).portY, x2 = target.x, y2 = target.y + (portMap.get(target.id)?.layout.edgeY.get(edge.id) ?? nodeGeometry(target).portY), bend = Math.max(80, Math.abs(x2 - x1) / 2), path = `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`; return <g key={edge.id} data-kind={nodeMediaKind(source)||undefined}><path className={`cv-edge ${selectedEdge === edge.id ? 'selected' : ''}`} d={path} /><path className="cv-edge-flow" d={path} pathLength="100" aria-hidden="true"/><path className="cv-edge-hit" d={path} onPointerDown={e => {if(e.button===2){interaction.startSurface(e);return} e.stopPropagation(); setSelectedEdge(edge.id); setSelected(null) }} /></g> })}{portDrag && (() => { const source = doc.nodes.find(n => n.id === portDrag.source); if (!source) return null; const x1 = source.x + nodeGeometry(source).width, y1 = source.y + nodeGeometry(source).portY, {x:x2,y:y2} = portDrag.point, bend = Math.max(60, Math.abs(x2 - x1) / 2); return <path className="cv-edge cv-edge-preview" data-testid="connection-preview" data-kind={nodeMediaKind(source)||undefined} d={`M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`} aria-hidden="true"/> })()}</svg>
         {doc.nodes.map(node => <CanvasNodeBoundary key={node.id} mediaStatusKey={mediaStatus.deletedKey} mediaSizeRevision={mediaSizeRevision} node={node} provider={nodeProvider(capabilities,node)} references={inputMap.get(node.id)?.assets || []} frames={inputMap.get(node.id)?.frames} selected={interaction.selectedIds.includes(node.id)} highlighted={highlightedNodeId===node.id} pendingConnection={connection} onSelect={event => { if(!ioRef.current)setSelected(node.id,event?.shiftKey); setSelectedEdge(null) }} resultUnknown={isUnknownResult(node)} statusAnomaly={statusAnomalies?.workflowId===workflow?.id?statusAnomalies.nodes.get(node.id):undefined} onSelectComplete={()=>{if(workflowRef.current?.id===workflow?.id&&!isMobile)interaction.reveal(node.id)}} onDrag={(e,options) => startDrag(e, node,options)} onChange={patch => patchNode(node.id, patch)} onPort={(kind,target) => port(node.id, kind, target)} ports={portMap.get(node.id)?.derived} portLayout={portMap.get(node.id)?.layout} portWarnings={portMap.get(node.id)?.warnings} dragKind={portMap.get(node.id)?.dragKind||null} dragReason={portMap.get(node.id)?.dragReason} onPortsHover={portMap.get(node.id)?.layout.overflow?hovering=>setPortHover(current=>hovering?node.id:current===node.id?null:current):undefined} onExpandPorts={()=>{if(connection&&connection!==node.id){port(node.id,'input');return}setFocusedGroup(null);setSelectedEdge(null);interaction.selectSingle(node.id)}} onPortDrag={event => startPortDrag(event, node.id)} dropTarget={portDrag?.target === node.id} onRightDrag={event=>{stopViewAnimation();interaction.startSurface(event,node.id)}} onFocusZoom={()=>{if(isMobile){setFocusedGroup(null);setSelectedEdge(null);interaction.selectSingle(node.id);setMobileSheetOpen(true);return}focusZoom(node.id)}} onMenu={event=>openNodeMenu(node.id,event)} onPreview={()=>openPreview(node.id)} onHistory={()=>openNodeHistory(node.id,'node')} onAddReference={()=>{if(!ioRef.current)openLibrary(node.id)}} onLocate={()=>locateNode(node.id)} onOpenTask={task=>openTaskCenter(task,node.type)} runMark={groupRun.marks.get(node.id)} assetDeleted={isMediaAsset(node.asset)&&isDeletedMedia(node.asset.id)} onMediaError={()=>{if(isMediaAsset(node.asset))mediaStatus.recheck([node.asset.id])}} onReplaceDeleted={node.type==='asset'&&!ioCount?()=>replaceNodeAsset(node.id):null} onReplaceDeletedFromLibrary={node.type==='asset'&&!ioCount?()=>replaceNodeFromLibrary(node.id):null} onRemoveDeleted={()=>removeDeletedResult(node.id)} onResize={(scale,phase)=>resizeNode(node.id,scale,phase)} onToggleFinalized={()=>toggleNodeFinalized(node.id)} prompt={cardPrompt(node)} onPromptKey={shift=>{if(shift)focusPanel();else{if(panelPrefs.collapsed)panelPrefs.setCollapsed(false);activatePrompt(node.id)}}} />)}
@@ -3548,7 +3567,13 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
       {annotation && <React.Suspense fallback={<div className="cv-studio-overlay" role="status">正在加载标注工具…</div>}><CanvasImageAnnotator key={annotation.asset.id} asset={annotation.asset} style={{zIndex:50}} onSave={file=>saveImageResult(annotation.owner,file)} onClose={closeAnnotation}/></React.Suspense>}
       {downstreamMenu && <CanvasDownstreamMenu position={downstreamMenu.position} bounds={surfaceSize} sourceTitle={downstreamMenu.sourceTitle} options={downstreamMenu.options} onDismiss={()=>setDownstreamMenu(null)} onClose={()=>{const id=downstreamMenu.sourceId;setDownstreamMenu(null);(rootRef.current?.querySelector(`.cv-world [data-node-id="${CSS.escape(id)}"]`)||rootRef.current)?.focus({preventScroll:true})}} onCreate={type=>{const {sourceId,point}=downstreamMenu;setDownstreamMenu(null);addDownstreamNode(sourceId,type,{x:point.x,y:point.y-40});rootRef.current?.focus({preventScroll:true})}}/>}
       {contextMenu && <CanvasContextMenu position={contextMenu} bounds={surfaceSize} onClose={closeContextMenu} onDismiss={()=>setContextMenu(null)} onUpload={()=>{const point=contextMenu.point;closeContextMenu();pickFile(null,point)}} onCreate={type=>{const point=contextMenu.point;closeContextMenu();addNode(type,point)}} templatesDisabled={busy||ioCount>0||!!conflict} onOpenTemplates={()=>{const point=contextMenu.point;closeContextMenu();openApplyTemplates(point)}} canPaste={hasClipboard&&!ioCount&&!busy&&!conflict} onPaste={()=>{const point=contextMenu.point;closeContextMenu();pasteSelection(point)}} organizeDisabled={!doc.nodes.length||busy||ioCount>0||generationCount>0||!!conflict} onOrganize={()=>{closeContextMenu();organize()}} fitDisabled={!doc.nodes.length} onFit={()=>{closeContextMenu();fit()}}/>}
-      {loading ? (showCanvasLoading ? <div className="cv-empty">正在载入画布…</div> : null) : !doc.nodes.length && <div className="cv-empty"><EmptyCanvasFlowArt /><div className="cv-empty-actions" onPointerDown={e => e.stopPropagation()}><button className="btn btn-primary" onClick={() => addNode('image')}><Image size={16} />图像生成</button><button onClick={() => addNode('video')}><Film size={16} />视频生成</button><button onClick={() => addNode('audio')}><Music size={16} />音频生成</button></div></div>}
+      {loading ? (showCanvasLoading ? <div className="cv-empty">正在载入画布…</div> : null) : !doc.nodes.length && <div className="cv-empty">
+        <EmptyCanvasFlowArt />
+        {isMobile&&<div className="cv-mobile-empty-intro">
+          <h2>添加第一个节点</h2>
+          <p>选择生成类型，填写提示词或添加参考素材。</p>
+        </div>}
+        <div className="cv-empty-actions" onPointerDown={e => e.stopPropagation()}><button className="btn btn-primary" onClick={() => addNode('image')}><Image size={16} />图像生成</button><button onClick={() => addNode('video')}><Film size={16} />视频生成</button><button onClick={() => addNode('audio')}><Music size={16} />音频生成</button></div></div>}
       {fileDragging && <CanvasFileDropOverlay />}
       {uploadProgress && (
         <div
@@ -3696,10 +3721,10 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     )}
     {isMobile && (
       <div className="cv-mobile-fabs" data-testid="mobile-canvas-fabs" style={{ bottom: `calc(${mobileView === 'canvas' && !mobileSheetOpen && (selectedNode || selectionNodes.length > 1 || panelGroup) ? mobileCardHeight : 0}px + 12px + var(--safe-bottom, 0px))` }} onPointerDown={e => e.stopPropagation()}>
-        {mobileView === 'canvas' && (
+        {mobileView === 'canvas' && doc.nodes.length > 0 && (
           <div className="cv-mobile-fab-cluster">
             <span className="cv-mobile-zoom-tag" data-testid="mobile-canvas-zoom" aria-live="off">{Math.round((view.zoom || 1) * 100)}%</span>
-            <button type="button" className="cv-mobile-fab" data-testid="mobile-canvas-fit-btn" aria-label="适应画面" title="适应画面：显示全部节点" disabled={!doc.nodes.length} onClick={fit}>
+            <button type="button" className="cv-mobile-fab" data-testid="mobile-canvas-fit-btn" aria-label="适应画面" title="适应画面：显示全部节点" onClick={fit}>
               <Maximize2 size={17} aria-hidden="true" />
             </button>
           </div>

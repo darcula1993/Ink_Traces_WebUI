@@ -1,10 +1,11 @@
 import React, { useEffect } from 'react'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Library } from 'lucide-react'
+import BrandMark from '../ui/BrandMark'
 import { CREATION_TYPES, isCreationMode, shellPageTitle } from './mobileShellTabs.js'
 import { MOBILE_HEADER_SLOT_EVENT, MOBILE_HEADER_SLOT_ID } from './MobileHeaderSlot.jsx'
 
 // MOB-M1-SHELL-20261203 + MOBILE-APP-V3: single top header bar for the phone/tablet shell.
-//  - 创作: pure centered 3-segment switch 图片 / 视频 / 音频 (type dot in the reference port colour)
+//  - 创作: centered type switch, mark and prompt library
 //  - pushed pages (图层工作台): back button + title + right-side action slot
 //  - other pages (画布 / 素材 / 任务 / 我的): page title + right-side action slot (MobileHeaderSlot portal)
 
@@ -32,7 +33,7 @@ export function CreateTypeSwitch({ value, onChange, className = '' }) {
   )
 }
 
-export default function MobileHeaderMenu({ appMode, onChangeCreationType, onBack, backLabel = '返回' }) {
+export default function MobileHeaderMenu({ appMode, onChangeCreationType, onOpenPromptLibrary, onBack, backLabel = '返回' }) {
   const creation = isCreationMode(appMode)
 
   useEffect(() => {
@@ -43,7 +44,11 @@ export default function MobileHeaderMenu({ appMode, onChangeCreationType, onBack
   if (creation) {
     return (
       <div className="shell-header-row is-create">
+        <span className="shell-create-brand"><BrandMark size={26} label="墨痕" /></span>
         <CreateTypeSwitch value={appMode} onChange={onChangeCreationType} />
+        <button type="button" className="shell-create-library" data-testid="mobile-header-prompts" onClick={onOpenPromptLibrary} aria-label="提示词库" title="提示词库">
+          <Library size={21} aria-hidden="true" />
+        </button>
       </div>
     )
   }

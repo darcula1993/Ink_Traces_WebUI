@@ -79,7 +79,7 @@ function TextToImage({
           wrapperClassName="mobile-prompt-editor-wrap"
           className="mobile-prompt-textarea"
           spellCheck="true"
-          placeholder="描述主体、场景、构图、光线与风格...（输入 @ 可引用参考图与角色卡）"
+          placeholder="描述你想生成的画面…"
         />
       </div>
     )

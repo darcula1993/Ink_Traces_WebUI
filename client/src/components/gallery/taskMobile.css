@@ -592,6 +592,11 @@
     min-height: 210px;
     max-height: 280px;
   }
+  .task-detail-backdrop .task-detail-stage:has(.audio-detail-player) {
+    container: task-audio / size;
+    min-height: 0;
+    height: min(260px, calc(100dvh - 120px - var(--safe-top) - var(--safe-bottom)));
+  }
 
   .task-detail-backdrop .task-detail-inspector {
     flex: 1 0 auto;
@@ -969,9 +974,9 @@
 
   body .task-gallery.is-compact-mobile .task-compact-search-input {
     width: 100%;
-    height: 38px;
-    min-height: 38px;
-    padding: 0 36px 0 32px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 48px 0 32px;
     font-size: 16px;
     line-height: 1.3;
     border-radius: var(--r-md);
@@ -989,8 +994,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
+    width: 44px;
+    height: 44px;
     border: 0;
     border-radius: var(--r-sm);
     background: transparent;
@@ -1151,7 +1156,7 @@ body .task-gallery[data-tablet-split="true"] .task-gallery-card[data-row-list="t
   height: 100%;
   min-height: 0;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 48px minmax(220px, 1fr) minmax(0, auto);
+  grid-template-rows: 48px minmax(0, 1fr) minmax(0, auto);
   border: 0;
   border-radius: 0;
   background: var(--stage);
@@ -1173,13 +1178,74 @@ body .task-gallery[data-tablet-split="true"] .task-gallery-card[data-row-list="t
   background: var(--surface-1);
 }
 
-.task-detail-docked .task-detail-footer .btn {
-  min-height: 40px;
+.task-detail-docked .task-detail-stage { min-height: 0; }
+.task-detail-docked .task-detail-toolbar { padding-inline: 4px; }
+.task-detail-docked .task-detail-toolbar .task-detail-focus-anchor { margin-left: 4px; }
+.task-detail-docked :is(.task-detail-toolbar, .task-detail-inspector) :is(button.btn, a.btn),
+.task-detail-docked .task-failure-tools button {
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+}
+.task-detail-docked .task-detail-footer {
+  position: relative;
+  padding-inline: 6px;
+  gap: 4px;
+}
+/* Anchor to the full footer because the download button moves when actions wrap. */
+.task-detail-docked .task-detail-footer .task-layout-menu {
+  inset-inline: 0;
+  margin-inline: auto;
+}
+.task-detail-docked .task-detail-footer .task-group-option {
+  min-height: var(--touch-target);
+}
+
+/* Never center the start of a long strip outside its scrollable area. */
+.task-detail-docked .task-detail-output-strip,
+.task-detail-stage[data-swipe-nav] .task-detail-output-strip {
+  justify-content: flex-start;
+  justify-content: safe center;
+}
+
+/* The desktop player is 260px tall. Reserve the transport controls first in
+   shorter split views, where the available space depends on footer wrapping. */
+.task-detail-docked:has(.audio-detail-player) {
+  grid-template-rows: 48px minmax(68px, 1fr) minmax(0, auto);
+}
+.task-detail-docked .task-detail-stage[data-task-type="audio"] {
+  container: task-audio / size;
+}
+.task-detail-docked .audio-detail-player,
+.task-detail-stage[data-swipe-nav] .audio-detail-player {
+  min-height: 0;
+  height: min(100%, 260px);
+}
+.task-detail-docked .audio-pcm-message .btn,
+.task-detail-stage[data-swipe-nav] .audio-pcm-message .btn {
+  min-height: var(--touch-target);
+  flex-shrink: 0;
+}
+@container task-audio (height < 224px) {
+  .task-detail-stage .audio-detail-player {
+    width: calc(100% - 16px);
+    padding: 4px;
+    border: 0;
+    align-items: center;
+  }
+  .task-detail-stage .audio-waveform-stage,
+  .task-detail-stage .audio-pcm-message > span { display: none; }
+  .task-detail-stage .audio-pcm-message {
+    flex-direction: row;
+    gap: 8px;
+    padding: 2px 8px;
+    text-align: left;
+  }
 }
 
 /* 340px list column: tools on the first line, the status chips get a full row of their own (no clipping). */
 body .task-gallery.is-compact-mobile .task-split-list .task-gallery-toolbar.task-gallery-compact-bar,
 body .task-gallery.is-compact-mobile .task-split-list .task-gallery-toolbar.task-gallery-compact-bar.liquid-glass {
+  flex-shrink: 0;
   flex-wrap: wrap;
   justify-content: flex-end;
   height: auto;
@@ -1197,23 +1263,23 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-views {
   overflow: visible;
 }
 
-/* touch targets of the tablet list column: >= 40px (UI-W2 tablet rule) */
+/* Keep tablet list controls finger-sized even in the split view. */
 body .task-gallery.is-compact-mobile .task-split-list .task-compact-pill {
-  height: 40px;
-  min-height: 40px;
-  padding: 0 14px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 4px;
 }
 
 body .task-gallery.is-compact-mobile .task-split-list .task-compact-icon-btn.btn.btn-icon {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  min-height: 40px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
 }
 
 body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input {
-  height: 40px;
-  min-height: 40px;
+  height: 44px;
+  min-height: 44px;
 }
 
 /* ==========================================================================
@@ -1231,9 +1297,13 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input
   }
 
   body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-gallery-compact-bar:not(.task-gallery-toolbar-selection) > .task-compact-views {
+    position: relative;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     flex: 1 0 100%;
-    gap: 6px;
-    padding: 0;
+    gap: 4px;
+    padding: 4px 0;
   }
 
   body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-gallery-compact-bar:not(.task-gallery-toolbar-selection) > .task-compact-actions {
@@ -1245,35 +1315,46 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input
 
   body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-actions > .task-type-chip {
     margin-right: auto;
+    padding-inline: 8px;
+    gap: 4px;
+    flex-direction: row;
+    height: 44px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
   }
 
-  /* 44px tall hit boxes; the visible pill is drawn 6px inside. */
+  /* Give every view equal space. The count has its own line so long totals
+     never push the last view outside a narrow phone or tablet list. */
   body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-pill,
   body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-pill.is-active,
   body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-pill.has-live:not(.is-active) {
     position: relative;
     isolation: isolate;
-    height: 44px;
+    height: 50px;
     min-height: 44px;
-    padding: 0 12px;
+    padding: 0 2px;
+    gap: 4px;
+    min-width: 44px;
+    font-size: var(--fs-control);
+    border-radius: var(--r-md);
     border-color: transparent;
     background: transparent;
     box-shadow: none;
   }
 
+  .task-gallery[data-mobile-page="true"] .task-compact-views > .task-compact-pill { flex-direction: column; }
+
   body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-pill::before {
     content: '';
     position: absolute;
-    inset: 6px 0;
+    inset: 0;
     z-index: -1;
-    border: 1px solid var(--border);
-    border-radius: var(--r-pill);
-    background: var(--white-a04);
+    border-radius: inherit;
+    background: transparent;
   }
 
   body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-pill.has-live:not(.is-active)::before {
-    border-color: var(--white-a20);
-    background: var(--white-a08);
+    background: var(--white-a04);
   }
 
   body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-pill.is-active::before {
@@ -1284,6 +1365,24 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input
 
   body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-pill-count.is-failed {
     color: #fca5a5;
+  }
+
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-pill-count {
+    font-size: var(--fs-caption);
+    max-width: 100%;
+    font-family: var(--font-sans);
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+
+  body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-live-dot {
+    position: absolute;
+    bottom: 11px;
+    left: 18%;
+    width: 5px;
+    height: 5px;
+    animation: none;
+    box-shadow: none;
   }
 
   body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-icon-btn.btn.btn-icon {
@@ -1414,7 +1513,7 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input
   .task-row-failed-reason {
     min-width: 0;
     overflow: hidden;
-    color: var(--text-3);
+    color: var(--text-2);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -1430,11 +1529,11 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input
   }
 
   body .task-gallery.task-gallery[data-mobile-page="true"] .task-gallery-card[data-row-list="true"] .task-card-more-fab::before {
-    inset: 5px;
+    inset: 4px;
     z-index: -1;
-    border: 1px solid var(--border-strong);
-    border-radius: 50%;
-    background: rgba(10, 10, 14, .78);
+    border: 0;
+    border-radius: var(--r-md);
+    background: var(--surface-2);
   }
 
   .task-row-swipe-actions {
@@ -1575,6 +1674,11 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input
     min-height: 44px;
   }
 
+  .task-detail-backdrop .task-detail-focus-anchor {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .task-detail-backdrop .task-detail-footer {
     position: sticky;
     bottom: 0;
@@ -1590,6 +1694,37 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input
 
   .task-detail-backdrop .task-detail-stage[data-swipe-nav="true"] {
     touch-action: pan-y pinch-zoom;
+  }
+  .task-detail-backdrop .task-detail-stage[data-show-recovery] {
+    min-height: 0;
+    max-height: none;
+    background: var(--surface-1);
+  }
+  .task-detail-stage .task-failure-recovery {
+    width: 100%;
+    min-width: 0;
+    border-bottom: 0;
+  }
+  .task-detail-backdrop .task-failure-recovery button,
+  .task-detail-backdrop .task-failure-actions .btn.btn-sm,
+  .task-detail-backdrop .task-detail-inspector .btn.task-detail-copy-prompt {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
+}
+
+@media (max-width: 389px) {
+  .task-detail-backdrop .task-detail-toolbar,
+  .task-detail-backdrop .task-detail-mobile-actions { gap: 2px; }
+  .task-detail-backdrop .task-detail-mobile-actions .btn {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  /* The format remains in the accessible link name and task parameters. */
+  .task-detail-mobile-actions .task-subtitle-format { display: none; }
+  .task-detail-backdrop .task-detail-footer.task-detail-footer {
+    gap: 3px;
+    padding-inline: 4px;
   }
 }
 
@@ -1626,7 +1761,7 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input
     border: 0;
     background: transparent;
     color: var(--text-1);
-    font-size: var(--fs-caption);
+    font-size: var(--fs-control);
     font-weight: 500;
     white-space: nowrap;
     -webkit-tap-highlight-color: transparent;
@@ -1635,10 +1770,10 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input
   .task-header-slot-type::before {
     content: '';
     position: absolute;
-    inset: 6px 0;
+    inset: 0;
     z-index: -1;
     border: 1px solid var(--border);
-    border-radius: var(--r-pill);
+    border-radius: var(--r-md);
     background: var(--surface-2);
   }
 
@@ -1698,7 +1833,7 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input
     border-radius: var(--r-md);
     background: var(--surface-2);
     color: var(--text-1);
-    font-size: var(--fs-caption);
+    font-size: var(--fs-control);
     font-weight: 500;
     white-space: nowrap;
   }
@@ -1711,14 +1846,14 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input
     font-weight: 600;
   }
 
-  /* Slotted phone Tasks page: compress toolbar into ONE 44px row (status chips + inline 类型 chip) */
+  /* Phone task views stay in one row below the shared header. */
   body .task-gallery.is-compact-mobile[data-mobile-page="true"][data-header-slotted="true"] .task-gallery-toolbar.task-gallery-compact-bar.liquid-glass:not(.task-gallery-toolbar-selection) {
     flex-wrap: nowrap;
     align-items: center;
     gap: 4px;
-    height: 44px;
-    min-height: 44px;
-    padding: 0 6px;
+    height: auto;
+    min-height: 58px;
+    padding: 0 8px;
     border-top: 0;
     background: var(--surface-1);
     -webkit-backdrop-filter: none;
@@ -1731,13 +1866,71 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input
     gap: 4px;
   }
 
-  body .task-gallery.is-compact-mobile[data-mobile-page="true"][data-header-slotted="true"] .task-compact-pill,
-  body .task-gallery.is-compact-mobile[data-mobile-page="true"][data-header-slotted="true"] .task-compact-pill.is-active,
-  body .task-gallery.is-compact-mobile[data-mobile-page="true"][data-header-slotted="true"] .task-compact-pill.has-live:not(.is-active) {
-    min-width: 44px;
-    padding: 0 9px;
-    gap: 4px;
+  /* The photo, prompt and status identify a task at a glance. IDs and the
+     provider remain available in details and while searching. */
+  .app-shell.is-mobile .task-gallery.is-compact-mobile[data-mobile-page="true"][data-header-slotted="true"] .task-compact-views .task-compact-pill::before {
+    background: transparent;
+    box-shadow: none;
   }
+  .app-shell.is-mobile .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-compact-views .task-compact-pill {
+    padding-bottom: 8px;
+    gap: 2px;
+  }
+  .app-shell.is-mobile .task-gallery[data-mobile-page="true"] .task-compact-live-dot { bottom: 14px; }
+  .app-shell.is-mobile .task-gallery[data-mobile-page="true"] .task-gallery-card[data-row-list="true"] .task-card-details {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px;
+  }
+  .app-shell.is-mobile .task-gallery[data-mobile-page="true"] .task-card-details > :not(.task-row-info, .task-card-meta) {
+    grid-column: 1 / -1;
+  }
+  .app-shell.is-mobile .task-gallery[data-mobile-page="true"] .task-card-details .task-card-meta {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: center;
+    margin-top: 0;
+    color: var(--text-3);
+  }
+  .app-shell.is-mobile .task-gallery[data-mobile-page="true"]:not(:has(.task-compact-search-input)) .task-card-meta > :is(span:first-child, .task-card-provider) {
+    display: none;
+  }
+  .app-shell.is-mobile .task-gallery[data-mobile-page="true"] .task-gallery-card[data-row-list="true"] .task-card-details:has(.task-row-failed, [data-testid="task-card-subtitle-badge"]),
+  .app-shell.is-mobile .task-gallery[data-mobile-page="true"]:has(.task-compact-search-input) .task-card-details {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+  }
+  .app-shell.is-mobile .task-gallery[data-mobile-page="true"] .task-card-details:has(.task-row-failed, [data-testid="task-card-subtitle-badge"]) .task-card-meta,
+  .app-shell.is-mobile .task-gallery[data-mobile-page="true"]:has(.task-compact-search-input) .task-card-meta {
+    align-self: stretch;
+  }
+  .app-shell.is-mobile .task-gallery.task-gallery[data-mobile-page="true"] .task-gallery-card[data-row-list="true"] .task-card-more-fab::before {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .task-phone-params-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 52px;
+    padding: 0 16px;
+    color: var(--text-1);
+    font-size: var(--fs-control);
+    font-weight: 600;
+    text-align: left;
+  }
+  .task-phone-params-toggle span {
+    margin-left: auto;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+    font-weight: 400;
+  }
+  .task-phone-params-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .task-phone-params > dl { padding: 0 16px 16px; }
 
   /* Consolidated single-row selection header (no duplicate top icon row) */
   body .task-gallery.is-compact-mobile[data-mobile-page="true"] .task-gallery-toolbar.task-gallery-compact-bar.task-gallery-toolbar-selection.liquid-glass {
@@ -1796,6 +1989,26 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input
     color: var(--text-1, #f4f4f6);
   }
 
+  .task-row-info {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 18px;
+    font-size: var(--fs-control);
+  }
+  .task-row-status.is-complete { color: var(--text-2); }
+  .task-row-status.is-complete svg { color: var(--success); }
+  .task-gallery-card:is([data-status="pending"], [data-status="cancel_requested"]) .task-row-status.is-active { color: var(--warning); }
+  .task-empty-hint {
+    text-align: center;
+    text-wrap: balance;
+    padding-inline: 12px;
+    line-height: 1.6;
+    color: var(--text-2);
+    font-size: var(--fs-control);
+  }
+  .task-gallery[data-mobile-page="true"] .task-empty-state .btn { min-height: var(--touch-target); }
+
   /* Row card sub-row: live active status & percentage clearly visible */
   .task-row-status {
     display: inline-flex;
@@ -1816,4 +2029,73 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input
   .task-row-status.is-muted {
     color: var(--text-3);
   }
+}
+
+@media (max-height: 492px) {
+  /* Keep visual results beside the scrollable details on short split screens.
+     The toolbar and actions span both columns, including when actions wrap. */
+  .task-detail-docked:has(.task-detail-visual) {
+    grid-template-columns: minmax(0, 1fr) max(150px, 44%);
+    grid-template-rows: 48px minmax(0, 1fr) auto;
+  }
+  .task-detail-docked:has(.task-detail-visual) .task-detail-toolbar {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  .task-detail-docked:has(.task-detail-visual) .task-detail-stage {
+    grid-area: 2 / 1;
+  }
+  .task-detail-docked:has(.task-detail-visual) .task-detail-inspector {
+    display: contents;
+  }
+  .task-detail-docked:has(.task-detail-visual) .task-detail-inspector > .custom-scrollbar {
+    grid-area: 2 / 2;
+    min-width: 0;
+    background: var(--surface-1);
+    border-left: 1px solid var(--border);
+    overflow-wrap: anywhere;
+  }
+  .task-detail-docked:has(.task-detail-visual) .task-detail-inspector > .custom-scrollbar > section {
+    padding: 4px 8px 8px;
+  }
+  .task-detail-docked:has(.task-detail-visual) .task-detail-footer {
+    grid-area: 3 / 1 / 4 / -1;
+    padding-block: 4px;
+    background: var(--surface-1);
+  }
+  .task-detail-docked div.task-detail-visual { padding: 4px; }
+  .task-detail-docked video.task-detail-visual {
+    width: 100%;
+    height: 100%;
+  }
+  .task-detail-docked:has(.task-detail-visual) [data-param-field="references"] > .grid {
+    grid-template-columns: repeat(auto-fill, minmax(var(--touch-target), 1fr));
+  }
+  .task-detail-docked .task-detail-output-strip {
+    height: 56px;
+    padding: 4px;
+    gap: 4px;
+  }
+  .task-detail-docked .task-detail-output-strip button {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    padding: 0;
+    gap: 0;
+  }
+  .task-detail-docked .task-detail-output-strip img:has(+ span) {
+    width: 28px;
+    height: 28px;
+  }
+  .task-detail-docked .task-preview-failed {
+    flex-direction: row;
+    gap: 8px;
+    padding: 4px 12px;
+  }
+  .task-detail-docked .task-preview-failed-text { -webkit-line-clamp: 2; }
+  .task-detail-docked .task-failure-recovery { padding: 8px 12px; }
+  .task-gallery[data-mobile-page="true"] .task-empty-state {
+    min-height: 100%;
+    gap: 4px;
+    padding-block: 8px;
+  }
+  .task-gallery[data-mobile-page="true"] .task-empty-state > .art-svg { display: none; }
 }

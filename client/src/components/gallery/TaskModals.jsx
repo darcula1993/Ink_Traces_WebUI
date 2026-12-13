@@ -22,8 +22,8 @@ export function DetailMedia({ item, outputIndex, setOutputIndex, openedAt = null
   }
   if (item.type === 'video') {
     return item.video
-      ? <video src={item.video} poster={item.poster || undefined} controls autoPlay={false} className="max-h-full max-w-full object-contain" />
-      : <img src={item.poster} className="max-h-full max-w-full object-contain" alt="视频尾帧" />
+      ? <video src={item.video} poster={item.poster || undefined} controls autoPlay={false} className="task-detail-visual max-h-full max-w-full object-contain" />
+      : <img src={item.poster} className="task-detail-visual max-h-full max-w-full object-contain" alt="视频尾帧" />
   }
   if (item.type === 'audio') {
     if (item.isPcmAudio) {
@@ -32,7 +32,7 @@ export function DetailMedia({ item, outputIndex, setOutputIndex, openedAt = null
       return (
         <div className="audio-detail-player is-pcm flex-col items-center justify-center gap-4 text-center" data-testid="task-audio-pcm-card">
           <AudioArtwork compact={false} />
-          <div className="relative z-10 flex max-w-sm flex-col items-center gap-3 rounded-[var(--r-xl)] border border-line-strong bg-surface-1/92 px-5 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+          <div className="audio-pcm-message relative z-10 flex max-w-sm flex-col items-center gap-3 rounded-[var(--r-xl)] border border-line-strong bg-surface-1/92 px-5 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-white/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold tracking-wider text-fg-1">
               <AudioLines size={12} aria-hidden="true" /> PCM 原始音频
             </span>
@@ -69,11 +69,11 @@ export function DetailMedia({ item, outputIndex, setOutputIndex, openedAt = null
     })
     return (
       <div className="flex size-full min-h-0 flex-col">
-        <div className="flex min-h-0 flex-1 items-center justify-center p-5">
+        <div className="task-detail-visual flex min-h-0 flex-1 items-center justify-center p-5">
           <img src={layerEntries[outputIndex]?.url || layerEntries[0]?.url} className="max-h-full max-w-full object-contain" alt={layerEntries[outputIndex]?.label || '图层分解输出'} />
         </div>
         {layerEntries.length > 1 && (
-          <div className="flex h-24 shrink-0 justify-center gap-2 overflow-x-auto border-t border-line px-3 py-2" data-testid="task-detail-layers-strip">
+          <div className="task-detail-output-strip flex h-24 shrink-0 justify-center gap-2 overflow-x-auto border-t border-line px-3 py-2" data-testid="task-detail-layers-strip">
             {layerEntries.map((entry, index) => (
               <button key={`${entry.url}-${index}`} type="button" onClick={() => setOutputIndex(index)} className={`flex shrink-0 flex-col items-center gap-1 rounded border p-1 ${index === outputIndex ? 'border-accent bg-accent/10' : 'border-line hover:border-white/25'}`}>
                 <img src={entry.url} className="h-12 w-12 rounded object-cover" alt={entry.label} />
@@ -87,7 +87,7 @@ export function DetailMedia({ item, outputIndex, setOutputIndex, openedAt = null
   }
   return (
     <div className="flex size-full min-h-0 flex-col">
-      <div className="flex min-h-0 flex-1 items-center justify-center p-5">
+      <div className="task-detail-visual flex min-h-0 flex-1 items-center justify-center p-5">
         <img
           src={item.images[outputIndex] || item.images[0]}
           className="task-detail-main-image max-h-full max-w-full object-contain"
@@ -105,7 +105,7 @@ export function DetailMedia({ item, outputIndex, setOutputIndex, openedAt = null
         <p className="shrink-0 px-4 pb-2 text-center text-xs text-fg-3" data-testid="task-partial-deleted">另有 {item.deletedCount} 个结果已从素材库删除</p>
       )}
       {item.images.length > 1 && (
-        <div className="flex h-20 shrink-0 justify-center gap-2 overflow-x-auto border-t border-line p-2">
+        <div className="task-detail-output-strip flex h-20 shrink-0 justify-center gap-2 overflow-x-auto border-t border-line p-2">
           {item.images.map((url, index) => (
             <button key={url} type="button" onClick={() => setOutputIndex(index)} className={`aspect-square shrink-0 overflow-hidden rounded border ${index === outputIndex ? 'border-accent' : 'border-line'}`}>
               <img src={url} className="size-full object-cover" alt={`输出 ${index + 1}`} />
@@ -371,6 +371,7 @@ export function TaskDetailModal({
   const [errorCopied, setErrorCopied] = useState(false)
   const [promptCopied, setPromptCopied] = useState(false)
   const [highlightField, setHighlightField] = useState('')
+  const [showParams, setShowParams] = useState(false)
   const [openedAt] = useState(() => new Date())
   const promptCopyTimerRef = useRef(0)
   const backdropRef = useRef(null)
@@ -412,6 +413,9 @@ export function TaskDetailModal({
   useModalFocus(dialogRef, !docked)
   useModalFocus(referenceRef, referenceIndex !== null)
   useEffect(() => {
+    // Sticky navigation remains usable after a long prompt. Start the new
+    // mobile task at its preview, not halfway down the previous details.
+    if (isMobile && dialogRef.current) dialogRef.current.scrollTop = 0
     setOutputIndex(0)
     setReferenceIndex(null)
     setDownloadMenuOpen(false)
@@ -421,7 +425,8 @@ export function TaskDetailModal({
     setErrorCopied(false)
     setPromptCopied(false)
     setHighlightField('')
-  }, [item.key])
+    setShowParams(false)
+  }, [item.key, isMobile])
   useEffect(() => () => window.clearTimeout(promptCopyTimerRef.current), [])
   useEffect(() => {
     if (!downloadMenuOpen) return undefined
@@ -492,6 +497,11 @@ export function TaskDetailModal({
   // UI-W1-TASKS-20261203 (I-03): failure explanation aligned with the canvas properties panel.
   const recovery = taskFailureRecovery(item, { trash })
   const decoded = recovery?.decoded || null
+  // A confirmed failure has no artwork to preview. Keep the swipe surface, and
+  // give its space to the actionable explanation instead of duplicating the error.
+  const recoveryInStage = Boolean(isMobile && !docked && !trash && recovery && !recovery.resultUnknown)
+  const foldRawError = Boolean(recoveryInStage && decoded && recovery.rawError)
+  const reuseFailureInFooter = recoveryInStage && recovery.canReuse
   const isLongError = Boolean(recovery?.rawError) && (recovery.rawError.length > 140 || recovery.rawError.split(/\r?\n/).length > 3)
   const goToCanvasNode = () => {
     const src = item.canvasSource
@@ -522,10 +532,11 @@ export function TaskDetailModal({
   }
   const locateParam = field => {
     const target = field === 'references' ? 'references' : field
+    if (target !== 'references') setShowParams(true)
     setHighlightField(target)
     requestAnimationFrame(() => {
       const node = dialogRef.current?.querySelector(`[data-param-field="${target}"]`)
-      node?.scrollIntoView?.({ block: 'nearest' })
+      node?.scrollIntoView?.({ block: isMobile ? 'center' : 'nearest' })
     })
   }
   const copyPromptText = () => {
@@ -566,11 +577,13 @@ export function TaskDetailModal({
               </div>
             </div>
           )}
-          <p className={`task-failure-raw ${isLongError ? (errorExpanded ? 'is-expanded' : 'is-clamped') : ''}`} data-testid="task-error-raw" title={recovery.rawError || undefined}>
-            {recovery.rawError || '服务端未返回失败原因'}
-          </p>
+          {(!foldRawError || errorExpanded) && (
+            <p className={`task-failure-raw ${isLongError ? (errorExpanded ? 'is-expanded' : 'is-clamped') : ''}`} data-testid="task-error-raw" title={recovery.rawError || undefined}>
+              {recovery.rawError || '服务端未返回失败原因'}
+            </p>
+          )}
           <div className="task-failure-tools">
-            {isLongError && (
+            {(isLongError || foldRawError) && (
               <button type="button" aria-expanded={errorExpanded} onClick={() => setErrorExpanded(value => !value)}>
                 {errorExpanded ? <><ChevronDown size={12} className="rotate-180" aria-hidden="true" />收起完整错误</> : <><ChevronDown size={12} aria-hidden="true" />展开完整错误</>}
               </button>
@@ -583,9 +596,9 @@ export function TaskDetailModal({
           </div>
         </>
       )}
-      {(recovery.canReuse || recovery.canvasTarget) && (
+      {((recovery.canReuse && !reuseFailureInFooter) || recovery.canvasTarget) && (
         <div className="task-failure-actions task-failure-recover-row">
-          {recovery.canReuse && (
+          {recovery.canReuse && !reuseFailureInFooter && (
             <button type="button" className="btn btn-secondary btn-sm" data-testid="task-failure-reuse" title="把该任务的提示词与参数填入工具页，需要先确认；不会自动提交或重试" onClick={() => setReuseConfirm({ fix: null })}>
               <RotateCcw size={13} aria-hidden="true" /> 复用参数（需确认）
             </button>
@@ -614,7 +627,7 @@ export function TaskDetailModal({
       className="btn btn-secondary btn-sm"
     >
       <Download size={14} aria-hidden="true" />
-      {isMobile ? `字幕 (${subtitleLabel})` : `下载字幕 (${subtitleLabel})`}
+      {isMobile ? <>字幕<span className="task-subtitle-format">({subtitleLabel})</span></> : `下载字幕 (${subtitleLabel})`}
     </a>
   ) : null
 
@@ -653,7 +666,7 @@ export function TaskDetailModal({
   // TASK-TRASH-ACTIONS-20261204: a trashed task's 生成历史 results answer 409, so the trash detail offers
   // no download / subtitle / 作为参考 / 分解图层 / 定位 / 复制到 — only 恢复任务 and 彻底删除.
   const downloadAction = trash ? null : supportsPngInfo ? (
-    <div ref={downloadMenuRef} className="relative">
+    <div ref={downloadMenuRef} className={docked ? undefined : 'relative'}>
       <button
         type="button"
         aria-label="下载任务结果"
@@ -738,13 +751,22 @@ export function TaskDetailModal({
           )}
         </header>
 
-        <div className="task-detail-stage relative flex min-h-0 items-center justify-center overflow-hidden bg-[var(--stage)]" data-task-type={item.type || 'image'} data-testid="task-detail-stage" data-swipe-nav={isMobile && !docked ? 'true' : undefined} {...stageSwipe}>
-          <DetailMedia item={item} outputIndex={outputIndex} setOutputIndex={setOutputIndex} openedAt={openedAt} trash={trash} />
+        <div
+          className="task-detail-stage relative flex min-h-0 items-center justify-center overflow-hidden bg-[var(--stage)]"
+          data-task-type={item.type || 'image'}
+          data-testid="task-detail-stage"
+          data-swipe-nav={isMobile && !docked ? 'true' : undefined}
+          data-show-recovery={recoveryInStage || undefined}
+          {...stageSwipe}
+        >
+          {recoveryInStage ? failureSection : (
+            <DetailMedia item={item} outputIndex={outputIndex} setOutputIndex={setOutputIndex} openedAt={openedAt} trash={trash} />
+          )}
         </div>
 
         <aside className="task-detail-inspector flex min-h-0 flex-col border-l border-line bg-black/20">
           <div className="custom-scrollbar flex-1 overflow-y-auto">
-            {failureSection}
+            {!recoveryInStage && failureSection}
             <section className="border-b border-line p-4">
               <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-fg-1">
                 <Braces size={14} className="text-accent" /> 提示词
@@ -753,7 +775,7 @@ export function TaskDetailModal({
                   aria-label="复制提示词"
                   title="复制提示词"
                   onClick={copyPromptText}
-                  className={`btn btn-sm ml-auto ${promptCopied ? 'btn-secondary text-fg-1' : 'btn-icon'}`}
+                  className={`btn btn-sm task-detail-copy-prompt ml-auto ${promptCopied ? 'btn-secondary text-fg-1' : 'btn-icon'}`}
                 >
                   {promptCopied ? <><Check size={13} aria-hidden="true" /><span>已复制</span></> : <Copy size={13} aria-hidden="true" />}
                 </button>
@@ -809,9 +831,20 @@ export function TaskDetailModal({
               </section>
             )}
             {rows.length > 0 && (
-              <section className="border-b border-line p-4" data-testid="task-detail-params">
-                <div className="mb-3 text-xs font-semibold text-fg-1">输入参数</div>
-                <dl className="space-y-3">
+              <section className={isMobile ? 'task-phone-params border-b border-line' : 'border-b border-line p-4'} data-testid="task-detail-params">
+                {isMobile ? (
+                  <button
+                    type="button"
+                    className="task-phone-params-toggle"
+                    aria-expanded={showParams}
+                    onClick={() => setShowParams(open => !open)}
+                  >
+                    输入参数
+                    {item.taskId != null && <span>#{item.taskId}</span>}
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </button>
+                ) : <div className="mb-3 text-xs font-semibold text-fg-1">输入参数</div>}
+                <dl className="space-y-3" hidden={isMobile && !showParams}>
                   {rows.map(([label, value, field]) => (
                     <div key={label} data-param-field={field || undefined} className={`task-param-row flex items-center justify-between gap-3 text-xs ${field && highlightField === field ? 'is-highlighted' : ''}`}>
                       <dt className="text-fg-3">{label}</dt>
@@ -886,7 +919,9 @@ export function TaskDetailModal({
                   type="button"
                   aria-label="复用任务参数"
                   title="复用任务参数"
-                  onClick={() => onReuse(item.source)}
+                  data-testid={reuseFailureInFooter ? 'task-failure-reuse' : undefined}
+                  aria-haspopup={reuseFailureInFooter ? 'dialog' : undefined}
+                  onClick={() => reuseFailureInFooter ? setReuseConfirm({ fix: null }) : onReuse(item.source)}
                   className="btn btn-primary task-detail-footer-action task-detail-footer-primary"
                 >
                   <RotateCcw size={15} aria-hidden="true" /><span>复用参数</span>

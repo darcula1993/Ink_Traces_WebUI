@@ -1,8 +1,19 @@
 import { videoRatioLabel, videoResolutionLabel, VIDEO_AUTO_DURATION } from '../../lib/videoGenerationRules.js'
-import { AUDIO_OUTPUT_FORMATS, AUDIO_SPEAKERS, SEEDANCE_25, SEEDANCE_25_MODERATED, SEED_AUDIO_15, audioModelLabel } from '../../lib/generationSettings.js'
+import { AUDIO_OUTPUT_FORMATS, AUDIO_SPEAKERS, SEEDANCE_25, SEEDANCE_25_MODERATED, SEED_AUDIO_15, audioModelLabel, videoModelLabel } from '../../lib/generationSettings.js'
 import { CLIENT_IN_FLIGHT_TASK_STATUSES } from '../../lib/taskStatus.js'
 
 const IN_FLIGHT_SET = new Set(CLIENT_IN_FLIGHT_TASK_STATUSES)
+
+// Use the same names in creation, the result stream and canvas summaries.
+// Unknown and user-configured names are preserved verbatim.
+export function mobileModelName(value) {
+  const model = String(value || '')
+  if (model === 'seedream-5.0-pro' || model === 'seedream-5-0-pro') return 'Seedream 5.0 Pro'
+  if (model === 'dola-seedream-5-5-261028') return 'Seedream 5.5'
+  if (model.startsWith('seedance-')) return videoModelLabel(model)
+  if (model.startsWith('seed-audio-')) return audioModelLabel(model)
+  return model
+}
 
 export const MOBILE_NAV_ITEMS = [
   { value: 'canvas', label: '画布', testId: 'mobile-nav-canvas' },

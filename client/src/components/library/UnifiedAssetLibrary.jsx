@@ -28,6 +28,20 @@ import {downloadAsset} from '../../lib/canvasAssetVersions'
 import {folderCount,mediaItem,originLabel,placeFilters,placeTitle,folderChildren,uploadFolderOptions,uploadTargetFor,GENERATED,CHARACTERS,isGeneratedFolder,isCharacterFolder,isInCharacterFolder,CHARACTER_DUPLICATE_MOVE_DISABLED_TITLE,canMoveDuplicates,characterDeleteWorkflowIds,libraryErrorText,transferLabel,transferMode,MEDIA_SORT_OPTIONS,MOBILE_MEDIA_SORT_OPTIONS,LIBRARY_MEDIA_DRAG,formatMediaSpec,formatFileSize,validateDragDrop,formatDragDropNotice} from './mediaLibrary'
 import {Download,Trash2,Upload,LayoutGrid,ExternalLink,FolderInput,ChevronLeft,ChevronDown,Folder,X,Lock,SlidersHorizontal,UserPlus,Search} from 'lucide-react'
 import {LibraryEmptyArt,MediaUnavailableArt} from '../art/CanvasLibraryArt'
+function MobileLibraryEmpty({filtered,history,character,all,busy,onReset,onUpload,onAll}){
+ const title=filtered?'没有匹配的素材':history?'还没有生成结果':character?'还没有角色卡素材':all?'素材库还是空的':'这个文件夹还是空的'
+ const hint=filtered?'换个关键词，或清除筛选条件再试。':history?'在创作或画布中生成的结果会自动保存在这里。':character?'在角色卡中添加图片或声音后，就能在这里找到。':'上传图片、视频或音频，在创作和画布中随时引用。'
+ const canUpload=!filtered&&!history&&!character
+ return <div className="ul-empty-center ila-empty-block ul-mobile-empty" role="status">
+  <LibraryEmptyArt kind={filtered?'search':history?'generated':'folder'}/>
+  <strong>{title}</strong>
+  <p>{hint}</p>
+  <button type="button" className="btn btn-secondary" disabled={busy} onClick={filtered?onReset:canUpload?onUpload:onAll}>
+   {canUpload&&<Upload size={16} aria-hidden="true"/>}{filtered?'清除筛选':canUpload?'上传素材':'查看全部素材'}
+  </button>
+ </div>
+}
+
 function useLibraryHeaderSlotReady(active){
  const [ready,setReady]=useState(()=>Boolean(active&&typeof document!=='undefined'&&document.getElementById(MOBILE_HEADER_SLOT_ID)))
  useEffect(()=>{
@@ -76,6 +90,8 @@ export default function UnifiedAssetLibrary({browseOnly=false,canAddToCanvas=fal
  const {isMobile,isTablet}=useViewportMode()
  const [folderSheetOpen,setFolderSheetOpen]=useState(false)
  const [mobileSearchOpen,setMobileSearchOpen]=useState(false)
+ const [startSelecting,setStartSelecting]=useState(false)
+ const folderChipsRef=useRef(null)
  const mobileSearchInputRef=useRef(null)
  const [view,setView]=useState(()=>initialSource==='characters'&&browseOnly?'characters':'media'),[place,setPlace]=useState(()=>initialFolderId||(initialSource==='generated'?'@generated':'all'))
  const [kind,setKind]=useState(initialKind),[sort,setSort]=useState('newest'),[query,setQuery]=useState(''),[listingParams,setListingParams]=useState({page:1,q:''}),[result,setResult]=useState({items:[],total:0}),[folders,setFolders]=useState([]),[foldersReady,setFoldersReady]=useState(false),[counts,setCounts]=useState({})
@@ -282,7 +298,7 @@ export default function UnifiedAssetLibrary({browseOnly=false,canAddToCanvas=fal
  const metadata=item=>{const sizeText=formatFileSize(item.asset.size_bytes),specText=formatMediaSpec(item.asset);const info=[originLabel(item.asset.origin),showFolderColumn||view==='groups'?folderTitle(item.asset.folder_id):null,sizeText||null,localDate(item.created_at||item.asset.created_at)].filter(Boolean).join(' · ');const provTip=provenanceTooltip(item.asset.source_provenance);const fullTitle=[[specText,info].filter(Boolean).join(' · '),provTip].filter(Boolean).join('\n');return <small className="ul-info" title={fullTitle}>{info}</small>}
  const hideMobileBrowseFooter=isMobile&&!characterView&&browseOnly&&selected.length===0
  const showMobileBatchBar=isMobile&&!characterView&&browseOnly&&selected.length>0
- const sortOptions=isMobile?MOBILE_MEDIA_SORT_OPTIONS:MEDIA_SORT_OPTIONS
+ const sortOptions=isMobile||isTablet?MOBILE_MEDIA_SORT_OPTIONS:MEDIA_SORT_OPTIONS
  // Q2 (12-03): the tree's “角色卡” system folder is the one entry of the character cards view (browse mode only).
  const openCharacters=()=>{setFolderSheetOpen(false);setView('characters');setSelected([])}
  const treeExtras={manage,onCharacters:browseOnly?openCharacters:null,charactersActive:characterView,dropTarget,...(manage?{onFolderDragOver:handleFolderDragOver,onFolderDragLeave:handleFolderDragLeave,onFolderDrop:handleFolderDrop}:{})}
@@ -292,7 +308,7 @@ export default function UnifiedAssetLibrary({browseOnly=false,canAddToCanvas=fal
  const uploadPlace=placeTitle(folders,uploadTarget||'root')
  const uploadControl=<span className="ul-popover-anchor ul-upload-anchor ul-upload-split"><button ref={uploadTrigger} className="ul-upload-main" disabled={busy} title={`上传到「${uploadPlace}」（右侧箭头可换位置）`} onClick={pickFiles}><Upload size={15}/>上传素材</button><button ref={uploadMenuTrigger} className="ul-upload-more" aria-label="选择上传位置" title={`选择上传位置（当前：${uploadPlace}）`} disabled={busy} aria-haspopup={isMobile?'dialog':'true'} aria-expanded={uploadOptions} onClick={()=>setUploadOptions(!uploadOptions)}><ChevronDown size={14} aria-hidden="true"/></button>{!isMobile&&uploadOptions&&<LibraryPopover label="上传设置" trigger={uploadMenuTrigger} onClose={()=>setUploadOptions(false)}><FolderSelect label="上传到" folders={folders} options={uploadFolderOptions(folders)} value={uploadTarget} onChange={setUploadTarget} onCreated={()=>refresh()} disabled={busy}/><button disabled={busy} onClick={()=>fileRef.current.click()}>选择本地文件</button><small>上传的素材属于全局素材库，所有项目可见；上传成功的素材会自动选中。</small></LibraryPopover>}</span>
  // mobile #21: on phones 媒体类型 and 排序 move into one 「筛选」 sheet next to the search box (no native select).
- const filterActive=kind!=='all'||sort!=='newest'
+ const filterActive=kind!=='all'||sort!=='newest'||(isMobile&&hasHistoryFilter)
  const filterSummary=[kind!=='all'?kinds[kind]:'',sort!=='newest'?MOBILE_MEDIA_SORT_OPTIONS.find(o=>o.value===sort)?.label:''].filter(Boolean).join(' · ')
  // MOB-M1-SHELL-20261203 + MOBILE-APP-V3 (scheme A 「素材」 page, phone): three segments + single chip row with
  // folder-tree trigger on the left; search / filter / upload mount into the single `.app-header` via MobileHeaderSlot.
@@ -300,23 +316,50 @@ export default function UnifiedAssetLibrary({browseOnly=false,canAddToCanvas=fal
  const headerSlotReady=useLibraryHeaderSlotReady(embeddedPhone)
  const slottedPhone=Boolean(embeddedPhone&&headerSlotReady)
  const mobileAlbum=Boolean(embeddedPhone&&browseOnly)
+ const selecting=mobileAlbum&&(startSelecting||selected.length>0)
+ const searchVisible=mobileSearchOpen||Boolean(query.trim())
+ const closeSearch=()=>{filter(setQuery,'');setMobileSearchOpen(false)}
+ const hasMediaFilter=Boolean(query.trim()||kind!=='all'||hasHistoryFilter)
+ const resetMediaFilter=()=>{closeSearch();setKind('all');resetHistoryFilters()}
+ const albumTransfer=mobileAlbum&&selected.length?transferMode(folders,selected.map(i=>i.asset)):'move'
+ useEffect(()=>{if(!mobileAlbum||view!=='media'||selected.length)setStartSelecting(false)},[mobileAlbum,view,selected.length])
  useEffect(()=>{if(!embeddedPhone||view!=='media')setMobileSearchOpen(false)},[embeddedPhone,view])
  useEffect(()=>{if(!mobileSearchOpen)return undefined;const raf=window.requestAnimationFrame(()=>mobileSearchInputRef.current?.focus({preventScroll:true}));return()=>window.cancelAnimationFrame(raf)},[mobileSearchOpen])
  const generatedRoot=folders.find(f=>f.system_key===GENERATED)
  const historyActive=view==='media'&&(place==='@generated'||isGeneratedFolder(currentFolder))
  const segment=characterView?'characters':historyActive?'history':'all'
+ useEffect(()=>{
+  const row=folderChipsRef.current
+  const active=row?.querySelector('.is-current')
+  if(!active)return
+  const left=row.firstElementChild.getBoundingClientRect().right+8
+  const right=row.getBoundingClientRect().right-12
+  const chip=active.getBoundingClientRect()
+  if(chip.left<left)row.scrollLeft+=chip.left-left
+  else if(chip.right>right)row.scrollLeft+=chip.right-right
+ },[place,view,folders,embeddedPhone])
  const topFolders=embeddedPhone?(folderChildren(folders).get('')||[]).filter(f=>!f.system_key):[]
  const historyFolders=embeddedPhone&&generatedRoot?(folderChildren(folders).get(generatedRoot.id)||[]):[]
  const chip=(key,label,count,current,onClick,extra={})=><button key={key} type="button" className={`ul-chip${current?' is-current':''}`} aria-pressed={current} disabled={busy||charactersBusy} onClick={onClick} {...extra}><span>{label}</span>{count!=null&&count!==''&&<small>{count}</small>}</button>
  const nestedCurrent=segment==='all'&&view==='media'&&currentFolder&&!currentFolder.system_key&&!topFolders.some(f=>f.id===currentFolder.id)?currentFolder:null
+ const historyFilters=isGeneratedView&&<div className="ul-history-filters" role="group" aria-label="生成历史只读筛选" data-testid="history-filter-bar">
+  <Select ariaLabel="按所属项目筛选" className="ul-history-select" value={historyProjectId} onChange={value=>{setHistoryProjectId(value);if(value&&historyWorkflowId&&!(historyFilterOptions.workflows||[]).some(w=>w.id===historyWorkflowId&&w.project_id===value))setHistoryWorkflowId('');setPage(1);dropAllNotice()}} options={projectFilterOptions} disabled={busy}/>
+  <Select ariaLabel="按所属画布筛选" className="ul-history-select" value={historyWorkflowId} onChange={value=>{setHistoryWorkflowId(value);setPage(1);dropAllNotice()}} options={workflowFilterOptions} disabled={busy}/>
+  <label className="ul-history-finalized"><input type="checkbox" aria-label="仅看定稿" checked={finalizedOnly} disabled={busy} onChange={e=>{setFinalizedOnly(e.target.checked);setPage(1);dropAllNotice()}}/><span>仅看定稿</span></label>
+  {!isMobile&&<button type="button" className="ul-history-reset" disabled={busy||!hasHistoryFilter} onClick={resetHistoryFilters}>重置</button>}
+ </div>
+ const selectionSummary=<>
+  <div className="ul-selected" aria-label="已选素材">{selected.slice(0,60).map(item=><button key={item.key} title={`取消选择 ${item.asset.name}`} aria-label={`取消选择 ${item.asset.name}`} disabled={busy} onClick={()=>toggle(item)}><LibraryThumbnail asset={item.asset} thumbnail={item.thumbnail_url}/></button>)}{selected.length>60&&<small>+{selected.length-60}</small>}</div><span aria-live="polite">已选 {selected.length}</span>
+  {selected.length>0&&<button disabled={busy} onClick={clearSelection}>清空选择</button>}
+ </>
  const embeddedNav=embeddedPhone?<>
   <div className="ul-segments" role="tablist" aria-label="素材分区" data-testid="library-segments">
    <button type="button" role="tab" aria-selected={segment==='all'} data-testid="library-segment-all" className={segment==='all'?'is-current':''} disabled={busy||charactersBusy} onClick={()=>goPlace('all')}>全部素材</button>
    <button type="button" role="tab" aria-selected={segment==='history'} data-testid="library-segment-history" className={segment==='history'?'is-current':''} disabled={busy||charactersBusy||!generatedRoot} onClick={()=>goPlace(generatedRoot.id)}>生成历史</button>
    <button type="button" role="tab" aria-selected={segment==='characters'} data-testid="library-segment-characters" className={segment==='characters'?'is-current':''} disabled={busy||charactersBusy} onClick={openCharacters}>角色卡</button>
   </div>
-  {segment!=='characters'&&<div className="ul-chips" role="group" aria-label={segment==='history'?'生成历史类型':'文件夹'} data-testid="library-folder-chips">
-   <button type="button" className="ul-chip ul-chip-folder-trigger" data-testid="mobile-library-folder-trigger" aria-haspopup="dialog" aria-expanded={folderSheetOpen} aria-label={`切换文件夹，当前：${heading}`} disabled={busy||charactersBusy} onClick={()=>setFolderSheetOpen(true)}><Folder size={14} aria-hidden="true"/><ChevronDown size={12} aria-hidden="true"/></button>
+  {segment!=='characters'&&<div ref={folderChipsRef} className="ul-chips" role="group" aria-label={segment==='history'?'生成历史类型':'文件夹'} data-testid="library-folder-chips">
+   <button type="button" className="ul-chip ul-chip-folder-trigger" data-testid="mobile-library-folder-trigger" aria-haspopup="dialog" aria-expanded={folderSheetOpen} aria-label={`切换文件夹，当前：${heading}`} disabled={busy||charactersBusy} onClick={()=>setFolderSheetOpen(true)}><Folder size={16} aria-hidden="true"/>文件夹<ChevronDown size={13} aria-hidden="true"/></button>
    {segment==='history'?<>
     {chip('gen-all','全部',generatedRoot?folderCount(folders,generatedRoot):'',view==='media'&&place===generatedRoot?.id,()=>goPlace(generatedRoot.id))}
     {historyFolders.map(f=>chip(f.id,f.title,folderCount(folders,f),view==='media'&&place===f.id,()=>goPlace(f.id)))}
@@ -333,9 +376,12 @@ export default function UnifiedAssetLibrary({browseOnly=false,canAddToCanvas=fal
  </>:null
  return <>{embeddedPhone&&view==='media'&&<MobileHeaderSlot active={embeddedPhone}>
   <div className="ul-header-slot-actions" data-testid="mobile-library-header-actions">
-   <button type="button" className={`ul-header-slot-btn${mobileSearchOpen||query.trim()?' is-active':''}`} data-testid="mobile-library-search-toggle" aria-label={mobileSearchOpen?'收起搜索':'搜索素材'} aria-expanded={mobileSearchOpen} disabled={busy} onClick={()=>setMobileSearchOpen(v=>!v)}><Search size={17} aria-hidden="true"/>{query.trim()&&<span className="ul-mobile-filter-dot" aria-hidden="true"/>}</button>
+   <button type="button" className={`ul-header-slot-btn${searchVisible?' is-active':''}`} data-testid="mobile-library-search-toggle" aria-label={searchVisible?'清空并收起搜索':'搜索素材'} aria-expanded={searchVisible} disabled={busy} onClick={searchVisible?closeSearch:()=>setMobileSearchOpen(true)}><Search size={18} aria-hidden="true"/>{query.trim()&&<span className="ul-mobile-filter-dot" aria-hidden="true"/>}</button>
    <button type="button" className={`ul-header-slot-btn${filterActive||filterSheetOpen?' is-active':''}`} data-testid="mobile-library-filter" aria-haspopup="dialog" aria-expanded={filterSheetOpen} aria-label={`筛选与排序${filterSummary?`，当前：${filterSummary}`:''}`} disabled={busy} onClick={()=>setFilterSheetOpen(true)}><SlidersHorizontal size={17} aria-hidden="true"/>{filterActive&&<span className="ul-mobile-filter-dot" aria-hidden="true"/>}</button>
-   <button type="button" className="ul-header-slot-upload" data-testid="mobile-library-upload-btn" aria-haspopup="dialog" aria-expanded={uploadOptions} aria-label={`上传素材到「${uploadPlace}」`} disabled={busy} onClick={()=>setUploadOptions(true)}><Upload size={15} aria-hidden="true"/><span>上传</span></button>
+   {mobileAlbum&&(selecting||result.total>0)&&<button type="button" className="ul-header-slot-btn ul-album-select-mode" data-testid="mobile-library-select-mode" aria-pressed={selecting} disabled={busy} onClick={()=>{if(selecting)clearSelection();setStartSelecting(!selecting)}}>{selecting?'取消':'选择'}</button>}
+   {selecting
+    ?<button type="button" className="ul-header-slot-upload" aria-label="全选当前筛选" disabled={busy||loading||!result.total} onClick={selectAll}>全选</button>
+    :<button type="button" className="ul-header-slot-upload" data-testid="mobile-library-upload-btn" aria-haspopup="dialog" aria-expanded={uploadOptions} aria-label={`上传素材到「${uploadPlace}」`} disabled={busy} onClick={()=>setUploadOptions(true)}><Upload size={16} aria-hidden="true"/><span>上传</span></button>}
   </div>
  </MobileHeaderSlot>}<LibraryShell embedded={embedded} title={title||(browseOnly?'素材库':'选择参考素材')} busy={busy||charactersBusy} hidden={!!context} onClose={close} mobileBrowseIdle={hideMobileBrowseFooter} footerClassName={showMobileBatchBar?'is-mobile-batch-bar':''} navigation={<>
   <MediaFolderTree folders={folders} place={place} active={view==='media'} onPlace={goPlace} expanded={expanded} onToggle={id=>setExpanded(v=>{const next=new Set(v);next.has(id)?next.delete(id):next.add(id);return next})} onAction={openAction} counts={counts} busy={busy||charactersBusy} {...treeExtras}/>
@@ -347,47 +393,44 @@ export default function UnifiedAssetLibrary({browseOnly=false,canAddToCanvas=fal
   {browseOnly&&<button type="button" aria-current={view==='characters'?'true':undefined} className={view==='characters'?'is-current':''} disabled={busy||charactersBusy} onClick={openCharacters}>角色卡</button>}
   {onRemote&&<button type="button" className="ul-remote-link" disabled={busy} onClick={()=>{setFolderSheetOpen(false);onRemote()}}>Cupsy 远端<ExternalLink size={13} aria-hidden="true"/></button>}
  </>:null}
- footer={hideMobileBrowseFooter||(embedded&&characterView)?null:(characterView?<>{!isMobile&&<span className="ul-muted">角色卡全局共用，不属于任何项目；在画布提示词中输入 @角色卡名 引用。</span>}<span style={{flex:1}}/><button disabled={charactersBusy} onClick={close}>完成</button></>:<><div className="ul-selected" aria-label="已选素材">{selected.slice(0,60).map(item=><button key={item.key} title={`取消选择 ${item.asset.name}`} aria-label={`取消选择 ${item.asset.name}`} disabled={busy} onClick={()=>toggle(item)}><LibraryThumbnail asset={item.asset} thumbnail={item.thumbnail_url}/></button>)}{selected.length>60&&<small>+{selected.length-60}</small>}</div><span>已选 {selected.length}</span>
-  {selected.length>0&&<button disabled={busy} onClick={clearSelection}>清空选择</button>}
-  {manage&&<><button className="btn btn-icon btn-outlined" aria-label={selected.length?transferLabel(folders,selected.map(i=>i.asset)):'移动到文件夹'} title={selectedHasCharacterItem?CHARACTER_MOVE_DISABLED_TITLE:selected.length&&transferMode(folders,selected.map(i=>i.asset))!=='move'?'把已选素材放到文件夹：生成历史中的结果复制一份，其余移动':'把已选素材移动到文件夹（不复制文件）'} disabled={busy||!selected.length||selectedHasCharacterItem} onClick={()=>setMoving(selected.map(i=>i.asset))}><FolderInput size={16}/></button>
-  <button className="btn btn-icon btn-outlined" aria-label="加入素材组" title="把已选素材加入新的或已有的全局素材组" disabled={busy||!selected.length} onClick={()=>openAction({kind:'group'})}><LayoutGrid size={16}/></button>
-  <button className="btn btn-icon btn-outlined" aria-label="加入角色卡…" title={selectedImageCount?`把已选的 ${selectedImageCount} 张图片加入角色卡（根目录/普通文件夹的移入，生成历史或其他角色卡的复制一份；非图片跳过）`:'只有图片可以加入角色卡'} disabled={busy||!selectedImageCount} onClick={()=>setCharacterTarget(selected.map(i=>i.asset))}><UserPlus size={16}/></button>
-  <button className="btn btn-icon btn-outlined btn-danger" aria-label="删除" title="永久删除已选素材（删除前预览受影响画布）" disabled={busy||!selected.length} onClick={()=>openAction({kind:'remove'})}><Trash2 size={16}/></button></>}
-  <button className="btn btn-icon btn-outlined" aria-label="下载" title="下载已选素材" disabled={busy||!selected.length} onClick={()=>run(async()=>{for(const item of selected)await downloadAsset({...item.asset,url:mediaDownloadUrl(item.media_id)})})}><Download size={16}/></button>
+ footer={hideMobileBrowseFooter||(embedded&&characterView)?null:(characterView?<>{!isMobile&&<span className="ul-muted">角色卡全局共用，不属于任何项目；在画布提示词中输入 @角色卡名 引用。</span>}<span style={{flex:1}}/><button disabled={charactersBusy} onClick={close}>完成</button></>:<>{mobileAlbum?<div className="ul-album-summary">{selectionSummary}</div>:selectionSummary}
+  {manage&&<><button className="btn btn-icon btn-outlined" aria-label={selected.length?transferLabel(folders,selected.map(i=>i.asset)):'移动到文件夹'} title={selectedHasCharacterItem?CHARACTER_MOVE_DISABLED_TITLE:selected.length&&transferMode(folders,selected.map(i=>i.asset))!=='move'?'把已选素材放到文件夹：生成历史中的结果复制一份，其余移动':'把已选素材移动到文件夹（不复制文件）'} disabled={busy||!selected.length||selectedHasCharacterItem} onClick={()=>setMoving(selected.map(i=>i.asset))}><FolderInput size={16}/>{mobileAlbum&&<span>{albumTransfer==='move'?'移动':albumTransfer==='copy'?'复制':'移动/复制'}</span>}</button>
+  <button className="btn btn-icon btn-outlined" aria-label="加入素材组" title="把已选素材加入新的或已有的全局素材组" disabled={busy||!selected.length} onClick={()=>openAction({kind:'group'})}><LayoutGrid size={16}/>{mobileAlbum&&<span>素材组</span>}</button>
+  <button className="btn btn-icon btn-outlined" aria-label="加入角色卡…" title={selectedImageCount?`把已选的 ${selectedImageCount} 张图片加入角色卡（根目录/普通文件夹的移入，生成历史或其他角色卡的复制一份；非图片跳过）`:'只有图片可以加入角色卡'} disabled={busy||!selectedImageCount} onClick={()=>setCharacterTarget(selected.map(i=>i.asset))}><UserPlus size={16}/>{mobileAlbum&&<span>角色卡</span>}</button>
+  <button className="btn btn-icon btn-outlined btn-danger" aria-label="删除" title="永久删除已选素材（删除前预览受影响画布）" disabled={busy||!selected.length} onClick={()=>openAction({kind:'remove'})}><Trash2 size={16}/>{mobileAlbum&&<span>删除</span>}</button></>}
+  <button className="btn btn-icon btn-outlined" aria-label="下载" title="下载已选素材" disabled={busy||!selected.length} onClick={()=>run(async()=>{for(const item of selected)await downloadAsset({...item.asset,url:mediaDownloadUrl(item.media_id)})})}><Download size={16}/>{mobileAlbum&&<span>下载</span>}</button>
   {!embedded&&<button disabled={busy} onClick={close}>{browseOnly?'完成':'取消'}</button>}
   {(!browseOnly||canAddToCanvas)&&<button className="btn btn-primary" disabled={busy||!selected.length} onClick={()=>run(async()=>{check(selected);await onApply(selected)})}>{busy?'处理中…':applyLabel||(browseOnly?'添加到当前画布':'添加为节点参考')}</button>}</>)}
  >
  {characterView?<>{!embeddedPhone&&<div className="ul-title"><h3>角色卡</h3></div>}<CharacterLibrary onBusy={setCharactersBusy} openPicker={setPicker} onBeforeDelete={onBeforeDelete} onChanged={()=>{refresh();notifyLibraryChanged({source:'character'})}} onDeleted={(res,meta)=>{const deletedIds=res?.deleted_media_ids||[];if(deletedIds.length){const workflowIds=characterDeleteWorkflowIds(res,meta?.preview);onDeleted?.({...res,deleted_ids:deletedIds,workflow_ids:workflowIds})}notifyLibraryChanged({source:'character_delete',deletedIds});refresh()}}/></>:<>
  {(!embeddedPhone||view==='groups'||currentFolder?.system_key)&&<div className={`ul-title${embeddedPhone&&view==='media'?' is-compact-hint-only':''}`}>{view==='groups'&&groupId&&<button aria-label="返回素材组列表" title="返回素材组列表" disabled={busy} onClick={()=>goGroups()}><ChevronLeft size={15} aria-hidden="true"/></button>}{isMobile&&!embeddedPhone&&view==='media'&&<div className="ul-mobile-title-row" data-testid="mobile-library-top-row"><button type="button" className="ul-mobile-folder-trigger" data-testid="mobile-library-folder-trigger" aria-haspopup="dialog" aria-expanded={folderSheetOpen} aria-label={`切换文件夹，当前：${heading}`} disabled={busy} onClick={()=>setFolderSheetOpen(true)}><Folder size={15} aria-hidden="true"/><span className="ul-mobile-folder-label">{heading}</span><ChevronDown size={14} aria-hidden="true"/></button>{uploadControl}</div>}<h3 className={isMobile&&view==='media'?'is-mobile-hidden':undefined}>{heading}</h3>{currentFolder?.system_key&&view==='media'&&<span className="ul-system-hint"><Lock size={12} data-system-lock="true" aria-hidden="true"/>{isCharacterFolder(currentFolder)?'角色卡托管文件夹 · 由角色卡自动管理':'系统文件夹 · 不可重命名或删除'}</span>}
   {view==='media'&&!isMobile&&<span className="ul-kinds" role="group" aria-label="媒体类型">{Object.entries(kinds).map(([key,label])=><button key={key} disabled={busy} aria-pressed={kind===key} onClick={()=>filter(setKind,key)}>{label}</button>)}</span>}</div>}
- {view==='media'&&(!slottedPhone||mobileSearchOpen||Boolean(query.trim()))&&<div className={`ul-tools${slottedPhone?' is-slotted-search':''}`}><input ref={mobileSearchInputRef} aria-label="搜索素材" placeholder="搜索素材名称" value={query} disabled={busy} maxLength={200} onChange={e=>filter(setQuery,e.target.value)} onKeyDown={e=>{if(slottedPhone&&e.key==='Escape'){e.preventDefault();setMobileSearchOpen(false)}}}/>
+ {view==='media'&&(!slottedPhone||searchVisible)&&<div className={`ul-tools${slottedPhone?' is-slotted-search':''}`}><input ref={mobileSearchInputRef} aria-label="搜索素材" placeholder={isTablet?'搜索素材':'搜索素材名称'} value={query} disabled={busy} maxLength={200} onChange={e=>filter(setQuery,e.target.value)} onKeyDown={e=>{if(slottedPhone&&e.key==='Escape'){e.preventDefault();closeSearch()}}}/>
   {isMobile&&!slottedPhone?<button type="button" className={`ul-mobile-filter${filterActive?' is-active':''}`} data-testid="mobile-library-filter" aria-haspopup="dialog" aria-expanded={filterSheetOpen} aria-label={`筛选与排序${filterSummary?`，当前：${filterSummary}`:''}`} disabled={busy} onClick={()=>setFilterSheetOpen(true)}><SlidersHorizontal size={15} aria-hidden="true"/>{filterActive&&<span className="ul-mobile-filter-dot" aria-hidden="true"/>}</button>
   :!isMobile?<Select ariaLabel="排序方式" className="ul-sort-select" value={sort} onChange={value=>filter(setSort,value)} options={sortOptions} disabled={busy}/>:null}
-  <button disabled={busy||loading||!result.total} title="按服务端筛选结果选择全部（含未加载的分页）" aria-label="全选当前筛选" onClick={selectAll}>{isMobile||isTablet?'全选':'全选当前筛选'}</button>
-  {slottedPhone&&<button type="button" className="ul-mobile-search-close" aria-label="收起搜索" onClick={()=>{setQuery('');setMobileSearchOpen(false)}}><X size={16} aria-hidden="true"/></button>}
+  {!selecting&&<button disabled={busy||loading||!result.total} title="按服务端筛选结果选择全部（含未加载的分页）" aria-label="全选当前筛选" onClick={selectAll}>{isMobile||isTablet?'全选':'全选当前筛选'}</button>}
+  {slottedPhone&&<button type="button" className="ul-mobile-search-close" aria-label="收起搜索" onClick={closeSearch}><X size={16} aria-hidden="true"/></button>}
   {!isMobile&&uploadControl}</div>}
- {isGeneratedView&&<div className="ul-history-filters" role="group" aria-label="生成历史只读筛选" data-testid="history-filter-bar">
-  <Select ariaLabel="按所属项目筛选" className="ul-history-select" value={historyProjectId} onChange={value=>{setHistoryProjectId(value);if(value&&historyWorkflowId&&!(historyFilterOptions.workflows||[]).some(w=>w.id===historyWorkflowId&&w.project_id===value))setHistoryWorkflowId('');setPage(1);dropAllNotice()}} options={projectFilterOptions} disabled={busy}/>
-  <Select ariaLabel="按所属画布筛选" className="ul-history-select" value={historyWorkflowId} onChange={value=>{setHistoryWorkflowId(value);setPage(1);dropAllNotice()}} options={workflowFilterOptions} disabled={busy}/>
-  <label className="ul-history-finalized"><input type="checkbox" aria-label="仅看定稿" checked={finalizedOnly} disabled={busy} onChange={e=>{setFinalizedOnly(e.target.checked);setPage(1);dropAllNotice()}}/><span>仅看定稿</span></label>
-  <button type="button" className="ul-history-reset" disabled={busy||!hasHistoryFilter} onClick={resetHistoryFilters}>重置</button>
- </div>}
+ {!isMobile&&historyFilters}
  {view==='groups'&&groupId&&groupDetail&&<div className="ul-tools"><button disabled={busy||!okGroupItems.length} onClick={()=>{try{const usable=browseOnly?okGroupItems:okGroupItems.filter(allowed);selectItems(usable);setNotice(`已选择组内 ${usable.length} 项`)}catch(e){setError(message(e))}}}>选择组内全部可用素材</button>{manage&&<>{deadGroupItems.length>0&&<button disabled={busy} onClick={()=>removeFromGroup(deadGroupItems.map(i=>i.media_id))}>移除 {deadGroupItems.length} 个“已删除”占位</button>}<span style={{flex:1}}/><button disabled={busy} onClick={()=>openAction({kind:'groupEdit',item:groupDetail.group})}>重命名</button><button className="is-danger" disabled={busy} onClick={()=>openAction({kind:'deleteGroup',item:groupDetail.group})}>删除素材组</button></>}</div>}
  {error&&<p className="ul-error" role="alert">{error}</p>}{notice&&<p className="ul-notice" role="status">{notice}</p>}{dragHint&&<p className={`ul-drag-hint${dropTarget?.forbidden?' is-forbidden':''}`} role="status" data-testid="library-drag-hint">{dragHint}</p>}
  {duplicates&&(()=>{const dupMovable=canMoveDuplicates(folders,duplicates.items),dupAllChar=duplicates.items.length>0&&duplicates.items.every(m=>isInCharacterFolder(folders,m));return <div className="ul-duplicate" role="status" aria-label="内容重复的上传"><p>{duplicates.items.length===1?'上传的内容已在库中：':`${duplicates.items.length} 项上传的内容已在库中：`}{duplicates.items.slice(0,3).map((m,i)=><React.Fragment key={m.id}>{i?'；':''}「{m.name}」已在「{placeTitle(folders,m.folder_id||'root')}」中</React.Fragment>)}{duplicates.items.length>3&&` 等 ${duplicates.items.length} 项`}{dupAllChar?'。未重复保存；角色卡文件夹中的素材不可手动移出，可直接引用或点「定位」查看。':!dupMovable?'。未重复保存，也未自动移动（含角色卡文件夹中的素材，不可手动移出）。':'。未重复保存，也未自动移动。'}</p><button disabled={busy} title={`打开「${placeTitle(folders,duplicates.items[0].folder_id||'root')}」并高亮该素材`} onClick={locateDuplicates}>定位</button><button disabled={busy||!dupMovable} title={dupMovable?`移到「${placeTitle(folders,duplicates.target||'root')}」（只改变所在文件夹，不复制文件）`:CHARACTER_DUPLICATE_MOVE_DISABLED_TITLE} onClick={moveDuplicates}>移到当前文件夹</button><button className="btn btn-icon" aria-label="关闭重复提示" title="关闭重复提示" disabled={busy} onClick={dismissDuplicates}><X size={14}/></button></div>})()}
  <div className="ul-scroll" ref={scrollRef} aria-busy={loading}>{loading?<p role="status">正在载入素材…</p>:queryError?<div role="alert" className="ul-error">{queryError}<button onClick={refresh}>重试加载</button></div>
  :view==='groups'?(groupId?groupDetail&&<>
-  <LibraryGrid items={okGroupItems} selectedKeys={selectedKeys} onToggle={toggle} busy={busy} isDisabled={item=>!browseOnly&&!allowed(item)} primaryActions={0} onPreview={openItemPreview} mediaSpec={item=>formatMediaSpec(item.asset)} metadata={metadata} tools={itemTools} draggable={manage} onItemDragStart={manage?handleItemDragStart:undefined} onItemDragEnd={manage?handleItemDragEnd:undefined} mobileAlbum={mobileAlbum}>
+  <LibraryGrid items={okGroupItems} selectedKeys={selectedKeys} onToggle={toggle} busy={busy} isDisabled={item=>!browseOnly&&!allowed(item)} primaryActions={0} onPreview={openItemPreview} mediaSpec={item=>formatMediaSpec(item.asset)} metadata={metadata} tools={itemTools} draggable={manage} onItemDragStart={manage?handleItemDragStart:undefined} onItemDragEnd={manage?handleItemDragEnd:undefined} mobileAlbum={mobileAlbum} selectionMode={selecting}>
    {deadGroupItems.map(i=><article className={`ul-item ul-deleted${i.status==='trashed'?' is-trashed':''}`} key={i.media_id} data-media-id={i.media_id}><div className="ul-card ul-deleted-card" aria-label={`${i.status==='trashed'?'在回收站的素材':'已删除的素材'} ${i.media?.name||''}`.trim()}><span className="ul-deleted-mark" aria-hidden="true"><MediaUnavailableArt variant={i.status==='trashed'?'trashed':'deleted'} size={42}/></span><strong title={i.media?.name}>{i.media?.name||'已删除的素材'}</strong></div><div className="ul-item-meta"><small className="ul-info">{i.status==='deleted'?'已删除':i.status==='trashed'?'任务在回收站':'不存在'}</small><div className="ul-item-tools">{manage&&<button aria-label={`从素材组移除已删除的 ${i.media?.name||'素材'}`} disabled={busy} onClick={()=>removeFromGroup([i.media_id])}>移除</button>}</div></div></article>)}
   </LibraryGrid>
   {!groupItems.length&&<div className="ul-empty-center ila-empty-block"><LibraryEmptyArt kind="groups"/><p className="ul-muted">此素材组没有成员。</p></div>}</>
   :<><div className="ul-grid ul-group-grid">{(groups||[]).map(g=><article className="ul-item ul-folder ul-group-card" key={g.id}><button className="ul-card" aria-label={`打开素材组 ${g.title}`} disabled={busy} onClick={()=>goGroups(g.id)}><span className="ul-folder-icon" aria-hidden="true"><LayoutGrid size={20} strokeWidth={1.6}/></span><strong title={g.title}>{g.title}</strong></button><small>{g.member_count} 项{g.deleted_count?` · ${g.deleted_count} 已删除`:''}</small><div className="ul-item-tools">{manage&&<LibraryMore name={`素材组 ${g.title}`}><button onClick={()=>openAction({kind:'groupEdit',item:g})}>重命名</button><button className="is-danger" onClick={()=>openAction({kind:'deleteGroup',item:g})}>删除素材组</button></LibraryMore>}</div></article>)}</div>
   {groups&&!groups.length&&<div className="ul-empty-center ila-empty-block" role="status"><LibraryEmptyArt kind="groups"/><p className="ul-muted">还没有素材组。在素材中选中素材后点底部“加入素材组”。素材组为全局，所有项目可用。</p></div>}</>)
  :<>
- <LibraryGrid items={pageMediaItems} itemClass={item=>focus.current.has(item.media_id)?'is-focus':''} selectedKeys={selectedKeys} onToggle={toggle} busy={busy} isDisabled={item=>!browseOnly&&!allowed(item)} primaryActions={0} onPreview={openItemPreview} mediaSpec={item=>formatMediaSpec(item.asset)} badges={provenanceBadges} metadata={metadata} tools={itemTools} draggable={manage} onItemDragStart={manage?handleItemDragStart:undefined} onItemDragEnd={manage?handleItemDragEnd:undefined} mobileAlbum={mobileAlbum}>
+ <LibraryGrid items={pageMediaItems} itemClass={item=>focus.current.has(item.media_id)?'is-focus':''} selectedKeys={selectedKeys} onToggle={toggle} busy={busy} isDisabled={item=>!browseOnly&&!allowed(item)} primaryActions={0} onPreview={openItemPreview} mediaSpec={item=>formatMediaSpec(item.asset)} badges={provenanceBadges} metadata={metadata} tools={itemTools} draggable={manage} onItemDragStart={manage?handleItemDragStart:undefined} onItemDragEnd={manage?handleItemDragEnd:undefined} mobileAlbum={mobileAlbum} selectionMode={selecting}>
   {childFolders.map(f=><article className={`ul-item ul-folder${dropTarget?.id===f.id?(dropTarget.forbidden?' is-drop-forbidden':' is-drop-target'):''}`} key={f.id} data-folder-id={f.id} {...(manage?{onDragOver:e=>handleFolderDragOver(e,f),onDragLeave:e=>handleFolderDragLeave(e,f),onDrop:e=>handleFolderDrop(e,f)}:{})}><button className="ul-card" onClick={()=>goPlace(f.id)} aria-label={`打开文件夹 ${f.title}`}><span className="ul-folder-icon" aria-hidden="true">{React.createElement(folderIcon(f),{size:20,strokeWidth:1.6})}</span><strong title={f.title}>{f.title}</strong></button><small>{f.media_count}</small></article>)}
  </LibraryGrid>
- {!result.items.length&&!childFolders.length&&<div className="ul-empty-center ila-empty-block"><LibraryEmptyArt kind={query||kind!=='all'||hasHistoryFilter?'search':currentFolder?.system_key&&!isCharacterFolder(currentFolder)?'generated':'folder'}/><p className="ul-muted">{hasHistoryFilter?'没有符合当前筛选的生成结果。':isCharacterFolder(currentFolder)?'这里还没有角色卡素材。':currentFolder?.system_key?'这里还没有生成结果。':'没有符合当前筛选的素材'}{(query||kind!=='all'||hasHistoryFilter)&&<button onClick={()=>{setQuery('');setKind('all');setHistoryProjectId('');setHistoryWorkflowId('');setFinalizedOnly(false);setPage(1);dropAllNotice()}}>清除筛选</button>}</p></div>}
+ {!result.items.length&&!childFolders.length&&(embedded
+  ?<MobileLibraryEmpty filtered={hasMediaFilter} history={historyActive} character={isCharacterFolder(currentFolder)} all={place==='all'} busy={busy}
+    onReset={resetMediaFilter} onUpload={isMobile?()=>setUploadOptions(true):pickFiles} onAll={()=>goPlace('all')}/>
+  :<div className="ul-empty-center ila-empty-block"><LibraryEmptyArt kind={query||kind!=='all'||hasHistoryFilter?'search':currentFolder?.system_key&&!isCharacterFolder(currentFolder)?'generated':'folder'}/><p className="ul-muted">{hasHistoryFilter?'没有符合当前筛选的生成结果。':isCharacterFolder(currentFolder)?'这里还没有角色卡素材。':currentFolder?.system_key?'这里还没有生成结果。':'没有符合当前筛选的素材'}{(query||kind!=='all'||hasHistoryFilter)&&<button onClick={resetMediaFilter}>清除筛选</button>}</p></div>)}
  {(!embeddedPhone||Math.max(1,Math.ceil(result.total/LIMIT))>1)&&<div className="ul-pager"><button disabled={page<=1||busy} onClick={()=>setPage(page-1)}>上一页</button><span>{result.total} 项 · 第 {page} / {Math.max(1,Math.ceil(result.total/LIMIT))} 页</span><button disabled={page*LIMIT>=result.total||busy} onClick={()=>setPage(page+1)}>下一页</button></div>}</>}
  </div></>}<input ref={fileRef} type="file" multiple accept="image/*,video/*,audio/*" hidden onChange={e=>{const files=[...e.target.files];e.target.value='';upload(files)}}/>
  </LibraryShell>
@@ -416,7 +459,8 @@ export default function UnifiedAssetLibrary({browseOnly=false,canAddToCanvas=fal
  {isMobile&&<BottomSheet open={filterSheetOpen&&view==='media'} onClose={()=>setFilterSheetOpen(false)} title="筛选与排序" height="auto" className="ul-mobile-filter-sheet" testId="mobile-library-filter-sheet">
   <fieldset className="ul-filter-group"><legend>媒体类型</legend><div role="radiogroup" aria-label="媒体类型">{Object.entries(kinds).map(([key,label])=><button key={key} type="button" role="radio" aria-checked={kind===key} disabled={busy} onClick={()=>filter(setKind,key)}>{label}</button>)}</div></fieldset>
   <fieldset className="ul-filter-group"><legend>排序方式</legend><div role="radiogroup" aria-label="排序方式">{MOBILE_MEDIA_SORT_OPTIONS.map(o=><button key={o.value} type="button" role="radio" aria-checked={sort===o.value} disabled={busy} onClick={()=>filter(setSort,o.value)}>{o.label}</button>)}</div></fieldset>
-  <div className="ul-filter-actions"><button type="button" disabled={busy||!filterActive} onClick={()=>{filter(setKind,'all');filter(setSort,'newest')}}>重置</button><button type="button" className="btn btn-primary" onClick={()=>setFilterSheetOpen(false)}>完成</button></div>
+  {historyFilters}
+  <div className="ul-filter-actions"><button type="button" disabled={busy||!filterActive} onClick={()=>{filter(setKind,'all');filter(setSort,'newest');resetHistoryFilters()}}>重置</button><button type="button" className="btn btn-primary" onClick={()=>setFilterSheetOpen(false)}>完成</button></div>
  </BottomSheet>}
  {characterTarget&&<AddMediaToCharacterDialog items={characterTarget} folders={folders} onClose={()=>{setCharacterTarget(null);refresh()}} onAdded={(character,result)=>setNotice(characterTarget.length===1?`已把“${characterTarget[0].name}”加入角色卡“${character.name}”`:`已把 ${result?.added||0} 张图片加入角色卡“${character.name}”`)}/>}
  {voiceTarget&&<SetCharacterVoiceDialog media={voiceTarget} folders={folders} onClose={()=>{setVoiceTarget(null);refresh()}} onSet={character=>setNotice(`已把“${voiceTarget.name}”设为角色卡“${character.name}”的声音`)}/>}

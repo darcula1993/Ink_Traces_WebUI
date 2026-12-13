@@ -1,17 +1,18 @@
 // MOB-M4-CANVAS-20261203: phone canvas "light edit" helpers (scheme A §5). Pure functions so the node unit tests can
-// cover them without a browser: the edit card's parameter chips, the 添加参考 node candidates, and the viewport pan
+// cover them without a browser: the edit card's settings summary, the 添加参考 node candidates, and the viewport pan
 // that keeps the selected node clear of the bottom edit card.
+
+import { mobileModelName } from '../mobile/mobileShellHelpers.js'
 
 const KIND_TEXT = { image: '图片', video: '视频', audio: '音频' }
 
 function modelLabel(provider, model) {
   if (!model) return ''
   const item = provider?.models?.find?.(entry => entry?.id === model)
-  return String(item?.name || item?.label || model)
+  return mobileModelName(item?.name || item?.label || model)
 }
 
-// Parameter chips shown on the edit card: model / ratio / duration (resolution for images). Tapping any chip opens
-// 全部参数; the chips only summarise, the source of truth stays node.params via the shared parameter form.
+// Accessible summary on the settings button. The shared parameter sheet edits node.params.
 export function mobileEditChips(node, { gen = null, provider = null } = {}) {
   if (!node || !['image', 'video', 'audio'].includes(node.type)) return []
   const params = node.params || {}
@@ -24,8 +25,9 @@ export function mobileEditChips(node, { gen = null, provider = null } = {}) {
   const model = node.type === 'video' ? (gen?.model || params.model || '') : (params.model || provider?.model || '')
   chips.push({ key: 'model', label: modelLabel(provider, model) || '选择模型', title: '模型' })
   const ratio = node.type === 'video' ? (gen?.ratio?.value || params.ratio || '16:9') : (params.ratio || '1:1')
-  if (ratio) chips.push({ key: 'ratio', label: ratio === 'adaptive' ? '自适应' : ratio, title: '画幅' })
-  if (node.type === 'video') chips.push({ key: 'duration', label: `${params.duration ?? 5}s`, title: '时长' })
+  const ratioLabel = { adaptive: '自适应', auto: '自动', custom: '自定义' }[ratio] || ratio
+  if (ratio) chips.push({ key: 'ratio', label: ratioLabel, title: '画幅' })
+  if (node.type === 'video') chips.push({ key: 'duration', label: Number(params.duration) === -1 ? '自动时长' : `${params.duration ?? 5}s`, title: '时长' })
   else if (params.resolution) chips.push({ key: 'resolution', label: params.resolution, title: '分辨率' })
   return chips
 }

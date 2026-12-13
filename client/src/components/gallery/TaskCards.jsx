@@ -64,6 +64,7 @@ export const TaskCard = React.memo(function TaskCard({
       aria-label={selectionMode
         ? `${checked ? '取消选择' : '选择'}${taskTypeLabel(item.type)}任务`
         : `打开${taskTypeLabel(item.type)}任务`}
+      aria-description={rowList ? [`#${item.taskId}`, status.label, item.prompt].filter(Boolean).join('，') : undefined}
       aria-pressed={selectionMode ? checked : undefined}
       onClick={activate}
       onKeyDown={event => {
@@ -136,8 +137,34 @@ export const TaskCard = React.memo(function TaskCard({
       {showDetails && (
         <div className="task-card-details flex flex-1 flex-col border-t border-line px-3 py-2.5">
           <p className="line-clamp-2 min-h-10 break-words text-xs leading-5 text-fg-1">{item.prompt || '未填写提示词'}</p>
+          {rowList && <div className="task-row-info">
+            {active && (
+              <span className="task-row-status is-active" data-testid="task-row-status">
+                <StatusIcon size={13} className={status.spin ? 'animate-spin' : ''} aria-hidden="true" />
+                <span>{status.label}{item.progress > 0 ? ` ${Math.min(100, item.progress)}%` : ''}</span>
+              </span>
+            )}
+            {item.status === 'cancelled' && (
+              <span className="task-row-status is-muted" data-testid="task-row-status">已取消</span>
+            )}
+            {failed && (
+              <span className={`task-row-failed ${item.resultUnknown ? 'is-unknown' : ''}`} data-testid="task-row-failed" title={failedReason}>
+                <strong>{item.resultUnknown ? '结果未知' : '失败'}</strong>
+                <span className="task-row-failed-reason">{failedReason}</span>
+              </span>
+            )}
+            {item.status === 'succeeded' && (
+              trash || item.resultDeleted
+                ? <span className="task-row-status is-muted">{trash ? '结果在回收站' : '结果已删除'}</span>
+                : <span className="task-row-status is-complete">
+                    <StatusIcon size={13} aria-hidden="true" />
+                    {taskTypeLabel(item.type)}已完成
+                    {item.images?.length > 1 ? ` · ${item.images.length} 张` : ''}
+                  </span>
+            )}
+          </div>}
           {item.favoriteGroups?.length > 0 && (
-            <div className="mt-2 flex min-w-0 gap-1 overflow-hidden">
+            <div className={`flex min-w-0 gap-1 overflow-hidden ${rowList ? '' : 'mt-2'}`}>
               {item.favoriteGroups.slice(0, 2).map(group => (
                 <span key={group.id} className="favorite-group-pill" data-color={group.color}>{group.name}</span>
               ))}
@@ -146,22 +173,7 @@ export const TaskCard = React.memo(function TaskCard({
           )}
           <div className="task-card-meta mt-auto flex min-w-0 items-center gap-2 pt-2 font-mono text-xs text-fg-3">
             <span className="shrink-0">#{item.taskId}</span>
-            {rowList && active && (
-              <span className="task-row-status is-active" data-testid="task-row-status">
-                <StatusIcon size={11} className={status.spin ? 'animate-spin' : ''} aria-hidden="true" />
-                <span>{status.label}{item.progress > 0 ? ` ${Math.min(100, item.progress)}%` : ''}</span>
-              </span>
-            )}
-            {rowList && item.status === 'cancelled' && (
-              <span className="task-row-status is-muted" data-testid="task-row-status">已取消</span>
-            )}
-            {rowList && failed && (
-              <span className={`task-row-failed ${item.resultUnknown ? 'is-unknown' : ''}`} data-testid="task-row-failed" title={failedReason}>
-                <strong>{item.resultUnknown ? '结果未知' : '失败'}</strong>
-                <span className="task-row-failed-reason">{failedReason}</span>
-              </span>
-            )}
-            {item.provider && !(rowList && (failed || active || item.status === 'cancelled')) && (
+            {item.provider && (
               <span className="task-card-provider truncate" title={providerLabel(item.provider)}>
                 {isMobile ? shortProviderLabel(item.provider) : providerLabel(item.provider)}
               </span>

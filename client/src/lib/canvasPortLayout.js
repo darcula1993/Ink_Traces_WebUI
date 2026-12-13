@@ -7,8 +7,14 @@ export const PORT_BOTTOM = 12
 const KIND = {image:'图片',video:'视频',audio:'音频'}
 const NODE = {image:'图像',video:'视频',audio:'音频'}
 
-function stack(sizes, geometry) {
-  const height = sizes.reduce((sum,count,i) => sum + Math.max(0,count-1)*PORT_GAP + (i ? PORT_GAP+PORT_GROUP_GAP : 0), 0)
+// Round up in small steps to keep pinch gestures from rebuilding all port
+// layouts every frame. At overview scales keep ports close to their node.
+export function tabletPortGap(zoom) {
+  return Math.max(PORT_GAP, Math.ceil(44 / Math.max(.5, zoom) / 4) * 4)
+}
+
+function stack(sizes, geometry, gap) {
+  const height = sizes.reduce((sum,count,i) => sum + Math.max(0,count-1)*gap + (i ? gap+PORT_GROUP_GAP : 0), 0)
   // Few ports stay centred on the old single-port height; a stack that would leave the card starts at the top.
   let start = Math.max(PORT_TOP, geometry.portY - height/2)
   if (start + height > geometry.height - PORT_BOTTOM) start = PORT_TOP
@@ -21,16 +27,16 @@ function stack(sizes, geometry) {
  * port per group when not expanded (edges then meet the group port); expanded stacks may run past the card.
  * Returns {collapsed, overflow, items:[{type:'port',port,y}|{type:'group',group,y}], edgeY:Map(edgeId→y)}.
  */
-export function portLayout(derived, geometry, {expanded=false}={}) {
+export function portLayout(derived, geometry, {expanded=false, gap=PORT_GAP}={}) {
   const groups = (derived?.groups || []).filter(group => group.ports.length)
-  const full = stack(groups.map(group => group.ports.length), geometry)
+  const full = stack(groups.map(group => group.ports.length), geometry, gap)
   const overflow = full.start + full.height > geometry.height - PORT_BOTTOM
   const collapsed = overflow && !expanded
   const items = [], edgeY = new Map()
   if (collapsed) {
-    const {start} = stack(groups.map(() => 1), geometry)
+    const {start} = stack(groups.map(() => 1), geometry, gap)
     groups.forEach((group,i) => {
-      const y = start + i*(PORT_GAP+PORT_GROUP_GAP)
+      const y = start + i*(gap+PORT_GROUP_GAP)
       // A group with nothing connected keeps its single empty port; occupied groups fold to one group port.
       if (!group.count) { items.push({type:'port',port:group.ports[0],y}); return }
       items.push({type:'group',group,y})
@@ -39,9 +45,9 @@ export function portLayout(derived, geometry, {expanded=false}={}) {
   } else {
     let y = full.start
     groups.forEach((group,g) => {
-      if (g) y += PORT_GROUP_GAP + PORT_GAP
+      if (g) y += PORT_GROUP_GAP + gap
       group.ports.forEach((port,i) => {
-        if (i) y += PORT_GAP
+        if (i) y += gap
         items.push({type:'port',port,y})
         if (port.edgeId) edgeY.set(port.edgeId,y)
       })
