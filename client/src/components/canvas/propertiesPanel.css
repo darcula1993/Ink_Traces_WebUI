@@ -35,7 +35,7 @@
 .canvas-studio .cv-properties-footer {
   position: relative; z-index: 1; flex: 0 0 auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px;
   min-height: 56px; padding: 8px 12px; border-radius: 0 0 var(--r-xl) var(--r-xl);
-  border-top: 1px solid var(--border); background: rgba(6, 6, 9, .38);
+  border-top: 1px solid var(--border); background: rgba(6, 6, 6, .38);
   box-shadow: 0 -10px 18px rgba(4, 4, 6, .48), inset 0 1px 0 var(--white-a08);
 }
 /* Avoid nested backdrop-filter inside the glass properties island (e.g. LibraryUploadMenu dropdown). */

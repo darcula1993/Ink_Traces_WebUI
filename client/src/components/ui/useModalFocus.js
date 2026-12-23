@@ -14,6 +14,15 @@ export function focusableIn(node) {
   return [...node.querySelectorAll(FOCUSABLE)].filter(el => el.getClientRects().length && !el.closest('[inert]') && !el.hidden)
 }
 
+// Paging to the last item or using a one-shot action disables the button that has the focus; browsers then drop the
+// focus to <body>, where the dialog no longer hears Escape or the arrow keys. Hand it back to the dialog itself.
+export function useKeepFocusInside(ref) {
+  useEffect(() => {
+    const node = ref.current, current = document.activeElement
+    if (node && (!current || current === document.body || (node.contains(current) && current.disabled))) node.focus({ preventScroll: true })
+  })
+}
+
 export default function useModalFocus(ref, active = true) {
   useEffect(() => {
     if (!active) return undefined

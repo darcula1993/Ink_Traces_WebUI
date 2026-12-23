@@ -3,8 +3,10 @@
 Everything is mocked or bound to 127.0.0.1; no request ever leaves the host.
 """
 
+import errno
 import io
 import os
+import re
 import socket
 import struct
 import threading
@@ -234,11 +236,35 @@ def only_video_task_id():
 
 # --- real local sockets -------------------------------------------------------------------
 
+def _test_ports():
+    """Ports from the test port table: the 5490 segment, or the 10-port segment of the running
+    task given as QA_PYTEST_PORTS=5620-5629. Never a random port."""
+    raw = os.environ.get('QA_PYTEST_PORTS') or '5490-5499'
+    match = re.fullmatch(r'(\d{4})-(\d{4})', raw)
+    first, last = (int(value) for value in match.groups()) if match else (0, 0)
+    if first % 10 or last != first + 9 or not (5400 <= first < 5500 or 5600 <= first < 5700):
+        raise pytest.UsageError(f'QA_PYTEST_PORTS={raw} 不是端口分配表内的10端口段')
+    return range(first, last + 1)
+
+
+def bind_test_port(sock, last_first=False):
+    ports = _test_ports()
+    for port in reversed(ports) if last_first else ports:
+        try:
+            sock.bind(('127.0.0.1', port))
+            return port
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                raise
+    raise RuntimeError(f'测试端口段 {ports[0]}-{ports[-1]} 已占满，请用 QA_PYTEST_PORTS 指定其他已分配的段')
+
+
 class LocalServer:
     """Minimal 127.0.0.1 TCP server that reads one HTTP request per connection, then misbehaves.
 
     modes: 'close' (read then close), 'hang' (read, never answer), 'reset' (read then RST),
-    'garbage' (read whatever arrives, e.g. a TLS ClientHello, answer plaintext and close).
+    'garbage' (read whatever arrives, e.g. a TLS ClientHello, answer plaintext and close),
+    'busy' (answer 503 with Retry-After: 4 and close).
     """
 
     def __init__(self, mode):
@@ -248,7 +274,7 @@ class LocalServer:
         self._stop = threading.Event()
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self._sock.bind(('127.0.0.1', 0))
+        bind_test_port(self._sock)
         self._sock.listen(8)
         self._sock.settimeout(0.1)
         self.port = self._sock.getsockname()[1]
@@ -298,6 +324,9 @@ class LocalServer:
                 elif self.mode == 'garbage':
                     conn.sendall(b'HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n')
                     conn.close()
+                elif self.mode == 'busy':
+                    conn.sendall(b'HTTP/1.1 503 Busy\r\nRetry-After: 4\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
+                    conn.close()
                 # 'hang': keep the socket open until stop()
             except OSError:
                 pass
@@ -318,7 +347,7 @@ class LocalServer:
 
 def closed_port():
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.bind(('127.0.0.1', 0))
+    bind_test_port(sock, last_first=True)
     port = sock.getsockname()[1]
     sock.close()
     return port

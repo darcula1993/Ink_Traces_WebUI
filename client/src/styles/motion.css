@@ -1,0 +1,156 @@
+/* UI-MOTION-20261223: one motion language for the whole app. Durations and curves come from tokens.css
+ * (--dur-fast feedback / --dur-base small surfaces / --dur-slow dialogs, pages; --ease-emph arrive, --ease-spring slide,
+ * --ease-pop small parts). Rules:
+ *  - motion explains where something came from or that it reacted; nothing moves on its own except running tasks;
+ *  - surfaces arrive by fading and being uncovered by a mask, never by moving, scaling or clipping: every button is at its
+ *    final place and size, and clickable, from the first frame. Only the canvas camera and decoration (icons, plates, pictures) use transform;
+ *  - prefers-reduced-motion is handled once in index.css (CSS) and lib/motion.js (script). */
+
+/* ---- Keyframes ---- */
+@keyframes motion-fade { from { opacity: 0; } }
+@keyframes motion-scrim { from { background-color: transparent; } }
+/* Surfaces are uncovered by a soft mask, the same shapes as arrival() in lib/motion.js. */
+@keyframes motion-dialog {
+  from { opacity: 0; mask: radial-gradient(farthest-side, #000 60%, transparent) 50% 50% / 125% 125% no-repeat no-clip; }
+  to { opacity: 1; mask: radial-gradient(farthest-side, #000 60%, transparent) 50% 50% / 280% 280% no-repeat no-clip; }
+}
+@keyframes motion-dock {
+  from { opacity: 0; mask: linear-gradient(to right, #000 45%, transparent 55%) 62% 50% / 240% 160% no-repeat no-clip; }
+  to { opacity: 1; mask: linear-gradient(to right, #000 45%, transparent 55%) 0% 50% / 240% 160% no-repeat no-clip; }
+}
+@keyframes motion-unfold-down {
+  from { opacity: 0; mask: linear-gradient(to bottom, #000 45%, transparent 55%) 50% 75% / 160% 240% no-repeat no-clip; }
+  to { opacity: 1; mask: linear-gradient(to bottom, #000 45%, transparent 55%) 50% 0% / 160% 240% no-repeat no-clip; }
+}
+@keyframes motion-unfold-up {
+  from { opacity: 0; mask: linear-gradient(to top, #000 45%, transparent 55%) 50% 25% / 160% 240% no-repeat no-clip; }
+  to { opacity: 1; mask: linear-gradient(to top, #000 45%, transparent 55%) 50% 100% / 160% 240% no-repeat no-clip; }
+}
+@keyframes motion-sheen { from { background-position: 130% 0; } to { background-position: -60% 0; } }
+@keyframes motion-ring { from { box-shadow: 0 0 0 0 var(--white-a60); } to { box-shadow: 0 0 0 14px transparent; } }
+
+/* ---- Selected plate of segmented controls (components/ui/slidingIndicator.js) ---- */
+[data-slide] { position: relative; isolation: isolate; }
+[data-slide]::before {
+  content: ''; position: absolute; z-index: -1; left: 0; top: 0; width: var(--slide-w); height: var(--slide-h);
+  transform: translate3d(var(--slide-x), var(--slide-y), 0); pointer-events: none;
+  border-radius: var(--btn-radius); background: var(--state-selected-bg);
+  box-shadow: inset 0 1px 0 var(--white-a12), 0 1px 4px rgba(0, 0, 0, .45);
+}
+[data-slide='ready']::before {
+  transition: transform calc(var(--dur-slow) + 60ms) var(--ease-spring), width var(--dur-slow) var(--ease-emph), height var(--dur-slow) var(--ease-emph);
+}
+[data-slide] > :is(.segment-button-active, .task-view-button-active, .global-task-type-tab.is-active) { background: transparent; border-color: transparent; }
+[data-slide] > :is(.segment-button-active, .task-view-button-active, .global-task-type-tab.is-active):not(:focus-visible) { box-shadow: none; }
+
+/* ---- Dialogs ---- */
+:is(.cv-studio-overlay, .cv-tpl-overlay, .ca-overlay, .cv-seq-overlay, .cv-ep-overlay, .ink-confirm-backdrop, .cv-media-overlay,
+  .cv-compare-overlay, .cv-vs-overlay, .cv-editor-backdrop, .ul-overlay:not(.is-embedded), .cv-project-overview-backdrop,
+  .cv-project-bulk-confirm-backdrop, .cv-ledger-backdrop, .ie-overlay, .provider-settings-backdrop) { animation: motion-scrim var(--dur-base) ease-out backwards; }
+@media (min-width: 768px) {
+  :is(.cv-studio-overlay, .cv-tpl-overlay, .ca-overlay, .cv-seq-overlay, .cv-ep-overlay, .ink-confirm-backdrop, .cv-media-overlay,
+    .cv-compare-overlay, .cv-vs-overlay, .cv-editor-backdrop, .ul-overlay:not(.is-embedded), .cv-project-overview-backdrop,
+    .cv-project-bulk-confirm-backdrop, .cv-ledger-backdrop, .ie-overlay, .provider-settings-backdrop) > * { animation: motion-dialog var(--dur-slow) var(--ease-emph) backwards; }
+}
+.ul-subdialog { animation: motion-fade var(--dur-base) ease-out backwards; }
+/* The empty shell a dialog leaves behind while it fades (lib/motion.js). */
+.motion-ghost { position: fixed; inset: 0; z-index: 4000; pointer-events: none; overflow: hidden; }
+
+/* ---- Menus, dropdowns, tooltips ---- */
+:is(.cv-context-menu, .cv-sidebar-menu, .ul-more-menu, .cv-history-popover, .cv-prompt-library-popover, .prompt-mention-menu,
+  .cv-parameters-popover, .ui-select-menu) { animation: motion-unfold-down var(--dur-base) var(--ease-emph) backwards; }
+:is(.cv-zoom-menu, .ui-select-menu[style*='bottom:']) { animation: motion-unfold-up var(--dur-base) var(--ease-emph) backwards; }
+[role='tooltip'] { animation: motion-fade var(--dur-fast) ease-out backwards; }
+.ui-select-trigger > svg { transition: transform var(--dur-base) var(--ease-spring); }
+.ui-select-trigger[aria-expanded='true'] > svg { transform: rotate(180deg); }
+
+/* ---- Buttons: the content gives way, not the hit area, so a press near the edge still counts ---- */
+:is(.btn-icon, .cv-tools button, .cv-viewport-bar button, .cv-node-toolbar-button, .cv-rail-button, .task-card-action) svg { transition: transform var(--dur-base) var(--ease-pop); }
+:is(.btn-icon, .cv-tools button, .cv-viewport-bar button, .cv-node-toolbar-button, .cv-rail-button, .task-card-action):active:not(:disabled) svg { transform: scale(.82); transition-duration: 60ms; }
+.btn.btn-primary:not(.btn-icon):hover:not(:disabled):not([aria-disabled='true']) {
+  background-image: linear-gradient(105deg, transparent 38%, rgba(9, 9, 11, .07) 47%, #fff 52%, transparent 62%);
+  background-size: 240% 100%; background-repeat: no-repeat; animation: motion-sheen 900ms var(--ease-out) backwards; background-position: -60% 0;
+}
+@media (hover: hover) {
+  .btn[aria-label='接口管理']:hover svg { transform: rotate(60deg); }
+  .btn[aria-label^='刷新']:hover svg:not(.animate-spin) { transform: rotate(45deg); }
+}
+
+/* ---- Switches: the knob stretches while pressed and springs over ---- */
+.liquid-toggle { transition: background-color var(--dur-base) var(--ease-out); }
+.liquid-toggle > span { transition: transform var(--dur-slow) var(--ease-pop), translate var(--dur-slow) var(--ease-pop), width var(--dur-fast) var(--ease-out), background-color var(--dur-base) var(--ease-out); }
+.liquid-toggle:active:not(:disabled) > span { width: 15px; }
+
+/* ---- Cards: a deeper shadow, light along the edge under the pointer, picture leans in. The card itself stays put:
+ * lifting it would make it flicker while the pointer rests on its lower edge. ---- */
+.task-gallery-card { transition: border-color var(--dur-base) var(--ease-out), background-color var(--dur-base) var(--ease-out), box-shadow var(--dur-slow) var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  .task-gallery-card:not(.audio-task-row):hover { box-shadow: inset 0 1px 0 var(--white-a12), 0 16px 36px rgba(0, 0, 0, .55); }
+  .task-gallery-card:not(.audio-task-row) .task-card-preview img { transition: transform 700ms var(--ease-emph); }
+  .task-gallery-card:not(.audio-task-row):hover .task-card-preview img { transform: scale(1.025); }
+  .ul-item .ul-card-media img { transition: transform 700ms var(--ease-emph); }
+  .ul-item:hover .ul-card-media img { transform: scale(1.025); }
+  :is(.task-gallery-card, .ul-card, .cl-card) { position: relative; }
+  :is(.task-gallery-card, .ul-card, .cl-card)::after {
+    content: ''; position: absolute; inset: 0; z-index: 21; border-radius: inherit; padding: 1px; pointer-events: none; opacity: 0;
+    background: radial-gradient(220px circle at var(--rim-x, 50%) var(--rim-y, 0), var(--white-a60), var(--white-a10) 55%, transparent 78%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    transition: opacity var(--dur-slow) var(--ease-out);
+  }
+  :is(.task-gallery-card, .ul-card, .cl-card):hover::after { opacity: 1; }
+}
+
+/* ---- A result that has just been generated: develops (lib/motion.js), then one glint and one ring ---- */
+.task-gallery-card[data-fresh-result] .task-card-preview::after,
+.cv-node[data-fresh-result] .cv-node-media::after {
+  content: ''; position: absolute; inset: 0; z-index: 12; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(105deg, transparent 40%, var(--white-a30) 50%, transparent 60%) no-repeat; background-size: 260% 100%; background-position: -60% 0;
+  animation: motion-sheen 1100ms var(--ease-out) 420ms backwards;
+}
+.cv-node[data-fresh-result]::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: motion-ring 1000ms var(--ease-emph) 300ms backwards; }
+
+/* ---- Running tasks: the progress bar carries a slow highlight ---- */
+.task-card-preview .bg-accent.transition-\[width\] {
+  background-image: linear-gradient(100deg, transparent 30%, rgba(9, 9, 11, .34) 50%, transparent 70%); background-size: 220% 100%;
+  animation: motion-sheen 2.4s linear infinite; transition: width 700ms var(--ease-emph);
+}
+
+/* ---- Collapsible groups and lists ---- */
+.pf-advanced.is-open > .pf-advanced-body { animation: motion-unfold-down var(--dur-slow) var(--ease-emph) backwards; }
+.pf-chevron { transition: transform var(--dur-base) var(--ease-spring); }
+
+/* ---- Canvas ---- */
+.canvas-studio .cv-node { transition: border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
+@media (hover: hover) { .canvas-studio .cv-node:hover:not(.is-selected, .is-failed, .is-unknown, .is-generating) { border-color: var(--white-a20); } }
+.canvas-studio .cv-node-toolbar { animation: motion-fade var(--dur-base) ease-out backwards; }
+.cv-rail-panel-shell.is-floating > .cv-rail-panel { animation: motion-dock var(--dur-slow) var(--ease-emph) backwards; }
+.canvas-studio :is(.cv-overlap-notice, .cv-connection-note, .cv-upload-progress, .cv-minimap) { animation: motion-fade var(--dur-base) ease-out backwards; }
+/* One marker for the open panel, sliding along the rail instead of a separate bar on each button. */
+.canvas-studio .cv-rail:not(.is-horizontal) .cv-rail-group[data-slide]::before {
+  left: 1px; width: 3px; height: calc(var(--slide-h) - 20px); transform: translate3d(0, calc(var(--slide-y) + 10px), 0);
+  border-radius: var(--r-pill); background: var(--cv-green); box-shadow: none;
+}
+.canvas-studio .cv-rail:not(.is-horizontal) .cv-rail-group[data-slide] .cv-rail-button.is-active::before { content: none; }
+.canvas-studio .cv-rail.is-horizontal .cv-rail-group[data-slide]::before { content: none; }
+
+/* ---- Scroll areas fade at an edge only while there is more beyond it. A mask also cuts off position:fixed descendants, so
+ * only areas whose menus are rendered outside them may be listed (the folder tree of the library may not). ---- */
+@property --edge-top { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --edge-bottom { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes motion-edge-top { from { --edge-top: 0px; } to { --edge-top: 22px; } }
+@keyframes motion-edge-bottom { from { --edge-bottom: 22px; } to { --edge-bottom: 0px; } }
+@supports (animation-timeline: scroll()) {
+  :is(.inspector-pane .pf-panel-body, .cv-properties > .cv-properties-body, .ps-profile-list) {
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--edge-top), #000 calc(100% - var(--edge-bottom)), transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--edge-top), #000 calc(100% - var(--edge-bottom)), transparent);
+    animation: motion-edge-top linear both, motion-edge-bottom linear both;
+    animation-timeline: scroll(self), scroll(self);
+    animation-range: 0 44px, calc(100% - 44px) 100%;
+  }
+}
+
+/* ---- Brand mark: the ink stroke is drawn again under the pointer ---- */
+@keyframes motion-ink { from { stroke-dashoffset: 44; } to { stroke-dashoffset: 0; } }
+@media (hover: hover) { .brand-mark:hover .brand-mark-trace { stroke-dasharray: 44; animation: motion-ink 620ms var(--ease-emph) backwards; } }
+
+@media (forced-colors: active) { [data-slide]::before { content: none; } }

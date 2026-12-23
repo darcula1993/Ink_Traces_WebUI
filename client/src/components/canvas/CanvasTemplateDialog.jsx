@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Layers, Play, Trash2, X } from 'lucide-react'
 import { TEMPLATE_NAME_MAX } from '../../lib/canvasGroupTemplates.js'
+import { cutText } from '../../lib/text.js'
 import './canvasTemplates.css'
 
 const FOCUSABLE_SELECTOR = 'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])'
@@ -74,14 +75,14 @@ export function SaveGroupTemplateDialog({
   onConfirm,
   onClose,
 }) {
-  const [name, setName] = useState(() => String(defaultName || '').slice(0, TEMPLATE_NAME_MAX))
+  const [name, setName] = useState(() => cutText(defaultName, TEMPLATE_NAME_MAX))
   const [includePrompts, setIncludePrompts] = useState(false)
   const [localError, setLocalError] = useState('')
   const dialogRef = useRef(null)
 
   useEffect(() => {
     if (open) {
-      setName(String(defaultName || '').slice(0, TEMPLATE_NAME_MAX))
+      setName(cutText(defaultName, TEMPLATE_NAME_MAX))
       setIncludePrompts(false)
       setLocalError('')
     }

@@ -1,0 +1,64 @@
+/* CANVAS-OVERVIEW-20261222: whole-canvas view (desktop, below OVERVIEW_ZOOM), quiet connections, canvas to-do list. */
+
+/* ---- overview card: title, picture, state. The node keeps its size and ports, only its inside is laid out again. */
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node { display: flex; flex-direction: column; border-width: calc(1px / var(--cv-zoom, 1)); overflow: hidden; }
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node:is(.is-selected, :hover, .is-port-candidate, .is-connect-target) { overflow: visible; }
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node .cv-node-head {
+  flex: 0 0 auto; height: auto; min-height: 0; gap: 0; padding: calc(3px / var(--cv-zoom, 1)) calc(2px / var(--cv-zoom, 1)); border-bottom: 0;
+}
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node .cv-node-head > :not(.cv-node-title) { display: none; }
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node .cv-node-title {
+  font-size: calc(var(--fs-micro) / var(--cv-zoom, 1)); line-height: 1.25; white-space: normal; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node .cv-node-body { flex: 1 1 0; height: auto; min-height: 0; padding: calc(2px / var(--cv-zoom, 1)); overflow: hidden; }
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node .cv-node-media { height: 100%; }
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node :is(.cv-node-resize, .cv-reference-thumbnails, .cv-port-warning,
+  .cv-media-player-bar, .cv-media-player-center, .cv-media-player-title, .cv-media-state-actions, .cv-media-badge, .cv-node-run-mark) { display: none; }
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node .cv-media-empty { padding: 0; }
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node .cv-media-state strong { display: none; }
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node .cv-media-state svg { width: calc(18px / var(--cv-zoom, 1)); height: calc(18px / var(--cv-zoom, 1)); }
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node .cv-media-empty.is-waiting .ila-waiting-glyph { width: calc(20px / var(--cv-zoom, 1)); }
+/* The prompt band keeps its place at the bottom of the card (user 11-18: a click on it edits in place at any zoom) but
+ * shows only under the pointer, with keyboard focus, or on the selected card, where the picture moves up to stay whole. */
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node > .cv-node-prompt { background: var(--cv-node-fill); transition: opacity var(--dur-fast) ease-out; }
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node:not(:hover) > .cv-node-prompt:not(.is-editable, :focus-within) { opacity: 0; }
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node:has(> .cv-node-prompt.is-editable) > .cv-node-body { margin-bottom: var(--cv-prompt-h); }
+/* No 生成 (paid) button on a band that is normally out of sight: select the card first. */
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node > .cv-node-prompt:not(.is-editable) :is(.cv-card-generate, .cv-card-cost) { display: none; }
+@media (prefers-reduced-motion: reduce) { .canvas-studio .cv-world.is-overview.is-lod-low .cv-node > .cv-node-prompt { transition: none; } }
+/* Ports stay usable but appear only on the node being worked with. */
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node:not(:hover, :focus-within, .is-selected, .is-port-candidate, .is-connect-target) .cv-port { opacity: 0; }
+
+/* State: border style and colour together, so it never depends on colour alone (failed also shows its icon). */
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node[data-result-state=empty]:not(.is-selected) { border-style: dashed; border-color: var(--text-4); }
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node[data-result-state=busy]:not(.is-selected) { border-color: var(--text-1); }
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node.is-failed { border-width: calc(2px / var(--cv-zoom, 1)); }
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node.is-unknown { border-width: calc(2px / var(--cv-zoom, 1)); }
+.canvas-studio .cv-world.is-overview.is-lod-low .cv-node.is-selected { box-shadow: 0 0 0 calc(2px / var(--cv-zoom, 1)) var(--cv-focus); }
+
+/* Between 40% and 83% the hidden type label must not take width from the title. */
+.canvas-studio .cv-world.is-lod-low .cv-node .cv-node-head > :is(.cv-node-kind, .cv-node-final-toggle) { display: none; }
+
+/* ---- quiet connections: one source feeding 3+ nodes. The wide hit stroke keeps its size. */
+.canvas-studio .cv-connections g > :is(.cv-edge, .cv-edge-flow) { transition: opacity var(--dur-fast) ease-out; }
+.canvas-studio .cv-connections g.is-quiet:not(:hover) > .cv-edge { opacity: .28; }
+.canvas-studio .cv-connections g.is-quiet:not(:hover) > .cv-edge-flow { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .canvas-studio .cv-connections g > :is(.cv-edge, .cv-edge-flow) { transition: none; } }
+@media (prefers-contrast: more) { .canvas-studio .cv-connections g.is-quiet:not(:hover) > .cv-edge { opacity: .55; } }
+
+/* ---- canvas to-do list in the properties panel (nothing selected) */
+.canvas-studio .cv-todo-count { margin-left: 6px; font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.canvas-studio .cv-todo[data-state=failed] h3 { color: var(--cv-danger); }
+.canvas-studio .cv-todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.canvas-studio .cv-properties .cv-todo-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--r-md);
+  background: transparent; color: var(--cv-text); font-size: var(--fs-caption); text-align: left; cursor: pointer;
+}
+.canvas-studio .cv-properties .cv-todo-item:hover { background: var(--state-hover-bg); }
+.canvas-studio .cv-properties .cv-todo-item:focus-visible { outline: none; box-shadow: var(--cv-ring-focus, 0 0 0 2px var(--white-a30)); }
+.canvas-studio .cv-todo-item > svg { flex: 0 0 auto; color: var(--text-3); }
+.canvas-studio .cv-todo-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-studio .cv-todo-note { flex: 0 0 auto; color: var(--text-3); }
+.canvas-studio .cv-todo-more { align-self: flex-start; }
+.canvas-studio.is-tablet-layout .cv-properties :is(.cv-todo-item, .cv-todo-more) { min-height: 44px; }

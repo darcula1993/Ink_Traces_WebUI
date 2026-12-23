@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react'
+import {useEnterOnChange} from '../../lib/useArrivals.js'
 import {AlertTriangle,Check,ChevronDown,ChevronUp,Copy,Download,Play,PanelRightClose,PanelRightOpen,Pencil,FileText,Image,Film,Music,Layers,FolderInput,UserPlus,Search,Sparkles,ChevronRight,Plug,Cpu,Clock3,Mic,Trash2,LayoutGrid} from 'lucide-react'
 import LibraryUploadMenu from '../library/LibraryUploadMenu'
 import ImageOutputControls from '../image-parameters/ImageOutputControls'
@@ -10,17 +11,19 @@ import PromptLibraryPicker from './PromptLibraryPicker'
 import {GroupRunBadge,useProjectBudget} from './CanvasGroupRun'
 import {evaluateBudgetWarning} from '../../lib/projectBudget'
 import {isActiveRun} from '../../lib/canvasGroupRun'
-import {isBusyTaskStatus,isCancellableTask,isFailureTaskStatus,isGeneratingTaskStatus,taskStatusLabel} from '../../lib/taskStatus'
+import {isCancellableTask,isGeneratingTaskStatus,taskStatusLabel} from '../../lib/taskStatus'
 import {imageSizeSummary} from '../../lib/imageGenerationRules'
-import {videoDurations,VIDEO_RATIOS,videoRatioLabel,videoResolutionLabel,videoOutputFormatLabel,videoOutputSummary,videoAdaptiveRatioGuardrail,videoTaskTypeChangePatch} from '../../lib/videoGenerationRules'
+import {canvasVideoModelParams,isKlingModel,KLING_NOTE,videoProviderSwitchParams,videoDurations,VIDEO_RATIOS,videoRatioLabel,videoResolutionLabel,videoOutputFormatLabel,videoOutputSummary,videoAdaptiveRatioGuardrail,videoTaskTypeChangePatch} from '../../lib/videoGenerationRules'
 import {selectionOptionId,toSelection} from '../../lib/canvasProviderSelection'
-import {AUDIO_SPEAKERS,AUDIO_OUTPUT_FORMATS,AUDIO_SUBTITLE_FORMATS,CUPSY_AUDIO_MODELS,SEED_AUDIO_15,audioFormatOptions,audioModelLabel,audioSampleRateOptions} from '../../lib/generationSettings'
+import {SEEDANCE_26,videoModelLabel,AUDIO_SPEAKERS,AUDIO_OUTPUT_FORMATS,AUDIO_SUBTITLE_FORMATS,CUPSY_AUDIO_MODELS,SEED_AUDIO_15,audioFormatOptions,audioModelLabel,audioSampleRateOptions} from '../../lib/generationSettings'
 import {MIXED_VALUE,batchParamSummary} from '../../lib/canvasBatchParams'
 import {positionalMentionRebinds} from '../../lib/canvasReferences'
 import {FAILURE_ACTION_LABELS,formatTaskError} from '../../lib/canvasTaskEcho'
 import {decodeProviderError,sanitizeErrorText} from '../../lib/providerErrorHints'
 import {formatCostRange} from '../../lib/canvasBatchRun'
 import {clearCanvasFailureFocus,historicalFailureFor,useCanvasFailureFocus} from './canvasFailureFocus'
+import {CanvasCostRow,TodoSection,busyNote,failureNote} from './CanvasTodo'
+import {canvasTodo} from '../../lib/canvasOverview'
 import {RatioGlyph,CollapsibleAdvanced,imageRatioPrefix} from '../properties/PropertiesPrimitives'
 import './propertiesPanel.css'
 import './propertiesForm.css'
@@ -69,6 +72,8 @@ const imagePrefix=(name,value)=>name==='model'?<span className="cv-pf-prefix" ar
 export default function CanvasPropertiesPanel({prefs,content,onFocusCanvas,maxWidth=PANEL_MAX}) {
  const asideRef=useRef(null),gesture=useRef(null),[dragging,setDragging]=useState(false)
  const {width,collapsed,setWidth,setCollapsed}=prefs
+ const bodyRef=useRef(null)
+ useEnterOnChange(bodyRef,`${content.kind}|${content.nodeId||''}`)
  const effectiveMax=Math.max(PANEL_FLOOR,Math.min(PANEL_MAX,Math.round(maxWidth??PANEL_MAX)))
  const effectiveMin=Math.min(PANEL_MIN,effectiveMax)
  const effectiveWidth=clamp(width,effectiveMin,effectiveMax)
@@ -86,16 +91,20 @@ export default function CanvasPropertiesPanel({prefs,content,onFocusCanvas,maxWi
    onPointerMove={event=>{if(gesture.current)setWidth(gesture.current.width+gesture.current.x-event.clientX,bounds)}}
    onPointerUp={()=>{gesture.current=null;setDragging(false)}} onPointerCancel={()=>{gesture.current=null;setDragging(false)}}/>
   <header className="cv-properties-head">{content.head}<button type="button" className="btn btn-icon btn-sm cv-properties-collapse" aria-label="收起属性面板" title="收起属性面板" aria-expanded="true" onClick={()=>setCollapsed(true)}><PanelRightClose size={15}/></button></header>
-  <div className="cv-properties-body">{content.body}</div>
+  <div ref={bodyRef} className="cv-properties-body">{content.body}</div>
   {content.footer&&<footer className="cv-properties-footer">{content.footer}</footer>}
  </aside>
 }
 
 // ---- content builders (pure render helpers; state they need is owned by CanvasStudio or the small components below)
 
-export function canvasContent({nodes}) {
- const busy=nodes.filter(node=>isBusyTaskStatus(node.task?.status)).length,failed=nodes.filter(node=>node.task&&isFailureTaskStatus(node.task.status)).length
- return {kind:'canvas',label:'画布',head:<><span className="cv-properties-kind-box"><Layers size={14} aria-hidden="true" className="cv-properties-kind"/></span><h2 className="cv-properties-title">画布</h2></>,body:<div data-testid="properties-canvas"><Section id="cv-prop-canvas-overview" title="画布概览" className="cv-pf-section"><dl className="cv-prop-stats"><div><dt>节点</dt><dd>{nodes.length}</dd></div><div><dt>进行中任务</dt><dd>{busy}</dd></div><div><dt>失败</dt><dd>{failed}</dd></div></dl><p className="cv-prop-hint">选择节点以编辑接口与参数</p></Section></div>}
+// Nothing selected: what is left to do on this canvas (failed, running, not generated yet); a row locates its node.
+export function canvasContent({nodes,shotNumbers=null,workflowId=null,isUnknownResult=()=>false,onLocate}) {
+ const todo=canvasTodo(nodes),pending=todo.failed.length+todo.busy.length+todo.empty.length
+ return {kind:'canvas',label:'画布',head:<><span className="cv-properties-kind-box"><Layers size={14} aria-hidden="true" className="cv-properties-kind"/></span><h2 className="cv-properties-title">画布</h2></>,body:<div data-testid="properties-canvas"><Section id="cv-prop-canvas-overview" title="画布概览" className="cv-pf-section"><dl className="cv-prop-stats"><div><dt>节点</dt><dd>{nodes.length}</dd></div><div><dt>已有结果</dt><dd>{todo.withResult} / {todo.generation}</dd></div><div><dt>已定稿</dt><dd>{todo.finalized}</dd></div><CanvasCostRow workflowId={workflowId} refreshKey={`${todo.busy.length}-${todo.withResult}`}/></dl><p className="cv-prop-hint">{todo.generation>0&&!pending?'生成节点都已有结果。':''}选择节点以编辑接口与参数</p></Section>
+  <TodoSection id="failed" title="需要处理" nodes={todo.failed} noteOf={node=>failureNote(node,isUnknownResult(node))} shotNumbers={shotNumbers} onLocate={onLocate}/>
+  <TodoSection id="busy" title="进行中" nodes={todo.busy} noteOf={busyNote} shotNumbers={shotNumbers} onLocate={onLocate}/>
+  <TodoSection id="empty" title="未生成" nodes={todo.empty} shotNumbers={shotNumbers} onLocate={onLocate}/></div>}
 }
 
 function BatchParamsSection({nodes,capabilities,disabled,onBatchChange}) {
@@ -127,7 +136,7 @@ function BatchParamsSection({nodes,capabilities,disabled,onBatchChange}) {
     <Field label="模式">
      <select className={`cv-prop-select ${values.video_mode.mixed?'is-mixed':''}`} aria-label="批量修改视频模式" disabled={disabled} value={values.video_mode.value} onChange={e=>applyField('video_mode',e.target.value)}>
       {mixedOption(values.video_mode)}
-      <option value="reference">全能参考</option>
+      {(!summary.modeLocked||values.video_mode.value==='reference')&&<option value="reference" disabled={summary.modeLocked}>全能参考</option>}
       <option value="keyframe">首尾帧</option>
      </select>
     </Field>
@@ -158,13 +167,13 @@ function BatchParamsSection({nodes,capabilities,disabled,onBatchChange}) {
       {summary.durationOptions.map(v=><option key={v} value={v}>{v===-1?'Auto':`${v}s`}</option>)}
      </select>
     </Field>
-    <Field label="输出音频">
+    {summary.supportsAudioToggle&&<Field label="输出音频">
      <select className={`cv-prop-select ${values.generate_audio.mixed?'is-mixed':''}`} aria-label="批量修改输出音频" disabled={disabled} value={values.generate_audio.value} onChange={e=>applyField('generate_audio',e.target.value==='true')}>
       {mixedOption(values.generate_audio)}
       <option value="true">开启</option>
       <option value="false">关闭</option>
      </select>
-    </Field>
+    </Field>}
    </>}
    {kind==='image'&&<>
     <Field label="画幅" prefix={<RatioGlyph value={values.ratio.mixed?'auto':values.ratio.value}/>}>
@@ -245,7 +254,7 @@ function BatchParamsSection({nodes,capabilities,disabled,onBatchChange}) {
 
 // MOB-M4-CANVAS-20261203: readOnly (phone light edit) shows the overview and run preview only — no batch edits,
 // no grouping and no 运行所选 (scheme A §5: 节点组/多选运行 are read-only on phones).
-export function multiContent({nodes,plan,capabilities,onBatchChange,onLocate,onMakeGroup,onRun,groupDisabled,runDisabledReason,readOnly=false}) {
+export function multiContent({nodes,plan,capabilities,onBatchChange,onLocate,onMakeGroup,onDelete,onRun,groupDisabled,runDisabledReason,readOnly=false}) {
  const counts=Object.entries(nodes.reduce((all,node)=>{const key=node.type==='asset'?'素材':KIND_LABEL[node.type]||node.type;all[key]=(all[key]||0)+1;return all},{}))
  const generation=nodes.some(node=>['image','video','audio'].includes(node.type))
  const reasonId='cv-run-selected-reason',reason=generation?(runDisabledReason||(plan&&!plan.ready.length?'所选节点中没有可运行的生成节点':'')):''
@@ -260,7 +269,7 @@ export function multiContent({nodes,plan,capabilities,onBatchChange,onLocate,onM
     {plan.skipped.length>0&&<><p className="cv-prop-sublabel">跳过：</p><ul className="cv-prop-list" data-testid="batch-preview-skipped">{plan.skipped.map(({node,reason})=><li key={node.id}><button type="button" className="cv-prop-link" title="定位节点" onClick={()=>onLocate(node.id)}>{node.title}</button><span>{reason}</span></li>)}</ul></>}
     <p className="cv-prop-hint">每个节点创建一个独立任务；不会自动运行下游节点。</p></Section>}
    {readOnly?<p className="cv-prop-hint" data-testid="properties-readonly-note">手机上多选为只读：批量修改、成组与运行所选请在平板或电脑上操作。</p>:<Section id="cv-prop-multi-actions" title="组织" className="cv-pf-section">
-    <div className="cv-prop-actions"><button type="button" className="btn btn-secondary btn-sm" disabled={groupDisabled} onClick={onMakeGroup}>创建节点组</button></div>
+    <div className="cv-prop-actions"><button type="button" className="btn btn-secondary btn-sm" disabled={groupDisabled} onClick={onMakeGroup}>创建节点组</button><button type="button" className="btn btn-danger btn-sm" disabled={groupDisabled} title="可用撤销恢复；生成中的节点会保留" onClick={onDelete}>删除 {nodes.length} 个节点</button></div>
    </Section>}
   </div>,
   footer:generation&&!readOnly?<MultiRunFooter plan={plan} reason={reason} reasonId={reasonId} onRun={onRun}/>:null}
@@ -461,11 +470,12 @@ function GenerationBody({node,provider,providerOptions=[],gen,editor,inputAssets
    {hasAudioSubtitle&&<div className="cv-pf-buttons cv-audio-subtitle-row" data-testid="panel-audio-subtitle"><a className="btn btn-secondary btn-sm" href={subtitleMeta.download_url} download data-testid="panel-download-subtitle" aria-label={`下载字幕 (${subtitleFormatText})`} title={`下载字幕 (${subtitleFormatText})`} onClick={event=>{if(onDownloadSubtitle){event.preventDefault();onDownloadSubtitle()}}}><Download size={13} aria-hidden="true"/>下载字幕 ({subtitleFormatText})</a></div>}
   </Section>}
   <Section id={`cv-prop-provider-${node.id}`} title="生成设置" className="cv-pf-section">
-   <Field label="接口" prefix={<Plug size={14}/>}><select className="cv-prop-select cv-node-provider" aria-label="节点生成接口" title={provider?.name?`接口：${provider.name}`:'请选择接口'} value={selectionId} onChange={event=>{const chosen=providerOptions.find(option=>option.id===event.target.value);if(chosen)onChange({providerSelection:toSelection(chosen)})}}>{!selectionId&&<option value="" disabled>请选择接口</option>}{selectionId&&!provider&&<option value={selectionId}>原接口已停用或不可用</option>}{providerOptions.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}</select></Field>
+   <Field label="接口" prefix={<Plug size={14}/>}><select className="cv-prop-select cv-node-provider" aria-label="节点生成接口" title={provider?.name?`接口：${provider.name}`:'请选择接口'} value={selectionId} onChange={event=>{const chosen=providerOptions.find(option=>option.id===event.target.value);if(!chosen)return;const next=node.type==='video'?videoProviderSwitchParams(chosen,params):null;onChange({providerSelection:toSelection(chosen),...(next?{params:next}:{})})}}>{!selectionId&&<option value="" disabled>请选择接口</option>}{selectionId&&!provider&&<option value={selectionId}>原接口已停用或不可用</option>}{providerOptions.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}</select></Field>
    {!provider&&<div className="cv-reference-warning" role="status">{selection?'节点所选接口已停用或不可用，请重新选择。':'请先为节点选择接口。'}</div>}
    {node.type==='video'&&<>
-    {provider?.models?.length>0&&<Field label="模型" prefix={<Cpu size={14}/>}><select className="cv-prop-select" aria-label="视频模型" title={provider.models.find(m=>m.id===model)?.name||model} value={model} onChange={e=>setParam('model',e.target.value)}>{unsupported&&<option value={params.model}>原模型不支持，请选择</option>}{provider.models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></Field>}
-    <Field label="模式"><select className="cv-prop-select" aria-label="视频生成模式" title="生成模式" value={params.video_mode||'reference'} onChange={e=>setParam('video_mode',e.target.value)}><option value="reference">全能参考</option><option value="keyframe">首尾帧</option></select></Field>
+    {provider?.models?.length>0&&<Field label="模型" prefix={<Cpu size={14}/>}><select className="cv-prop-select" aria-label="视频模型" title={provider.models.find(m=>m.id===model)?.name||model} value={model} onChange={e=>onChange({params:canvasVideoModelParams(e.target.value,params)})}>{unsupported&&<option value={params.model}>原模型不支持，请选择</option>}{provider.models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></Field>}
+    <Field label="模式"><select className="cv-prop-select" aria-label="视频生成模式" title="生成模式" value={params.video_mode||'reference'} onChange={e=>setParam('video_mode',e.target.value)}>{(!isKlingModel(model)||params.video_mode!=='keyframe')&&<option value="reference">{isKlingModel(model)?'全能参考（当前模型不支持）':'全能参考'}</option>}<option value="keyframe">首尾帧</option></select></Field>
+    {isKlingModel(model)&&<small className="cv-audio-note" data-testid="video-kling-note">{KLING_NOTE}</small>}
     {unsupported&&<span role="status" className="cv-reference-warning">当前接口不支持原模型，请选择受支持的模型；原参数已保留。</span>}
    </>}
    {node.type==='audio'&&<Field label="模型" prefix={<Cpu size={14}/>}><select className="cv-prop-select" aria-label="音频模型" title={audioModelLabel(audioParams.model)} value={audioParams.model} onChange={e=>setParam('model',e.target.value)}>{!audioModelOptions.some(m=>m.id===audioParams.model)&&<option value={audioParams.model}>原模型不支持，请选择</option>}{audioModelOptions.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></Field>}
@@ -482,13 +492,14 @@ function GenerationBody({node,provider,providerOptions=[],gen,editor,inputAssets
    </div>
    :node.type==='image'?<div className="cv-image-parameters"><ImageOutputControls variant="panel" fieldPrefix={imagePrefix} Advanced={PropAdvanced} provider={imageAdapter} params={params} model={provider?.capability_model||provider?.model} references={imageMetadata.references} dimensions={imageDimensions} issues={imageIssues} metadataError={imageMetadata.error} onChange={patch=>onChange({params:{...params,...patch}})}/></div>
    :<div className="cv-pf-fields">
-    <Field label="画幅" prefix={<RatioGlyph value={ratio.value}/>}><select aria-label="视频画幅" disabled={ratio.locked} title={ratio.locked?'Seedance 2.5 首尾帧自动保持首帧比例':undefined} value={ratio.value} onChange={e=>setParam('ratio',e.target.value)}>{VIDEO_RATIOS.map(v=><option key={v} value={v}>{videoRatioLabel(v)}</option>)}</select></Field>
+    <Field label="画幅" prefix={<RatioGlyph value={ratio.value}/>}><select aria-label="视频画幅" disabled={ratio.locked} title={ratio.locked?`${videoModelLabel(model)} 首尾帧自动保持首帧比例`:undefined} value={ratio.value} onChange={e=>setParam('ratio',e.target.value)}>{VIDEO_RATIOS.map(v=><option key={v} value={v}>{videoRatioLabel(v)}</option>)}</select></Field>
     {videoGuardrail&&<div className={`cv-video-guardrail ${videoGuardrail.required?'is-required':''}`} role="status" data-testid="video-adaptive-guardrail" data-severity={videoGuardrail.required?'required':'advisory'} data-reason={videoGuardrail.reason}><div className="cv-video-guardrail-head"><AlertTriangle size={14} aria-hidden="true"/><span>{videoGuardrail.message}</span></div><div className="cv-video-guardrail-actions"><button type="button" className="btn btn-secondary btn-sm" data-testid="video-switch-adaptive" onClick={()=>onChange({params:{...params,...(videoGuardrail.patch||{ratio:'adaptive'})}})}>{videoGuardrail.actionLabel}</button></div></div>}
     <Field label="分辨率"><select aria-label="视频分辨率" value={videoResolution} onChange={e=>setParam('resolution',e.target.value)}>{spec&&!spec.resolutions.includes(videoResolution)&&<option value={videoResolution}>{`${videoResolutionLabel(videoResolution)}（当前接口不支持，请选择）`}</option>}{(spec?.resolutions||[videoResolution]).map(v=><option key={v} value={v}>{videoResolutionLabel(v)}</option>)}</select></Field>
     <Field label="时长" prefix={<Clock3 size={14}/>}><select aria-label="视频时长" value={params.duration??5} onChange={e=>setParam('duration',Number(e.target.value))}>{!videoDurations(model).includes(Number(params.duration??5))&&<option value={params.duration??5}>原时长不支持，请选择</option>}{videoDurations(model).map(v=><option key={v} value={v}>{v===-1?'Auto':`${v}s`}</option>)}</select></Field>
     {(videoOutputFormats.length>1||!videoOutputFormats.includes(videoOutputFormat))&&<Field label="格式"><select aria-label="视频输出格式" value={videoOutputFormat} onChange={e=>setParam('output_format',e.target.value)}>{!videoOutputFormats.includes(videoOutputFormat)&&<option value={videoOutputFormat}>{`${videoOutputFormatLabel(videoOutputFormat)}（当前模型不支持，请选择）`}</option>}{videoOutputFormats.map(v=><option key={v} value={v}>{videoOutputFormatLabel(v)}</option>)}</select></Field>}
     {provider?.provider==='cupsy'&&<Field label="任务类型"><select aria-label="任务类型" disabled={params.video_mode==='keyframe'} title={params.video_mode==='keyframe'?'仅全能参考模式使用任务类型':'选择生成任务类型'} value={params.omni_reference_task_type||'auto'} onChange={e=>{const nextType=e.target.value;onChange({params:{...params,omni_reference_task_type:nextType,...videoTaskTypeChangePatch(model,nextType)}})}}><option value="auto">自动</option><option value="reference">参考生成</option><option value="edit">视频编辑</option><option value="extend">视频延长</option></select></Field>}
-    <Toggle label="输出音频"><input type="checkbox" className="cv-pf-switch" aria-label="输出音频" checked={params.generate_audio===undefined||params.generate_audio===true} onChange={e=>setParam('generate_audio',e.target.checked)}/></Toggle>{params.generate_audio!==undefined&&typeof params.generate_audio!=='boolean'&&<span role="alert">输出音频设置无效，请重新勾选或关闭。</span>}
+    {model===SEEDANCE_26&&<Toggle label="视频水印"><input type="checkbox" className="cv-pf-switch" aria-label="视频水印" checked={params.watermark===true} onChange={e=>setParam('watermark',e.target.checked)}/></Toggle>}
+    {!isKlingModel(model)&&<Toggle label="输出音频"><input type="checkbox" className="cv-pf-switch" aria-label="输出音频" checked={params.generate_audio===undefined||params.generate_audio===true} onChange={e=>setParam('generate_audio',e.target.checked)}/></Toggle>}{params.generate_audio!==undefined&&typeof params.generate_audio!=='boolean'&&<span role="alert">输出音频设置无效，请重新勾选或关闭。</span>}
    </div>}
   {videoParamError&&<div className="cv-reference-warning" role="status" data-testid="video-param-issue">{videoParamError}；原参数已保留，请重新选择受支持的参数。</div>}
   {(audioIssue||audioPromptIssue)&&<div className="cv-reference-warning" role="status" data-testid="audio-param-issue">{audioIssue||audioPromptIssue}</div>}{imageInvalid&&<div className="cv-reference-warning" role="status">图片参数不适用于当前接口。<button type="button" onClick={showOutput}>处理输出参数</button></div>}

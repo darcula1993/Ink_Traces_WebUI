@@ -47,7 +47,6 @@
   box-shadow: var(--glass-panel-shadow);
 }
 .cv-rail-group { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
-.cv-rail-group.is-bottom { gap: 4px; }
 .canvas-studio .cv-rail .cv-rail-button {
   position: relative; width: 42px; height: 34px; padding: 0; display: inline-flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 3px;

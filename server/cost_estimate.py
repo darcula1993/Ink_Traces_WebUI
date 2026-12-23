@@ -6,17 +6,25 @@ The video formula mirrors client/src/lib/byteplusPricing.js
 
 Images and layer decomposition follow the BytePlus per-image price table
 (IMAGE-COST-20261114; mirrors `estimateBytePlusImageCost` in the same client
-file). Audio has no price data and is reported as unknown — never as zero.
+file). Seed Audio 1.5 is billed per minute of output at the BytePlus rate (mirrors
+`estimateSeedAudioCost`); Seed Audio 1.0 has no price data and is reported as unknown —
+never as zero.
 """
 from datetime import datetime, timezone
 import json
+import math
 import os
 import subprocess
+
+import cupsy_video
+import kling_video
+from cupsy_video import SEEDANCE_26
 
 FPS = 24
 UNKNOWN_REFERENCE_VIDEO_SECONDS = 5
 FORMULA_VERSION = 1
 IMAGE_FORMULA_VERSION = 1
+AUDIO_FORMULA_VERSION = 1
 
 OUTPUT_DIMENSIONS = {
     'seedance-2.0': {
@@ -39,6 +47,11 @@ OUTPUT_DIMENSIONS = {
     },
 }
 
+# Cupsy publishes the 2.6 rate card, not an exact token formula. Reuse the
+# existing dimension/FPS approximation only for the three supported tiers.
+OUTPUT_DIMENSIONS[SEEDANCE_26] = {
+    size: OUTPUT_DIMENSIONS['seedance-2.5'][size] for size in cupsy_video.RESOLUTIONS[SEEDANCE_26]
+}
 STANDARD_UNIT_PRICE_USD = {
     '480p': (7.0, 4.3), '720p': (7.0, 4.3), '1080p': (7.7, 4.7),
 }
@@ -48,12 +61,20 @@ FAST_UNIT_PRICE_USD = {
 SEEDANCE_25_UNIT_PRICE_USD = {
     '480p': (10.70, 6.40), '720p': (10.70, 6.40), '1080p': (11.70, 7.00), '4k': (4.70, 2.90),
 }
+SEEDANCE_26_UNIT_PRICE_USD = {
+    '720p': (11.70, 7.00), '1080p': (12.80, 7.70), '4k': (5.20, 3.20),
+}
 SEEDANCE_25_1080P_PROMOTION_FACTOR = 0.72
 SEEDANCE_25_1080P_PROMOTION_START = datetime(2026, 8, 14, 6, tzinfo=timezone.utc)
 SEEDANCE_25_1080P_PROMOTION_END = datetime(2026, 9, 17, 6, tzinfo=timezone.utc)
 
-VIDEO_PROVIDERS = {'ark', 'cupsy'}  # Cupsy is billed at BytePlus rates (user 2026-11-12).
-VIDEO_MODELS = {'seedance-2.0', 'seedance-2.5', 'seedance-2.5-moderated'}
+VIDEO_PROVIDERS = {'ark', 'cupsy', kling_video.PROVIDER}
+VIDEO_MODELS = {'seedance-2.0', *cupsy_video.MODELS, *kling_video.MODELS}
+
+# USD per minute of output, (without, with) a video reference. BytePlus Seed Audio 1.5 price list, read
+# 2026-12-23; Cupsy is estimated at the same rate (user 2026-12-23). Seed Audio 1.0 has no published price.
+AUDIO_MINUTE_PRICE_USD = {'seed-audio-1.5': (0.15, 0.90)}
+AUDIO_SECONDS = (1, 360)  # shortest billable second and the model's longest output
 
 UNKNOWN_REASONS = {
     'no_price_data': '无价格资料',
@@ -63,6 +84,7 @@ UNKNOWN_REASONS = {
     'above_price_ceiling': '输出像素超出官方定价档',
     'layer_count_unknown': '图层数量未知（按实际层数计）',
     'layer_outputs_unknown': '图层输出尺寸不可读',
+    'audio_duration_unknown': '音频时长不可读',
 }
 
 # ---- Images (USD per image; P = output pixels of one image). BytePlus model pricing,
@@ -74,7 +96,8 @@ IMAGE_PRICING = {
     # actual tier ("each layer ... billed based on the actual generated output").
     SEEDREAM_55: {
         'input_unit_price': 0.008, 'free_input_images': 0,
-        'single': ((921_600, 2_601_123.84, 0.020), (2_601_123.84, 4_624_220.16, 0.035)),
+        # Third tier read 2026-12-23; layers stay within 2K, so their table keeps two.
+        'single': ((921_600, 2_601_123.84, 0.020), (2_601_123.84, 4_624_220.16, 0.035), (4_624_220.16, 8_294_400, 0.079)),
         'layer': ((921_600, 2_601_123.84, 0.020), (2_601_123.84, 4_624_220.16, 0.035)),
     },
     SEEDREAM_50_PRO: {
@@ -85,7 +108,7 @@ IMAGE_PRICING = {
 }
 # Nominal sizes when the output size is not fixed before generation (ratio=auto).
 NOMINAL_IMAGE_SIZE = {'1K': (1024, 1024), '1.5K': (1536, 1536), '2K': (2048, 2048)}
-IMAGE_SIZE_MAP = {  # mirrors app.ARK_SEEDREAM_PRO_SIZE_MAP / CUPSY_SEEDREAM_SIZE_MAP / seedream55.SIZES
+IMAGE_SIZE_MAP = {  # mirrors app.ARK_SEEDREAM_PRO_SIZE_MAP / CUPSY_SEEDREAM_SIZE_MAP / seedream55.SIZE_MAP
     'ark': {
         '1K': {'1:1': (1024, 1024), '4:3': (1152, 864), '3:4': (864, 1152), '16:9': (1424, 800),
                '9:16': (800, 1424), '3:2': (1248, 832), '2:3': (832, 1248), '21:9': (1568, 672)},
@@ -93,6 +116,8 @@ IMAGE_SIZE_MAP = {  # mirrors app.ARK_SEEDREAM_PRO_SIZE_MAP / CUPSY_SEEDREAM_SIZ
                  '9:16': (1152, 2048), '3:2': (1872, 1248), '2:3': (1248, 1872), '21:9': (2352, 1008)},
         '2K': {'1:1': (2048, 2048), '4:3': (2368, 1776), '3:4': (1776, 2368), '16:9': (2816, 1584),
                '9:16': (1584, 2816), '3:2': (2496, 1664), '2:3': (1664, 2496), '21:9': (3136, 1344)},
+        '4K': {'1:1': (2880, 2880), '4:3': (3264, 2448), '3:4': (2448, 3264), '16:9': (3840, 2160),
+               '9:16': (2160, 3840), '3:2': (3504, 2336), '2:3': (2336, 3504), '21:9': (4368, 1872)},
     },
     'cupsy': {
         '1K': {'1:1': (1024, 1024), '4:3': (1152, 864), '3:4': (864, 1152), '16:9': (1280, 720), '9:16': (720, 1280)},
@@ -176,16 +201,16 @@ def estimate_layer_outputs_cost(family, output_sizes, reference_count=1):
 def _number(value, default=None):
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
-    return number if number == number else default
+    return number if math.isfinite(number) else default
 
 
 def _output_duration_range(model, duration):
     if _number(duration) != -1:
         seconds = _number(duration, 0)
         return seconds, seconds
-    return (4, 30) if model == 'seedance-2.5' else (4, 15)
+    return (4, 15) if model == 'seedance-2.0' else (4, 30)
 
 
 def _reference_video_seconds(model, durations):
@@ -200,7 +225,7 @@ def _reference_video_seconds(model, durations):
         else:
             assumed = True
             total += UNKNOWN_REFERENCE_VIDEO_SECONDS
-    max_seconds = 30 if model == 'seedance-2.5' else 15
+    max_seconds = 15 if model == 'seedance-2.0' else 30
     return min(max_seconds, max(4, total)), assumed
 
 
@@ -208,17 +233,38 @@ def _tokens(seconds, width, height):
     return seconds * width * height * FPS / 1024
 
 
+def _estimate_kling_cost(model, provider, resolution, duration):
+    """Billed per second of output video; Auto lets the model pick any supported length."""
+    price = kling_video.UNIT_PRICE_USD.get(resolution)
+    if model not in kling_video.MODELS or provider != kling_video.PROVIDER or price is None:
+        return {'known': False, 'reason': 'no_price_data', 'model': model, 'resolution': resolution, 'currency': 'USD'}
+    seconds = _number(kling_video.DEFAULT_SECONDS if duration is None else duration, 0)
+    low, high = (kling_video.MIN_SECONDS, kling_video.MAX_SECONDS) if seconds == kling_video.AUTO_DURATION else (seconds, seconds)
+    return {
+        'known': True, 'model': model, 'resolution': resolution, 'billing_unit': 'second', 'currency': 'USD',
+        'has_video': False, 'reference_video_count': 0,
+        'minimum_output_seconds': low, 'maximum_output_seconds': high,
+        'list_unit_price': price, 'unit_price': price, 'discount_factor': 1, 'promotion_active': False,
+        'minimum_cost': low * price, 'maximum_cost': high * price,
+    }
+
+
 def estimate_video_cost(model='seedance-2.0', provider='ark', resolution='720p', ratio='adaptive',
-                        duration=5, fast=False, reference_video_durations=(), now=None):
+                        duration=None, fast=False, reference_video_durations=(), now=None):
     """Port of estimateBytePlusVideoCost. `reference_video_durations` is a list of
     seconds (None for unknown, counted as 5s like the client).
 
     Never silently falls back to 720p for an undefined resolution: returns
     ``{'known': False, 'reason': 'no_price_data', ...}`` instead.
     """
-    if model not in VIDEO_MODELS:
+    if model in kling_video.MODELS or provider == kling_video.PROVIDER:
+        return _estimate_kling_cost(model, provider, resolution, duration)
+    if model not in VIDEO_MODELS or (model == SEEDANCE_26 and (provider != 'cupsy' or fast)):
         return {'known': False, 'reason': 'no_price_data', 'model': model, 'resolution': resolution, 'currency': 'USD'}
-    model = 'seedance-2.5' if model in ('seedance-2.5', 'seedance-2.5-moderated') else 'seedance-2.0'
+    if model == 'seedance-2.5-moderated':
+        model = 'seedance-2.5'
+    if duration is None:
+        duration = -1 if model == SEEDANCE_26 else 5
     by_ratio = OUTPUT_DIMENSIONS[model].get(resolution)
     if not by_ratio:
         return {'known': False, 'reason': 'no_price_data', 'model': model, 'resolution': resolution, 'currency': 'USD'}
@@ -229,11 +275,13 @@ def estimate_video_cost(model='seedance-2.0', provider='ark', resolution='720p',
     input_seconds, input_assumed = _reference_video_seconds(model, durations)
     has_video = bool(durations)
     use_fast = model == 'seedance-2.0' and bool(fast)
-    table = SEEDANCE_25_UNIT_PRICE_USD if model == 'seedance-2.5' else (
-        FAST_UNIT_PRICE_USD if use_fast else STANDARD_UNIT_PRICE_USD)
+    if model == SEEDANCE_26:
+        table = SEEDANCE_26_UNIT_PRICE_USD
+    elif model == 'seedance-2.5':
+        table = SEEDANCE_25_UNIT_PRICE_USD
+    else:
+        table = FAST_UNIT_PRICE_USD if use_fast else STANDARD_UNIT_PRICE_USD
     row = table.get(resolution)
-    if row is None and use_fast and resolution == '1080p':
-        row = table.get('720p')
     if row is None:
         return {'known': False, 'reason': 'no_price_data', 'model': model, 'resolution': resolution, 'currency': 'USD'}
     list_unit_price = row[1] if has_video else row[0]
@@ -248,6 +296,7 @@ def estimate_video_cost(model='seedance-2.0', provider='ark', resolution='720p',
     return {
         'known': True,
         'model': model, 'width': width, 'height': height, 'fps': FPS,
+        **({'assumption': '按 24 fps 和已有视频尺寸估算 token，用量以 Cupsy 实际结算为准'} if model == SEEDANCE_26 else {}),
         'billed_ratio': billed_ratio, 'ratio_assumed': ratio_assumed,
         'has_video': has_video, 'reference_video_count': len(durations),
         'input_video_seconds': input_seconds, 'input_duration_assumed': input_assumed,
@@ -257,6 +306,24 @@ def estimate_video_cost(model='seedance-2.0', provider='ark', resolution='720p',
         'discount_factor': factor, 'promotion_active': promotion,
         'minimum_cost': min_tokens / 1_000_000 * unit_price,
         'maximum_cost': max_tokens / 1_000_000 * unit_price,
+    }
+
+
+def estimate_audio_cost(model, has_video=False, video_seconds=None):
+    """Seed Audio cost range. Output length is only known after the run; with a video
+    reference the output is as long as the video."""
+    prices = AUDIO_MINUTE_PRICE_USD.get(model)
+    if not prices:
+        return {'known': False, 'reason': 'no_price_data', 'model': model, 'currency': 'USD'}
+    unit, (low, high) = prices[bool(has_video)], AUDIO_SECONDS
+    seconds = _number(video_seconds) if has_video else None
+    if seconds is not None and seconds > 0:
+        low = high = min(max(seconds, low), high)
+    return {
+        'known': True, 'model': model, 'currency': 'USD', 'billing_unit': 'minute',
+        'has_video': bool(has_video), 'unit_price_per_minute': unit,
+        'minimum_output_seconds': low, 'maximum_output_seconds': high,
+        'minimum_cost': unit * low / 60, 'maximum_cost': unit * high / 60,
     }
 
 
@@ -484,6 +551,38 @@ def _layer_task_estimate(task, db, family=None):
     return {'status': 'estimate', 'formula_version': IMAGE_FORMULA_VERSION, **unit, **estimate}
 
 
+def _audio_snapshot(task, db):
+    """Price basis of an audio task, or None without a price. The amount follows the output length."""
+    model = (task.get('params') or {}).get('model')
+    if task.get('provider') != 'cupsy' or model not in AUDIO_MINUTE_PRICE_USD:
+        return None
+    row = db.execute(
+        '''SELECT pa.local_path FROM task_provider_assets tpa
+           LEFT JOIN provider_assets pa ON pa.id = tpa.provider_asset_id
+           WHERE tpa.task_id = ? AND tpa.role = 'reference_video' LIMIT 1''', (task['id'],)).fetchone()
+    return {'status': 'per_minute', 'formula_version': AUDIO_FORMULA_VERSION, 'model': model, 'currency': 'USD',
+            'has_video': row is not None, 'unit_price_per_minute': AUDIO_MINUTE_PRICE_USD[model][row is not None],
+            'video_seconds': probe_duration(row['local_path']) if row else None}
+
+
+def _audio_task_estimate(task, db, snapshot=None):
+    basis = snapshot or _audio_snapshot(task, db)
+    if not basis:
+        return {'status': 'unknown', 'reason': 'no_price_data'}
+    estimate = estimate_audio_cost(basis['model'], basis['has_video'], basis.get('video_seconds'))
+    if not estimate.pop('known'):
+        return {'status': 'unknown', **estimate}
+    unit = basis['unit_price_per_minute']
+    low, high = estimate['minimum_output_seconds'], estimate['maximum_output_seconds']
+    if task.get('status') == 'succeeded':
+        low = high = _number((task.get('result') or {}).get('duration_seconds'))
+        if low is None or low <= 0:
+            return {'status': 'unknown', 'reason': 'audio_duration_unknown', 'model': basis['model']}
+    return {'status': 'estimate', 'formula_version': AUDIO_FORMULA_VERSION, **estimate, 'unit_price_per_minute': unit,
+            'minimum_output_seconds': low, 'maximum_output_seconds': high,
+            'minimum_cost': unit * low / 60, 'maximum_cost': unit * high / 60}
+
+
 def compute_task_estimate(task, db):
     """Return {'status': 'estimate', ...} or {'status': 'unknown', 'reason': ...}."""
     task_type = task.get('type')
@@ -491,6 +590,8 @@ def compute_task_estimate(task, db):
         return _image_task_estimate(task, db)
     if task_type == 'layer':
         return _layer_task_estimate(task, db)
+    if task_type == 'audio':
+        return _audio_task_estimate(task, db)
     if task_type != 'video':
         return {'status': 'unknown', 'reason': 'no_price_data'}
     provider = task.get('provider')
@@ -501,7 +602,8 @@ def compute_task_estimate(task, db):
     resolution = params.get('resolution')
     duration = _number(params.get('duration'))
     norm_model = 'seedance-2.5' if model in ('seedance-2.5', 'seedance-2.5-moderated') else model
-    if model not in VIDEO_MODELS or resolution not in OUTPUT_DIMENSIONS.get(norm_model, {}) or duration is None \
+    resolutions = kling_video.RESOLUTIONS if model in kling_video.MODELS else OUTPUT_DIMENSIONS.get(norm_model, {})
+    if model not in VIDEO_MODELS or resolution not in resolutions or duration is None \
             or (duration != -1 and duration <= 0):
         return {'status': 'unknown', 'reason': 'no_estimate_snapshot'}
     estimate = estimate_video_cost(
@@ -534,7 +636,8 @@ def store_snapshot(task_id):
                         **estimate_layer_unit_price(_image_family({'provider': 'ark'}, params, db),
                                                     params.get('size') or 'auto')}
         else:
-            snapshot = compute_task_estimate(task, db)
+            # Audio length is only known after the run: freeze the per-minute price basis.
+            snapshot = (_audio_snapshot(task, db) if task.get('type') == 'audio' else None) or compute_task_estimate(task, db)
         snapshot['computed_at'] = task_db.utcnow()
         db.execute(
             '''UPDATE tasks SET params = json_set(COALESCE(params, '{}'), '$.cost_estimate', json(?))
@@ -559,6 +662,8 @@ def task_estimate(task, db):
         frozen = isinstance(snapshot, dict) and snapshot.get('status') == 'per_layer'
         estimate = _layer_task_estimate(task, db, snapshot.get('model') if frozen else None)
         return {**estimate, 'basis': 'snapshot' if frozen else 'derived'}
+    if isinstance(snapshot, dict) and snapshot.get('status') == 'per_minute':
+        return {**_audio_task_estimate(task, db, snapshot), 'basis': 'snapshot'}
     if isinstance(snapshot, dict) and snapshot.get('status') in ('estimate', 'unknown'):
         return {**snapshot, 'basis': 'snapshot'}
     derived = compute_task_estimate(task, db)

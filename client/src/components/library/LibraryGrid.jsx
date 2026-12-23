@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react'
+import { useListArrivals } from '../../lib/useArrivals.js'
 import LibraryMore from './LibraryMore'
 import LibraryThumbnail from './LibraryThumbnail'
 // Local catalog and remote adapters share card geometry, selection and keyboard behavior.
@@ -70,8 +71,11 @@ export default function LibraryGrid({
 
   const selecting = selectionMode || selectedKeys.size > 0
 
+  const grid = React.useRef(null)
+  useListArrivals(grid, items.map(item => item.key), ':scope > .ul-item')
+
   return (
-    <div className={`ul-grid${mobileAlbum ? ' is-mobile-album' : ''}${mobileAlbum && selecting ? ' is-selecting' : ''}`}>
+    <div ref={grid} className={`ul-grid${mobileAlbum ? ' is-mobile-album' : ''}${mobileAlbum && selecting ? ' is-selecting' : ''}`}>
       {children}
       {items.map(item => {
         const spec = mediaSpec?.(item)

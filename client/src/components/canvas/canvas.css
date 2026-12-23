@@ -528,6 +528,24 @@
   margin-right:8px;
 }
 
+.cv-studio-overlay > .cv-save-dialog {
+  max-width:min(450px, calc(100vw - 32px));
+}
+
+.cv-studio-overlay > .cv-save-dialog p {
+  margin:0 0 10px;
+}
+
+.cv-studio-overlay > .cv-save-dialog button {
+  margin:6px 8px 0 0;
+}
+
+@media (max-width:1023px), (pointer:coarse) {
+  .cv-studio-overlay > .cv-save-dialog button {
+    min-height:44px;
+  }
+}
+
 @media(max-width:900px) {
 
   .cv-project-name {
@@ -719,9 +737,11 @@
   z-index: 7;
   max-width: min(340px, calc(100% - var(--cv-float-panel, 0px) - 32px));
 }
+/* Centred in the part of the canvas a floating panel leaves free, above the minimap (dock z-index 11). */
 .canvas-studio .cv-surface > .cv-alert {
   bottom: 76px;
-  z-index: 7;
+  left: calc(50% + var(--cv-float-panel, 0px) / 2);
+  z-index: 12;
   max-width: min(440px, calc(100% - var(--cv-float-panel, 0px) - 32px));
 }
 

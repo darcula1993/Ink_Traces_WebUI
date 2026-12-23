@@ -1,5 +1,6 @@
 import {promptMentionItem,referenceTokenPattern} from './referenceMedia.js'
 import {deletedInputIssues} from './canvasMediaStatus.js'
+import {isKlingModel} from './videoGenerationRules.js'
 export {referenceTokenPattern}
 // One ordering and compatibility contract for cards, controls and submission.
 export const mediaKind = node => node?.type === 'asset' ? node.asset?.kind : node?.type
@@ -36,7 +37,7 @@ export function resolveKeyframeRoles(node, assets) {
   if (node.type !== 'video' || node.params?.video_mode !== 'keyframe') return {first:null,last:null,issues:[]}
   const images=assets.filter(asset=>asset.kind==='image'),issues=[]
   if (assets.some(asset=>asset.kind!=='image')) issues.push('首尾帧模式只接受图片，请移除视频和音频参考')
-  if (!images.length) issues.push('首尾帧模式请接入一张首帧图片；纯文本生成请选择全能参考')
+  if (!images.length && !isKlingModel(node.params?.model)) issues.push('首尾帧模式请接入一张首帧图片；纯文本生成请选择全能参考')
   if (images.length>2) issues.push('首尾帧模式最多接入两张图片')
   const first=images[0] || null, last=images[1] || null
   return {first,last,issues}

@@ -8,8 +8,8 @@ import {
   hasCharacterInBlock,
 } from './canvasCharacters.js'
 import { imageCapabilities } from './imageGenerationRules.js'
-import { isSeedance25Model, videoCapabilities } from './videoGenerationRules.js'
-import { audioCapabilities } from './generationSettings.js'
+import { usesAdaptiveVideoFrames, videoCapabilities } from './videoGenerationRules.js'
+import { KLING_45, audioCapabilities } from './generationSettings.js'
 import {
   libraryItemToImageReference,
   libraryItemToVideoImageReference,
@@ -147,6 +147,7 @@ export function applyStandaloneCharacterInsert({
     const mode = videoTab?.mode || 'reference'
     if (mode === 'keyframe') {
       if (usage.voice) {
+        if (videoModel === KLING_45) return { ok: false, error: `Kling 4.5 不支持音频参考，不能插入带声音的角色卡“${character.name}”` }
         return { ok: false, error: `首尾帧模式不支持音频参考，请切换为「全能参考」模式后再插入角色卡“${character.name}”` }
       }
       let nextFirst = videoTab?.firstFrame || null
@@ -172,6 +173,7 @@ export function applyStandaloneCharacterInsert({
           nextLast = built
           imageTokens.push('@图片2')
         } else {
+          if (videoModel === KLING_45) return { ok: false, error: `Kling 4.5 最多使用 2 张图片，放不下角色卡“${character.name}”的参考图` }
           return { ok: false, error: `首尾帧模式最多 2 张图片，请切换为「全能参考」模式后再插入角色卡“${character.name}”` }
         }
       }
@@ -185,7 +187,7 @@ export function applyStandaloneCharacterInsert({
           prompt,
           firstFrame: nextFirst,
           lastFrame: nextLast,
-          ...(isSeedance25Model(videoModel) && (nextFirst || nextLast) ? { ratio: 'adaptive' } : {}),
+          ...(usesAdaptiveVideoFrames(videoModel) && (nextFirst || nextLast) ? { ratio: 'adaptive' } : {}),
         },
       }
     }

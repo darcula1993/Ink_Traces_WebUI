@@ -1,8 +1,10 @@
 import {isBusyTaskStatus} from './taskStatus.js'
 import {cleanGroups} from './canvasGroups.js'
+import {cleanShots,withShots} from './canvasShots.js'
 import {resolveNodeInputs} from './canvasReferences.js'
 import {describeCanvasChange} from './canvasHistoryDescription.js'
 import {withProviderSelection} from './canvasProviderSelection.js'
+import {cutText} from './text.js'
 const clone = value => value === undefined ? undefined : structuredClone(value)
 const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b)
 const runtimeFields = new Set(['task','candidates'])
@@ -21,7 +23,7 @@ function changes(before,after) {
   }
   const a=new Map(before.edges.map(e=>[e.id,e])),b=new Map(after.edges.map(e=>[e.id,e]))
   const edges=[...new Set([...a.keys(),...b.keys()])].filter(id=>!equal(a.get(id),b.get(id))).map(id=>({id,before:clone(a.get(id)),after:clone(b.get(id)),beforeIndex:before.edges.findIndex(e=>e.id===id),afterIndex:after.edges.findIndex(e=>e.id===id)}))
-  return {nodes,edges,groups:equal(before.groups,after.groups)?null:{before:clone(before.groups),after:clone(after.groups)}}
+  return {nodes,edges,groups:equal(before.groups,after.groups)?null:{before:clone(before.groups),after:clone(after.groups)},shots:equal(before.shots,after.shots)?null:{before:clone(before.shots),after:clone(after.shots)}}
 }
 export class CanvasEditHistory {
   constructor(limit=100){this.limit=limit;this.clear()}
@@ -46,10 +48,10 @@ export class CanvasEditHistory {
   record(before,after,key=null,description=null) {
     if(this.transaction)return
     const delta=changes(before,after)
-    if(!delta.nodes.length&&!delta.edges.length&&!delta.groups)return
+    if(!delta.nodes.length&&!delta.edges.length&&!delta.groups&&!delta.shots)return
     // Coalesce a continuous field edit, never a structural change or navigation.
     const last=this.past.at(-1),now=Date.now()
-    if(!delta.groups&&!last?.groups&&key&&last?.key===key&&now-last.time<1000&&delta.nodes.every(n=>n.fields)&&!delta.edges.length){
+    if(!delta.groups&&!last?.groups&&!delta.shots&&!last?.shots&&key&&last?.key===key&&now-last.time<1000&&delta.nodes.every(n=>n.fields)&&!delta.edges.length){
       for(const node of delta.nodes){const previous=last.nodes.find(n=>n.id===node.id);if(!previous?.fields)continue;for(const field of node.fields){const existing=previous.fields.find(f=>f.key===field.key);if(existing)existing.after=field.after;else previous.fields.push(field)}}
       last.nodes=last.nodes.map(n=>({...n,fields:n.fields.filter(f=>!equal(f.before,f.after))})).filter(n=>n.fields.length)
       if(!last.nodes.length)this.past.pop()
@@ -73,7 +75,8 @@ export class CanvasEditHistory {
     for(const change of entry.edges){if(change[side])edges.set(change.id,clone(change[side]));else edges.delete(change.id)}
     from.pop();to.push(entry)
     const restoreOrder=(items,entries,original)=>{const result=[...items];for(const change of entries.filter(c=>!c.fields&&c[side]&&!original.some(item=>item.id===c.id)).sort((a,b)=>a[`${side}Index`]-b[`${side}Index`])){const index=result.findIndex(item=>item.id===change.id);if(index<0)continue;const [item]=result.splice(index,1);result.splice(Math.max(0,Math.min(change[`${side}Index`],result.length)),0,item)}return result}
-    return cleanGroups({...document,...(entry.groups?{groups:clone(entry.groups[side])}:{}),nodes:restoreOrder(map.values(),entry.nodes,document.nodes),edges:restoreOrder(edges.values(),entry.edges,document.edges).filter(e=>map.has(e.source)&&map.has(e.target))})
+    const restored=entry.shots?withShots(document,clone(entry.shots[side])):document
+    return cleanShots(cleanGroups({...restored,...(entry.groups?{groups:clone(entry.groups[side])}:{}),nodes:restoreOrder(map.values(),entry.nodes,document.nodes),edges:restoreOrder(edges.values(),entry.edges,document.edges).filter(e=>map.has(e.source)&&map.has(e.target))}))
   }
 }
 export function copyCanvasSelection(document,ids,workflowId) {
@@ -97,13 +100,13 @@ export function pasteCanvasSelection(document,clipboard,workflowId,uid,offset=40
   if(clipboard.nodes.some(n=>!Number.isFinite(n.x+dx)||!Number.isFinite(n.y+dy)||Math.abs(n.x+dx)>1e6||Math.abs(n.y+dy)>1e6))throw new Error('粘贴位置超出画布坐标范围，请先移动原选区再复制。')
   const ids=new Map(clipboard.nodes.map(n=>[n.id,uid()]))
   const nodes=clone(clipboard.nodes).map(({upstreamStale,...n})=>{
-    const title=crossWorkflow?String(n.title||'').slice(0,240):`${String(n.title||'').slice(0,237)} 副本`
+    const title=crossWorkflow?cutText(n.title,240):`${cutText(n.title,237)} 副本`
     let next={...n,id:ids.get(n.id),x:n.x+dx,y:n.y+dy,title,task:null}
     if(crossWorkflow&&GENERATION_TYPES.has(n.type)){const {versionSnapshots:_vs,...rest}=next;next={...rest,asset:null,candidates:[],selectedCandidateId:null}}
     return withProviderSelection(next,selectionFor)
   })
   const edges=clone(clipboard.edges).map(e=>({...e,id:uid(),source:ids.get(e.source),target:ids.get(e.target)}))
-  const groups=(clipboard.groups||[]).map(group=>({...group,id:uid(),title:crossWorkflow?String(group.title||'').slice(0,100):group.title.slice(0,97)+' 副本',nodeIds:group.nodeIds.map(id=>ids.get(id)),...(group.keyframeNodeId?{keyframeNodeId:ids.get(group.keyframeNodeId)}:{})}))
+  const groups=(clipboard.groups||[]).map(group=>({...group,id:uid(),title:crossWorkflow?cutText(group.title,100):cutText(group.title,97)+' 副本',nodeIds:group.nodeIds.map(id=>ids.get(id)),...(group.keyframeNodeId?{keyframeNodeId:ids.get(group.keyframeNodeId)}:{})}))
   return {document:{...document,...(groups.length?{groups:[...(document.groups||[]),...groups]}:{}),nodes:[...document.nodes,...nodes],edges:[...document.edges,...edges]},ids:nodes.map(n=>n.id)}
 }
 // V140 #6: duplicating one generation node keeps its references (direct
@@ -117,7 +120,7 @@ export function duplicateCanvasNode(document,nodeId,uid,position=null,selectionF
   if(document.nodes.length+1>500||document.edges.length+incoming.length>2000)throw new Error('复制会超过画布上限（500节点／2000连线）。')
   const {upstreamStale,...rest}=clone(source),id=uid()
   const point=position||{x:source.x+40,y:source.y+40}
-  let node={...rest,id,x:point.x,y:point.y,title:`${source.title.slice(0,237)} 副本`,task:null}
+  let node={...rest,id,x:point.x,y:point.y,title:`${cutText(source.title,237)} 副本`,task:null}
   if(GENERATION_TYPES.has(source.type)){const {versionSnapshots:_vs,...cleanNode}=node;node={...cleanNode,asset:null,candidates:[],selectedCandidateId:null}}
   node=withProviderSelection(node,selectionFor)
   const edges=incoming.map(e=>({...clone(e),id:uid(),target:id}))

@@ -1,5 +1,6 @@
 import { nextNodeGroupTitle } from './canvasGroups.js'
 import { selectedProvider } from './canvasProviderSelection.js'
+import { cutText } from './text.js'
 
 export const TEMPLATE_NODE_TYPES = Object.freeze(['image', 'video', 'audio', 'text'])
 export const TEMPLATE_GROUP_COLORS = Object.freeze(['green', 'cyan', 'blue', 'purple', 'amber', 'rose'])
@@ -89,7 +90,7 @@ export function extractGroupTemplate(doc, groupId, { name, includePrompts = fals
 
   const trimmedName = String(name ?? group.title ?? '').trim()
   if (!trimmedName) throw new Error('模板名称不能为空')
-  const finalName = trimmedName.slice(0, TEMPLATE_NAME_MAX)
+  const finalName = cutText(trimmedName, TEMPLATE_NAME_MAX)
 
   const originX = Math.min(...memberNodes.map(node => Number(node.x) || 0))
   const originY = Math.min(...memberNodes.map(node => Number(node.y) || 0))
@@ -104,7 +105,7 @@ export function extractGroupTemplate(doc, groupId, { name, includePrompts = fals
       dx: Math.round((Number(node.x) || 0) - originX),
       dy: Math.round((Number(node.y) || 0) - originY),
       type: node.type,
-      title: String(node.title || '').slice(0, 240),
+      title: cutText(node.title, 240),
       params: sanitizeParams(node.type, node.params),
       providerSelection: sanitizeProviderSelection(node.type, node.providerSelection),
       text: includePrompts ? String(node.text || '') : '',
@@ -124,7 +125,7 @@ export function extractGroupTemplate(doc, groupId, { name, includePrompts = fals
     templateEdges.push({ source: src, target: dst })
   }
 
-  const groupTitle = String(group.title || '').trim().slice(0, 100) || finalName
+  const groupTitle = cutText(String(group.title || '').trim(), 100) || finalName
   const payload = {
     groupTitle,
     ...(TEMPLATE_GROUP_COLORS.includes(group.color) ? { groupColor: group.color } : {}),
@@ -143,7 +144,7 @@ export function extractGroupTemplate(doc, groupId, { name, includePrompts = fals
 function resolveGroupTitle(desiredTitle, existingGroups = []) {
   const existing = Array.isArray(existingGroups) ? existingGroups : []
   const used = new Set(existing.map(group => group?.title).filter(Boolean))
-  const base = String(desiredTitle || '').trim().slice(0, 100)
+  const base = cutText(String(desiredTitle || '').trim(), 100)
   if (!base || /^节点组[1-9]\d*$/.test(base)) {
     return base && !used.has(base) ? base : nextNodeGroupTitle(existing)
   }
@@ -203,7 +204,7 @@ export function instantiateGroupTemplate(
       localIdToNewId.set(tplNode.id, freshId)
     }
 
-    const title = String(tplNode.title || '').slice(0, 240)
+    const title = cutText(tplNode.title, 240)
     const selection = sanitizeProviderSelection(tplNode.type, tplNode.providerSelection)
 
     if (selection && GENERATION_TYPES.has(tplNode.type)) {

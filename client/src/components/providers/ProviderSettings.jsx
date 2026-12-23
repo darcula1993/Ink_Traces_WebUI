@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Select from '../ui/Select'
+import { videoModelOptions, SEEDANCE_25 } from '../../lib/generationSettings.js'
 import axios from 'axios'
 import { Plus, Save, X, Server, RefreshCw, Trash2, ShieldCheck, CheckCircle2, AlertTriangle, XCircle, ChevronLeft } from 'lucide-react'
 import { KINDS, ADAPTERS, ARK_IMAGE_CAPABILITY_OPTIONS, CUPSY_AUDIO_MODEL_OPTIONS, adaptersFor, blankForm, profileForm, ADVANCED_NUMBERS, payloadFor } from './providerForm'
 import useViewportMode from '../../lib/useViewportMode'
 import './providers.css'
+import AgentTokens from './AgentTokens'
 
 const endpoint = '/api/provider-profiles'
 const GROUP_ORDER = [
@@ -47,6 +49,7 @@ function StatusIcon({ status }) {
 export default function ProviderSettings({ onClose, onSaved }) {
   const { isMobile } = useViewportMode()
   const [mobilePane, setMobilePane] = useState('list')
+  const [showAgents, setShowAgents] = useState(false)
   const [profiles, setProfiles] = useState([])
   const [selected, setSelected] = useState(null)
   const [form, setForm] = useState(blankForm)
@@ -114,6 +117,7 @@ export default function ProviderSettings({ onClose, onSaved }) {
   }
   function requestClose() {
     if (submitting) return
+    if (showAgents) { setShowAgents(false); return }
     if (dirty) { setPending(() => onClose); return }
     onClose()
   }
@@ -249,7 +253,14 @@ export default function ProviderSettings({ onClose, onSaved }) {
   }
   return <div className="provider-settings-backdrop">
     <section ref={dialogRef} className="provider-settings" role="dialog" aria-modal="true" aria-labelledby="provider-settings-title" tabIndex={-1} onKeyDown={keyboard}>
-      <header className="ps-header"><div><h2 id="provider-settings-title"><Server size={20} />接口管理</h2><p>统一管理所有接口配置与密钥；修改后即时生效，无需重启或修改 config.json。</p></div><button type="button" className="btn btn-icon btn-outlined ps-close-btn" onClick={requestClose} disabled={submitting} aria-label="关闭接口管理" title="关闭接口管理"><X size={19} /></button></header>
+      {showAgents ? <AgentTokens onBack={() => setShowAgents(false)} busy={submitting} setBusy={setSubmitting} /> : <>
+      <header className="ps-header">
+        <div><h2 id="provider-settings-title"><Server size={20} />接口管理</h2><p>管理生成接口与密钥，保存后即时生效，无需重启或修改 config.json。</p></div>
+        <div className="ps-header-actions">
+          <button type="button" className="btn btn-outlined" disabled={formBusy} onClick={() => setShowAgents(true)}>Agent 令牌</button>
+          <button type="button" className="btn btn-icon btn-outlined ps-close-btn" onClick={requestClose} disabled={submitting} aria-label="关闭接口管理" title="关闭接口管理"><X size={19} /></button>
+        </div>
+      </header>
       {isMobile && (
         <div className="ps-mobile-tabs" role="tablist" aria-label="接口管理视图" data-testid="mobile-provider-tabs">
           <button
@@ -347,8 +358,13 @@ export default function ProviderSettings({ onClose, onSaved }) {
                   />
                 </label>
                 <p className="ps-muted">支持 Seed Audio 1.0（seed-audio-1.0）与 Seed Audio 1.5（seed-audio-1.5）；音频工具与画布节点可按需切换模型。</p>
-              </> : <>
-                <label>{form.kind === 'video' && form.adapter === 'ark' ? 'Seedance 2.0 模型 / 推理接入点 ID' : '默认模型'}<input readOnly={form.adapter === 'cupsy' && form.kind !== 'video'} value={form.settings.model || ''} onChange={event => setting('model', event.target.value)} spellCheck={false} placeholder={form.kind === 'video' && form.adapter === 'ark' ? '例如 ep-…；按服务账号配置' : '模型标识或 ep-… 推理接入点 ID'} /></label>
+              </> : form.kind === 'video' && form.adapter === 'cupsy' ? (
+                <label>默认模型
+                  <Select ariaLabel="默认模型" value={form.settings.model || SEEDANCE_25}
+                    options={videoModelOptions('cupsy')} onChange={value => setting('model', value)} />
+                </label>
+              ) : <>
+                <label>{form.kind === 'video' && form.adapter === 'ark' ? 'Seedance 2.0 模型 / 推理接入点 ID' : '默认模型'}<input readOnly={form.adapter === 'kling' || (form.adapter === 'cupsy' && form.kind !== 'video')} value={form.settings.model || ''} onChange={event => setting('model', event.target.value)} spellCheck={false} placeholder={form.kind === 'video' && form.adapter === 'ark' ? '例如 ep-…；按服务账号配置' : '模型标识或 ep-… 推理接入点 ID'} /></label>
                 {form.kind === 'image' && form.adapter === 'ark' && <>
                   <label>底层模型能力版本
                     <Select
@@ -358,13 +374,14 @@ export default function ProviderSettings({ onClose, onSaved }) {
                       onChange={value => setting('capability_model', value)}
                     />
                   </label>
-                  <p className="ps-muted">填写自定义推理接入点（ep-…）时可显式声明底层模型版本，用于开放 1.5K / 原生透明背景与准确费用估算（零计费，不发起远端探测）。</p>
+                  <p className="ps-muted">填写自定义推理接入点（ep-…）时可显式声明底层模型版本，用于开放 1.5K / 4K / 原生透明背景与准确费用估算（零计费，不发起远端探测）。</p>
                 </>}
+                {form.adapter === 'kling' && <p className="ps-muted">填写 Kling 开放平台的 API Key。支持文生视频与首尾帧生视频（480p / 1080p，3–45 秒），按输出秒数计费；若密钥设了 IP 白名单，需包含本服务器的出口 IP。</p>}
                 {form.adapter === 'cupsy' && form.kind !== 'video' && <p className="ps-muted">此适配器当前使用固定模型，可配置服务地址和账号。</p>}
               </>}
               <div className="ps-checks"><label className="ps-check"><input type="checkbox" checked={form.enabled} onChange={event => change({ enabled: event.target.checked, is_default: event.target.checked && form.is_default })} />启用此配置</label><label className="ps-check"><input type="checkbox" checked={form.is_default} disabled={!form.enabled} onChange={event => change({ is_default: event.target.checked })} />默认配置</label><span className="ps-muted">该类型尚无“上次选择”时优先选用此配置；不影响已有节点。</span></div>
               <details className="ps-advanced"><summary>高级参数</summary>
-                <p className="ps-muted">留空采用服务端默认值。连接超时限制连接建立阶段，不是整个文件上传时长；查询参数仅用于异步任务。修改配置不会替换已有任务使用的配置版本。</p>
+                <p className="ps-muted">留空采用服务端默认值。连接超时限制连接建立阶段，不是整个文件上传时长；查询参数仅用于异步任务。{form.kind === 'video' && form.adapter === 'ark' && '达到最多查询次数后改为每分钟查一次，直到 BytePlus 的 48 小时期限。'}修改配置不会替换已有任务使用的配置版本。</p>
                 {form.kind === 'video' && form.adapter === 'ark' && <><label>Seedance 2.0 Fast 接入点 ID<input value={form.settings.fast_model || ''} onChange={event => setting('fast_model', event.target.value)} /></label><label>Seedance 2.5 接入点 ID<input value={form.settings.seedance_2_5_model || ''} placeholder="ep-…（BytePlus 控制台真实接入点；留空沿用部署配置）" spellCheck={false} onChange={event => setting('seedance_2_5_model', event.target.value)} /></label></>}
                 {form.adapter === 'cupsy' && <><label>公网素材源地址<input type="url" value={form.settings.source_base_url || ''} placeholder="https://你的平台域名" onChange={event => setting('source_base_url', event.target.value)} /></label><label>素材签名有效期（秒，至少 7200）<input type="number" min="7200" max="86400" step="1" value={form.settings.asset_token_ttl_seconds ?? ''} onChange={event => setting('asset_token_ttl_seconds', event.target.value)} /></label></>}
                 <div className="ps-row">{ADVANCED_NUMBERS.map(([key, label]) => <label key={key}>{label}<input type="number" min="1" max={key === 'poll_max_attempts' ? 100000 : key === 'poll_interval_seconds' ? 300 : 3600} step="1" value={form.settings[key] ?? ''} onChange={event => setting(key, event.target.value)} /></label>)}</div>
@@ -383,6 +400,7 @@ export default function ProviderSettings({ onClose, onSaved }) {
       </div>
       {pending && <div ref={confirmRef} className="ps-confirm" role="alertdialog" aria-modal="true" aria-label="未保存修改"><div><h3>替换当前未保存的内容？</h3><p>继续会丢弃本地编辑，已保存的服务器配置不会因此被修改。</p><button type="button" className="btn btn-secondary" onClick={() => setPending(null)}>继续编辑</button><button type="button" className="btn btn-danger" onClick={() => { const action = pending; setPending(null); action() }}>丢弃修改并继续</button></div></div>}
       {!pending && confirmDelete && selected && <div ref={confirmRef} className="ps-confirm" role="alertdialog" aria-modal="true" aria-labelledby="ps-delete-title"><div><h3 id="ps-delete-title">删除接口配置“{selected.name}”？</h3><p>删除后将从接口列表和画布下拉中移除，引用它的已有画布节点需重新选择接口；已提交的任务仍按原版本完成。</p><button type="button" className="btn btn-secondary" onClick={() => setConfirmDelete(false)}>取消</button><button type="button" className="btn btn-danger" onClick={remove}>确认删除</button></div></div>}
+      </>}
     </section>
   </div>
 }

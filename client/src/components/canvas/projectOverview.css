@@ -139,16 +139,16 @@ div.cv-project-overview-backdrop {
 }
 
 .cv-project-overview .cv-project-overview-grid .cv-project-tile:not(.is-selected) {
-  background: linear-gradient(145deg, var(--white-a04), var(--white-a02) 52%, rgba(255, 255, 255, 0)), rgba(10, 10, 14, .34);
+  background: linear-gradient(145deg, var(--white-a04), var(--white-a02) 52%, rgba(255, 255, 255, 0)), rgba(10, 10, 11, .34);
 }
 
 .cv-project-overview .cv-project-overview-grid .cv-project-tile:not(.is-selected):hover:not(:disabled) {
   border-color: var(--glass-rim-strong);
-  background: linear-gradient(145deg, var(--white-a08), var(--white-a02) 52%, var(--white-a06)), rgba(17, 17, 21, .56);
+  background: linear-gradient(145deg, var(--white-a08), var(--white-a02) 52%, var(--white-a06)), rgba(17, 17, 18, .56);
 }
 
 .cv-project-overview .cv-project-overview-grid .cv-project-tile.is-selected {
-  background: linear-gradient(145deg, var(--white-a16), var(--white-a02) 52%, var(--white-a06)), rgba(20, 20, 25, .64);
+  background: linear-gradient(145deg, var(--white-a16), var(--white-a02) 52%, var(--white-a06)), rgba(20, 20, 21, .64);
 }
 
 .cv-project-overview-backdrop .cv-project-bulk-confirm-backdrop {
@@ -167,7 +167,7 @@ div.cv-project-overview-backdrop {
 }
 
 .cv-project-bulk-confirm .cv-project-bulk-preview-list {
-  background: rgba(10, 10, 14, .34);
+  background: rgba(10, 10, 11, .34);
 }
 
 @media (prefers-reduced-transparency: reduce) {

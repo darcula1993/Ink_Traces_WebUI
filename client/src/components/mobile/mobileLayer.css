@@ -697,8 +697,8 @@
 
 .layer-studio.is-mobile .ml-layer-row.is-solo {
   border-color: transparent;
-  background: var(--state-selected-bg);
-  box-shadow: var(--state-selected-inset), inset var(--state-selected-indicator-w) 0 0 var(--state-selected-indicator);
+  background:var(--state-selected-row);
+  box-shadow: var(--state-selected-inset);
 }
 
 .layer-studio.is-mobile .ml-layer-row.is-hidden-layer .ml-layer-thumb,
@@ -1279,8 +1279,8 @@
 
 .ml-project-sheet-row.is-active {
   border-color: transparent;
-  background: var(--state-selected-bg);
-  box-shadow: var(--state-selected-inset), inset var(--state-selected-indicator-w) 0 0 var(--state-selected-indicator);
+  background:var(--state-selected-row);
+  box-shadow: var(--state-selected-inset);
 }
 
 .ml-project-sheet-main {

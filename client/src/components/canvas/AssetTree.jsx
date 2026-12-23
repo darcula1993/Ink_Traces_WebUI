@@ -61,8 +61,10 @@ export default function AssetTree({refresh=0,contentRefresh=0,onCount,onManage,o
  const opener=()=>menu?menuOpener.current:document.activeElement
  function restoreFocus(hint=null){
   const target=dialogOpener.current;dialogOpener.current=null
-  const apply=()=>{
+  // On a busy machine this frame can come before the dialog is gone or the opener is enabled again: look again then.
+  const apply=(frames=30)=>{
    const active=document.activeElement
+   if(frames&&target?.isConnected&&(target.disabled||active?.closest?.('.cv-tree-editor'))){requestAnimationFrame(()=>apply(frames-1));return}
    if(active&&active!==document.body&&!active.closest?.('[role=menu]'))return
    if(target?.isConnected&&!target.disabled){target.focus({preventScroll:true});return}
    if(hint?.movedIds?.length){
@@ -79,7 +81,7 @@ export default function AssetTree({refresh=0,contentRefresh=0,onCount,onManage,o
    if(listItem){listItem.focus({preventScroll:true});return}
    focusTreeFallback()
   }
-  requestAnimationFrame(()=>hint?requestAnimationFrame(apply):apply())
+  requestAnimationFrame(()=>hint?requestAnimationFrame(()=>apply()):apply())
  }
  function closeEditor(){setEditing(null);setError('');restoreFocus()}
  function closeMoving(){setMoving(null);restoreFocus()}

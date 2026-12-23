@@ -1,5 +1,6 @@
 import React from 'react'
 import { AudioLines, Film, Image as ImageIcon, Layers3, LayoutList } from 'lucide-react'
+import useSlidingIndicator from '../ui/slidingIndicator.js'
 
 export const GLOBAL_TASK_TYPE_TABS = Object.freeze([
   { value: 'all', label: '全部', icon: LayoutList },
@@ -12,8 +13,9 @@ export const GLOBAL_TASK_TYPE_TABS = Object.freeze([
 // UI-W1-TASKS-20261203: type tabs of the global task center. On desktop they sit at the left of the
 // task gallery toolbar (one row with views, search and tools); on phones they are a swipeable chip row.
 export default function TaskTypeTabs({ active, onChange, chips = false }) {
+  const slide = useSlidingIndicator()
   return (
-    <div className={`global-task-type-tabs ${chips ? 'is-chips' : ''}`} role="tablist" aria-label="任务类型">
+    <div ref={slide} className={`global-task-type-tabs ${chips ? 'is-chips' : ''}`} role="tablist" aria-label="任务类型">
       {GLOBAL_TASK_TYPE_TABS.map(tab => {
         const Icon = tab.icon
         const selected = active === tab.value

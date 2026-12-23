@@ -433,9 +433,10 @@ export default function useCanvasInteractions({
   function reveal(id, center = false) {
     if (drag.current || touchRef.current.pointers.size > 0 || idsRef.current.length !== 1 || idsRef.current[0] !== id) return
     const node = docRef.current.nodes.find(n => n.id === id)
-    const rect = rootRef.current?.getBoundingClientRect()
-    if (!node || !rect) return
-    const next = nodeEditorViewport(node, docRef.current.viewport, rect, center, docRef.current.nodes)
+    const root = rootRef.current
+    if (!node || !root) return
+    // World coordinates start inside the surface border: frame against the inner size (as focusZoom does), not the outer box.
+    const next = nodeEditorViewport(node, docRef.current.viewport, { width: root.clientWidth, height: root.clientHeight }, center, docRef.current.nodes)
     if (sameViewport(docRef.current.viewport, next)) return
     edit(current => ({ ...current, viewport: next }), { history: false, transient: true })
   }

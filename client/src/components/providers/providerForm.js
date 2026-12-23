@@ -1,19 +1,19 @@
-import { CUPSY_AUDIO_MODELS, SEED_AUDIO_10, audioModelLabel } from '../../lib/generationSettings.js'
+import { CUPSY_AUDIO_MODELS, KLING_45, SEED_AUDIO_10, audioModelLabel } from '../../lib/generationSettings.js'
 
 export const KINDS = { image: '图像生成', video: '视频生成', audio: '音频生成' }
-export const ADAPTERS = { ark: 'Ark', cupsy: 'Cupsy' }
+export const ADAPTERS = { ark: 'Ark', cupsy: 'Cupsy', kling: 'Kling' }
 export const ARK_IMAGE_CAPABILITY_OPTIONS = [
   { value: '', label: '自动识别（按模型名 / 部署配置判断）' },
-  { value: 'dola-seedream-5-5-261028', label: 'Seedream 5.5（支持 1.5K / 原生透明背景）' },
+  { value: 'dola-seedream-5-5-261028', label: 'Seedream 5.5（支持 1.5K / 4K / 原生透明背景）' },
   { value: 'seedream-5-0-pro', label: 'Seedream 5.0 Pro' },
 ]
 export const CUPSY_AUDIO_MODEL_OPTIONS = Object.freeze(
   CUPSY_AUDIO_MODELS.map(value => ({ value, label: `${audioModelLabel(value)} (${value})` })),
 )
-export const adaptersFor = kind => kind === 'audio' ? ['cupsy'] : ['ark', 'cupsy']
+export const adaptersFor = kind => kind === 'audio' ? ['cupsy'] : kind === 'video' ? ['ark', 'cupsy', 'kling'] : ['ark', 'cupsy']
 const defaults = (kind, adapter) => ({
-  endpoint: adapter === 'ark' ? 'https://ark.ap-southeast.bytepluses.com' : 'https://cupsy.io',
-  model: kind === 'audio' ? SEED_AUDIO_10 : kind === 'video' ? adapter === 'cupsy' ? 'seedance-2.5' : '' : adapter === 'ark' ? 'dola-seedream-5-5-261028' : 'seedream-5.0-pro',
+  endpoint: adapter === 'ark' ? 'https://ark.ap-southeast.bytepluses.com' : adapter === 'kling' ? 'https://api-singapore.klingai.com' : 'https://cupsy.io',
+  model: kind === 'audio' ? SEED_AUDIO_10 : kind === 'video' ? adapter === 'cupsy' ? 'seedance-2.5' : adapter === 'kling' ? KLING_45 : '' : adapter === 'ark' ? 'dola-seedream-5-5-261028' : 'seedream-5.0-pro',
   ...(kind === 'image' && adapter === 'ark' ? { capability_model: '' } : {}),
 })
 export const blankForm = (kind = 'image', adapter = 'ark') => ({ name: '', kind, adapter, enabled: true, is_default: false, settings: defaults(kind, adapter), api_key: '', clear_api_key: false, sync_adapter_api_key: false })

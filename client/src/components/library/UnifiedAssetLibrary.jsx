@@ -19,6 +19,7 @@ import SetCharacterVoiceDialog from './SetCharacterVoiceDialog'
 import MediaPreview from '../canvas/MediaPreview'
 import {withPreviewPages} from '../canvas/previewPages'
 import Select from '../ui/Select'
+import useSlidingIndicator from '../ui/slidingIndicator.js'
 import BottomSheet from '../ui/BottomSheet'
 import MobileHeaderSlot,{MOBILE_HEADER_SLOT_EVENT,MOBILE_HEADER_SLOT_ID} from '../mobile/MobileHeaderSlot.jsx'
 import useViewportMode from '../../lib/useViewportMode'
@@ -87,6 +88,7 @@ function provenanceTooltip(prov){
 // initialFolderId ('root' | folder id) opens that folder; focusMediaIds highlights and scrolls to those items
 // (“在素材库中显示” from the task center, S4b).
 export default function UnifiedAssetLibrary({browseOnly=false,canAddToCanvas=false,allowedKinds=['image','video','audio'],initialKind='all',selectionLimit=100,onApply,onClose,onRemote,initialSource='local',validateSelection,onBeforeDelete,onDeleted,title=null,applyLabel=null,initialFolderId=null,focusMediaIds=null,embedded=false,onUseAsReference=null}){
+ const slideKinds=useSlidingIndicator()
  const {isMobile,isTablet}=useViewportMode()
  const [folderSheetOpen,setFolderSheetOpen]=useState(false)
  const [mobileSearchOpen,setMobileSearchOpen]=useState(false)
@@ -404,7 +406,7 @@ export default function UnifiedAssetLibrary({browseOnly=false,canAddToCanvas=fal
  >
  {characterView?<>{!embeddedPhone&&<div className="ul-title"><h3>角色卡</h3></div>}<CharacterLibrary onBusy={setCharactersBusy} openPicker={setPicker} onBeforeDelete={onBeforeDelete} onChanged={()=>{refresh();notifyLibraryChanged({source:'character'})}} onDeleted={(res,meta)=>{const deletedIds=res?.deleted_media_ids||[];if(deletedIds.length){const workflowIds=characterDeleteWorkflowIds(res,meta?.preview);onDeleted?.({...res,deleted_ids:deletedIds,workflow_ids:workflowIds})}notifyLibraryChanged({source:'character_delete',deletedIds});refresh()}}/></>:<>
  {(!embeddedPhone||view==='groups'||currentFolder?.system_key)&&<div className={`ul-title${embeddedPhone&&view==='media'?' is-compact-hint-only':''}`}>{view==='groups'&&groupId&&<button aria-label="返回素材组列表" title="返回素材组列表" disabled={busy} onClick={()=>goGroups()}><ChevronLeft size={15} aria-hidden="true"/></button>}{isMobile&&!embeddedPhone&&view==='media'&&<div className="ul-mobile-title-row" data-testid="mobile-library-top-row"><button type="button" className="ul-mobile-folder-trigger" data-testid="mobile-library-folder-trigger" aria-haspopup="dialog" aria-expanded={folderSheetOpen} aria-label={`切换文件夹，当前：${heading}`} disabled={busy} onClick={()=>setFolderSheetOpen(true)}><Folder size={15} aria-hidden="true"/><span className="ul-mobile-folder-label">{heading}</span><ChevronDown size={14} aria-hidden="true"/></button>{uploadControl}</div>}<h3 className={isMobile&&view==='media'?'is-mobile-hidden':undefined}>{heading}</h3>{currentFolder?.system_key&&view==='media'&&<span className="ul-system-hint"><Lock size={12} data-system-lock="true" aria-hidden="true"/>{isCharacterFolder(currentFolder)?'角色卡托管文件夹 · 由角色卡自动管理':'系统文件夹 · 不可重命名或删除'}</span>}
-  {view==='media'&&!isMobile&&<span className="ul-kinds" role="group" aria-label="媒体类型">{Object.entries(kinds).map(([key,label])=><button key={key} disabled={busy} aria-pressed={kind===key} onClick={()=>filter(setKind,key)}>{label}</button>)}</span>}</div>}
+  {view==='media'&&!isMobile&&<span ref={slideKinds} className="ul-kinds" role="group" aria-label="媒体类型">{Object.entries(kinds).map(([key,label])=><button key={key} disabled={busy} aria-pressed={kind===key} onClick={()=>filter(setKind,key)}>{label}</button>)}</span>}</div>}
  {view==='media'&&(!slottedPhone||searchVisible)&&<div className={`ul-tools${slottedPhone?' is-slotted-search':''}`}><input ref={mobileSearchInputRef} aria-label="搜索素材" placeholder={isTablet?'搜索素材':'搜索素材名称'} value={query} disabled={busy} maxLength={200} onChange={e=>filter(setQuery,e.target.value)} onKeyDown={e=>{if(slottedPhone&&e.key==='Escape'){e.preventDefault();closeSearch()}}}/>
   {isMobile&&!slottedPhone?<button type="button" className={`ul-mobile-filter${filterActive?' is-active':''}`} data-testid="mobile-library-filter" aria-haspopup="dialog" aria-expanded={filterSheetOpen} aria-label={`筛选与排序${filterSummary?`，当前：${filterSummary}`:''}`} disabled={busy} onClick={()=>setFilterSheetOpen(true)}><SlidersHorizontal size={15} aria-hidden="true"/>{filterActive&&<span className="ul-mobile-filter-dot" aria-hidden="true"/>}</button>
   :!isMobile?<Select ariaLabel="排序方式" className="ul-sort-select" value={sort} onChange={value=>filter(setSort,value)} options={sortOptions} disabled={busy}/>:null}

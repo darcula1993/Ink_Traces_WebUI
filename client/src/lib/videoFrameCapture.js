@@ -2,6 +2,7 @@
 // A detached same-origin <video> seeks to the requested time, the frame is drawn
 // onto a canvas at the native size (videoWidth x videoHeight) and exported as PNG.
 // The caller uploads the PNG through the normal canvas material upload path.
+import { cutText } from './text.js'
 
 // #3: the tail frame is taken one 30fps frame before the end so the seek stays
 // inside the stream (seeking to `duration` exactly can land past the last
@@ -30,7 +31,7 @@ export function formatFrameTime(seconds) {
 
 const VIDEO_EXTENSION = /\.(mp4|webm|mov|m4v|mkv|ogv|avi)$/i
 export function frameBaseName(title) {
-  const base = String(title || '').trim().replace(VIDEO_EXTENSION, '').replace(/[\\/\u0000-\u001f]+/g, '_').trim().slice(0, 80)
+  const base = cutText(String(title || '').trim().replace(VIDEO_EXTENSION, '').replace(/[\\/\u0000-\u001f]+/g, '_').trim(), 80)
   return base || '视频'
 }
 export function frameFileName(title, { tail = false, time = 0 } = {}) {
@@ -49,6 +50,19 @@ function once(video, events, timeoutMs, timeoutMessage) {
     handlers.error = () => done(reject, mediaError(video)); video.addEventListener('error', handlers.error)
     const timer = setTimeout(() => done(reject, new Error(timeoutMessage)), timeoutMs)
   })
+}
+
+// `seeked` can fire while the element still paints the frame from before the seek (seen on a busy machine: a tail frame
+// showing the first second). Where the browser reports presented frames, wait for the one at the target; a clip with
+// very long frames never gets that close, so give up after FRAME_WAIT_MS and take what is shown, as before.
+const FRAME_WAIT_MS = 1000, FRAME_NEAR = 0.25
+function presentedFrame(video, target) {
+  if (typeof video.requestVideoFrameCallback !== 'function') return { ready: Promise.resolve(), stop() {} }
+  let handle = 0, timer = 0, finish
+  const ready = new Promise(resolve => { finish = resolve })
+  const watch = () => { handle = video.requestVideoFrameCallback((_now, frame) => { if (Math.abs(frame.mediaTime - target) <= FRAME_NEAR) finish(); else watch() }) }
+  watch()
+  return { get ready() { timer ||= setTimeout(finish, FRAME_WAIT_MS); return ready }, stop() { clearTimeout(timer); video.cancelVideoFrameCallback?.(handle) } }
 }
 
 const HAVE_CURRENT_DATA = 2
@@ -71,8 +85,12 @@ export async function captureVideoFrame(src, { tail = false, time = 0, timeoutMs
     if (target == null) throw new Error('无法读取视频时长，不能截取尾帧')
     if (!(target <= 0.001 && video.currentTime <= 0.001 && video.readyState >= HAVE_CURRENT_DATA)) {
       const seeked = once(video, ['seeked'], timeoutMs, '视频定位超时，无法截帧')
-      video.currentTime = target
-      await seeked
+      const presented = presentedFrame(video, target)
+      try {
+        video.currentTime = target
+        await seeked
+        await presented.ready
+      } finally { presented.stop() }
     }
     const width = video.videoWidth, height = video.videoHeight
     const canvas = createElement('canvas')

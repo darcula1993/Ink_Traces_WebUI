@@ -6,7 +6,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 
-def _build_session():
+def _build_session(retries=True):
     retry = Retry(
         total=3,
         connect=3,
@@ -17,7 +17,7 @@ def _build_session():
         allowed_methods=frozenset({'GET', 'HEAD'}),
         respect_retry_after_header=True,
         raise_on_status=False,
-    )
+    ) if retries else Retry(0, read=False)
     adapter = HTTPAdapter(max_retries=retry, pool_connections=10, pool_maxsize=20)
     session = requests.Session()
     session.mount('http://', adapter)
@@ -26,13 +26,14 @@ def _build_session():
 
 
 class PooledHttpClient:
-    def __init__(self):
+    def __init__(self, retries=True):
         self._local = threading.local()
+        self._retries = retries
 
     def _session(self):
         session = getattr(self._local, 'session', None)
         if session is None:
-            session = _build_session()
+            session = _build_session(self._retries)
             self._local.session = session
         return session
 
@@ -47,3 +48,5 @@ class PooledHttpClient:
 
 
 HTTP = PooledHttpClient()
+# One attempt per call, for callers that keep their own time limit.
+HTTP_ONCE = PooledHttpClient(retries=False)

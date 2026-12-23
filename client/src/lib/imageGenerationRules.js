@@ -1,16 +1,19 @@
 export const isSeedream55=model=>typeof model==='string'&&['dola-seedream-5-5-261028','dola-seedream-5-5','seedream-5-5','seedream-5.5'].includes(model.toLowerCase())
-import {SEEDREAM_SIZE_PRESETS,validateSeedreamCustomSize,alignSeedreamDimension} from './generationSettings.js'
+import {SEEDREAM_SIZE_PRESETS,SEEDREAM_MAX_PIXELS,SEEDREAM_55_MAX_PIXELS,validateSeedreamCustomSize,alignSeedreamDimension} from './generationSettings.js'
 // Image adapters: BytePlus Ark and Cupsy only; unknown providers report an issue.
 export const IMAGE_RATIOS={ark:['auto',...Object.keys(SEEDREAM_SIZE_PRESETS['1K']),'custom'],cupsy:['1:1','4:3','3:4','16:9','9:16','custom']}
 export const CUPSY_IMAGE_SIZES={'1K':{'1:1':[1024,1024],'4:3':[1152,864],'3:4':[864,1152],'16:9':[1280,720],'9:16':[720,1280]},'2K':{'1:1':[2048,2048],'4:3':[2304,1728],'3:4':[1728,2304],'16:9':[2560,1440],'9:16':[1440,2560]}}
 export const imageDefaults=provider=>({ratio:'1:1',resolution:'1K',custom_width:1024,custom_height:1024,lock_aspect_ratio:false,output_format:'png',background:'default',watermark:false})
-export const imageCapabilities=(provider,model)=>({ratios:IMAGE_RATIOS[provider]||[],resolutions:provider==='ark'&&isSeedream55(model)?['1K','1.5K','2K']:['1K','2K'],formats:['png','jpeg'],custom:provider==='ark'||provider==='cupsy',background:provider==='ark',maxReferences:10,sizeMap:provider==='ark'?(isSeedream55(model)?SEEDREAM_SIZE_PRESETS:Object.fromEntries(Object.entries(SEEDREAM_SIZE_PRESETS).filter(([key])=>key!=='1.5K'))):provider==='cupsy'?CUPSY_IMAGE_SIZES:{}})
+export const imageCapabilities=(provider,model)=>({ratios:IMAGE_RATIOS[provider]||[],resolutions:provider==='ark'&&isSeedream55(model)?['1K','1.5K','2K','4K']:['1K','2K'],formats:['png','jpeg'],custom:provider==='ark'||provider==='cupsy',background:provider==='ark',maxReferences:10,maxPixels:provider==='ark'&&isSeedream55(model)?SEEDREAM_55_MAX_PIXELS:SEEDREAM_MAX_PIXELS,sizeMap:provider==='ark'?(isSeedream55(model)?SEEDREAM_SIZE_PRESETS:Object.fromEntries(Object.entries(SEEDREAM_SIZE_PRESETS).filter(([key])=>key==='1K'||key==='2K'))):provider==='cupsy'?CUPSY_IMAGE_SIZES:{}})
+// 4K is sent as pixels, so it needs a fixed ratio.
+export const imageResolutionOptions=(spec,ratio)=>ratio==='auto'?spec.resolutions.filter(value=>value!=='4K'):spec.resolutions
 export const imageEffectiveParams=(provider,params={})=>({...imageDefaults(provider),...params,ratio:params.ratio||'1:1',resolution:params.resolution||'1K'})
 export function imageParameterIssues(provider,params={},references=[],model){
  if(!IMAGE_RATIOS[provider])return ['请选择可用的图片接口']
  const p=imageEffectiveParams(provider,params),spec=imageCapabilities(provider,model),issues=[]
  if(!spec.ratios.includes(p.ratio))issues.push(`当前接口不支持画幅 ${p.ratio}`)
- if(p.ratio==='custom'&&spec.custom){const issue=validateSeedreamCustomSize(params.custom_width,params.custom_height);if(issue)issues.push(issue)}else if(!spec.resolutions.includes(p.resolution))issues.push(`当前接口不支持分辨率 ${p.resolution}`)
+ if(p.ratio==='custom'&&spec.custom){const issue=validateSeedreamCustomSize(params.custom_width,params.custom_height,spec.maxPixels);if(issue)issues.push(issue)}else if(!spec.resolutions.includes(p.resolution))issues.push(`当前接口不支持分辨率 ${p.resolution}`)
+ else if(p.ratio==='auto'&&p.resolution==='4K')issues.push('Auto 画幅最高支持 2K，请固定比例或降低分辨率')
  if(!spec.formats.includes(p.output_format))issues.push(`当前接口不支持 ${p.output_format} 格式`)
  if(!(provider==='ark'&&isSeedream55(model)?['default','auto','transparent','opaque']:['default','transparent','opaque']).includes(p.background))issues.push('背景设置无效')
  if(typeof p.watermark!=='boolean')issues.push('水印设置必须为布尔值')
@@ -29,6 +32,7 @@ export function imageRequestFields(provider,params={},model){
 }
 export function imageSizePatch(provider,params,patch,model){
  if(patch.ratio==='custom')return {custom_width:params.custom_width??1024,custom_height:params.custom_height??1024,...patch}
+ if(patch.ratio==='auto'&&(patch.resolution??params.resolution)==='4K')return {...patch,resolution:'2K'}
  const next={...params,...patch},dimensions=imageCapabilities(provider,model).sizeMap[next.resolution||'1K']?.[next.ratio||'1:1']
  return dimensions&&('ratio'in patch||'resolution'in patch)?{...patch,custom_width:dimensions[0],custom_height:dimensions[1]}:patch
 }
@@ -46,6 +50,7 @@ export function sanitizeImageParamsForProvider(provider,params={},model='',refer
  const next={...p}
  if(spec.ratios.length&&!spec.ratios.includes(next.ratio))next.ratio=defaults.ratio
  if(next.ratio!=='custom'&&spec.resolutions.length&&!spec.resolutions.includes(next.resolution))next.resolution=defaults.resolution
+ if(next.ratio==='auto'&&next.resolution==='4K')next.resolution='2K'
  if(spec.formats.length&&!spec.formats.includes(next.output_format))next.output_format=defaults.output_format
  const validBackgrounds=provider!=='ark'?['default']:modern?['default','auto','transparent','opaque']:['default','transparent','opaque']
  if(!validBackgrounds.includes(next.background))next.background='default'

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import useGridWindow from '../../lib/useGridWindow'
 import useViewportMode from '../../lib/useViewportMode'
+import { useFreshResult, useListArrivals } from '../../lib/useArrivals.js'
 import { ArchiveRestore, Ban, Check, FolderInput, FolderSearch, Heart, MoreHorizontal, Trash2 } from 'lucide-react'
 import BottomSheet from '../ui/BottomSheet'
 import { ACTIVE_STATUSES, STATUS, taskStatusInfo, formatTime, providerLabel, shortProviderLabel, taskTypeLabel, selectionToken, subtitleFormatLabel } from './taskModel.js'
@@ -46,6 +47,7 @@ export const TaskCard = React.memo(function TaskCard({
   const rowCheck = rowList && selectionMode
   const failed = item.status === 'failed'
   const active = ACTIVE_STATUSES.has(item.status)
+  const freshResult = useFreshResult(active, item.status === 'succeeded')
   const failedReason = failed ? (item.resultUnknown ? (item.resultUnknownReason || '结果未知，可能已计费') : (item.error || '任务执行失败')) : ''
   const showSwipe = Boolean(rowList && swipeActions && item.taskId && !selectionMode)
   const activate = () => {
@@ -76,6 +78,7 @@ export const TaskCard = React.memo(function TaskCard({
       }}
       {...(isMobile && bindLongPress ? bindLongPress(item) : {})}
       data-status={item.status}
+      data-fresh-result={freshResult ? '' : undefined}
       data-row-list={rowList ? 'true' : undefined}
       data-swipe-open={showSwipe && swipeOpen ? 'true' : undefined}
       data-selecting={rowCheck ? 'true' : undefined}
@@ -423,6 +426,7 @@ export const TaskCardList = React.memo(function TaskCardList({ items, loading, d
   }, [props.onDelete, props.onFavorite, props.onRestore])
   useEffect(() => () => globalThis.clearTimeout(pressRef.current.timer), [])
   const window = useGridWindow(items.length)
+  useListArrivals(window.ref, items.map(item => item.key), ':scope > [data-window-card]')
   const indices=Array.from({length:Math.max(0,window.end-window.start)},(_,i)=>i+window.start)
   if(window.pinned)for(const index of [window.pinned.index-1,window.pinned.index,window.pinned.index+1])if(index>=0&&index<items.length&&!indices.includes(index))indices.push(index)
   indices.sort((a,b)=>a-b)
@@ -471,7 +475,7 @@ export const TaskCardList = React.memo(function TaskCardList({ items, loading, d
               {moreItem.taskId && ACTIVE_STATUSES.has(moreItem.status) && moreItem.status !== 'cancel_requested' && !props.trash && props.onCancel && (
                 <button type="button" className="task-card-more-option" onClick={runMore(props.onCancel)}>
                   <Ban size={18} aria-hidden="true" />
-                  <span><strong>取消任务</strong><small>已开始的上游请求可能仍会完成</small></span>
+                  <span><strong>取消任务</strong><small>已开始的上游请求可能仍会完成并计费</small></span>
                 </button>
               )}
               {moreItem.taskId && !props.trash && props.onFavorite && (

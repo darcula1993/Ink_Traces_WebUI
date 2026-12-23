@@ -11,6 +11,7 @@ export const RAIL_ITEMS = Object.freeze([
   {id: 'assets', label: '素材库', kind: 'panel'},
   {id: 'characters', label: '角色卡', kind: 'action'},
   {id: 'prompts', label: '提示词库', kind: 'panel'},
+  {id: 'shots', label: '镜头', kind: 'panel'},
   {id: 'tasks', label: '本画布任务', kind: 'panel'},
 ])
 export const RAIL_PANEL_IDS = Object.freeze(RAIL_ITEMS.filter(item => item.kind === 'panel').map(item => item.id))
@@ -29,11 +30,15 @@ export function railPanelDefaultWidth(viewportWidth) {
 // Spec 1.5: pinning must leave the canvas at least 640 wide (after the right panel was pressed to 288).
 export const PIN_MIN_CANVAS = 640
 export const RIGHT_PANEL_MIN = 288
-export function pinnedCanvasWidth({viewport, panel, rightPanel = RIGHT_PANEL_MIN}) {
-  return Number(viewport) - RAIL_WIDTH - Number(panel) - Number(rightPanel)
+export const RIGHT_PANEL_COLLAPSED = 24
+// Outer padding and the gaps between rail, pinned panel, canvas and right panel.
+export const PIN_GAPS = 40
+// The widest a pinned panel can be in this window; below RAIL_PANEL_MIN there is no room to pin one.
+export function pinnedPanelMax({viewport, rightPanel = RIGHT_PANEL_MIN}) {
+  return Math.min(RAIL_PANEL_MAX, Number(viewport) - RAIL_WIDTH - PIN_GAPS - Number(rightPanel) - PIN_MIN_CANVAS)
 }
 export const PIN_REFUSED_MESSAGE = '窗口较窄，弹出面板以浮层显示'
-export function pinAllowed(layout) { return pinnedCanvasWidth(layout) >= PIN_MIN_CANVAS }
+export function pinAllowed(layout) { return pinnedPanelMax(layout) >= RAIL_PANEL_MIN }
 
 const storageOf = storage => {
   if (storage !== undefined) return storage

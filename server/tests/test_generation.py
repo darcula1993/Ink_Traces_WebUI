@@ -921,7 +921,7 @@ def test_cupsy_video_queues_assets_and_sends_only_declared_fields(monkeypatch):
     })
     provider_info = application.app.test_client().get('/api/video/provider').get_json()
     assert provider_info['providers']['cupsy']['models'] == [
-        'seedance-2.5', 'seedance-2.5-moderated',
+        'seedance-2.5', 'seedance-2.5-moderated', 'seedance-2.6',
     ]
     local_path = os.path.join(storage.WORKSPACE_ASSET_DIR, 'reference.png')
     os.makedirs(os.path.dirname(local_path), exist_ok=True)

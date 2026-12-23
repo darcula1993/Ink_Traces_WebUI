@@ -11,10 +11,14 @@ const key = workflowId => `${PREFIX}${workflowId}`
 // `known` is the server document the draft was based on; its version ids per node are kept (knownCandidates)
 // so a restore can tell versions written back after the draft from versions the user deleted in the draft.
 const candidateIds = document => Object.fromEntries((document?.nodes || []).map(node => [node.id, (node.candidates || []).map(asset => asset?.id).filter(Boolean)]))
-export function writeDraft({ workflowId, baseRevision, title, document, known = null }, storage = globalThis.localStorage) {
+// CANVAS-SHOTS-20261223: an empty list is written only when the server version had shots, or may have them because the
+// save that carried them was never answered (`unconfirmed`, its document). That tells "every shot removed" from "never
+// used"; a canvas that never had shots keeps drafts any earlier version can still save.
+const draftShots = (document, known, unconfirmed) => document?.shots?.length || !known || known.shots?.length || unconfirmed?.shots?.length ? { shots: document?.shots || [] } : {}
+export function writeDraft({ workflowId, baseRevision, title, document, known = null, unconfirmed = null }, storage = globalThis.localStorage) {
   if (!workflowId || !storage) return false
   try {
-    const value = JSON.stringify({ workflowId, baseRevision, title, document: serverDocument(document), ...(known ? { knownCandidates: candidateIds(known) } : {}), savedAt: Date.now() })
+    const value = JSON.stringify({ workflowId, baseRevision, title, document: { ...serverDocument(document), ...draftShots(document, known, unconfirmed) }, ...(known ? { knownCandidates: candidateIds(known) } : {}), savedAt: Date.now() })
     if (value.length > DRAFT_MAX_CHARS) return false
     storage.setItem(key(workflowId), value)
     return true
@@ -51,6 +55,8 @@ export function draftIncluded(draft, workflow) {
   if ((draft.title || '') !== (workflow.title || '')) return false
   const doc = serverDocument({ nodes: [], edges: [], groups: [], ...(workflow.document || {}) }), mine = draft.document
   if (!same(mine.edges || [], doc.edges || []) || !same(mine.groups || [], doc.groups || [])) return false
+  // CANVAS-SHOTS-20261223: a draft without the list (never used, or written before shots existed) says nothing about shots.
+  if (mine.shots && !same(mine.shots, doc.shots || [])) return false
   if ((mine.nodes || []).length !== (doc.nodes || []).length) return false
   const nodes = new Map(doc.nodes.map(node => [node.id, node]))
   return mine.nodes.every(node => nodeIncluded(node, nodes.get(node.id)))
@@ -59,7 +65,7 @@ export function draftIncluded(draft, workflow) {
 /**
  * DRAFT-MERGE-FIX-20261114: restore a draft onto the latest server-derived document (`base`: the opened
  * server version plus any results this window has already taken from task-sync), field by field.
- * - User fields (text, params, position, references, nodes/edges/groups, title) come from the draft.
+ * - User fields (text, params, position, references, nodes/edges/groups/shots, title) come from the draft.
  * - For a draft node whose task.id equals the base node's task.id, the server owns the task state: task is
  *   taken from the base; versions on the base that are neither in the draft nor in the draft's known base
  *   (knownCandidates) were written back after the draft and are appended, the written-back selection

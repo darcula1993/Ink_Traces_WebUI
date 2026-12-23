@@ -328,8 +328,11 @@ def video_thumbnail_path(media_id):
 
 def ensure_video_thumbnail(row):
     """Extract and cache a 320px WebP cover frame for a video media row; None if unavailable."""
-    src = media_path(row)
-    thumb = video_thumbnail_path(row['id'])
+    return video_cover(media_path(row), video_thumbnail_path(row['id']))
+
+
+def video_cover(src, thumb):
+    """Write the first frame of a local video to `thumb` once; None if ffmpeg cannot read it."""
     try:
         if thumb.is_file() and thumb.stat().st_size > 0:
             return thumb
@@ -349,7 +352,7 @@ def ensure_video_thumbnail(row):
     if result.returncode != 0 or not result.stdout:
         return None
     from PIL import Image, ImageOps
-    tmp = thumb.with_name(f'.{row["id"]}.{uuid.uuid4().hex}.thumb.webp')
+    tmp = thumb.with_name(f'.{uuid.uuid4().hex}.thumb.webp')
     try:
         with Image.open(io.BytesIO(result.stdout)) as original:
             picture = ImageOps.exif_transpose(original)
@@ -527,6 +530,12 @@ def _detect(path):
     except store.CanvasError as error:
         status_code = error.status if error.status >= 500 else 400
         raise MediaError(str(error), status_code, 'unsupported_media') from error
+
+
+def is_generated_content(checksum):
+    """Whether these exact bytes are a generation result still in the library."""
+    return tasks.get_db().execute(
+        "SELECT 1 FROM media WHERE sha256=? AND origin='generated' LIMIT 1", (checksum,)).fetchone() is not None
 
 
 def _existing(db, checksum, origin):

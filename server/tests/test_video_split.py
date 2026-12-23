@@ -592,3 +592,29 @@ def test_split_deduplicated_items_unique_while_segments_keep_all(sample_videos):
     assert payload['segments'][1]['deduplicated'] is True
     assert len(payload['items']) == 1
     assert payload['items'][0]['id'] == payload['segments'][0]['media_id'] == payload['segments'][1]['media_id']
+
+
+@pytest.mark.parametrize('payload', [{'mode': 'points', 'cut_points': [2.0]}, {'mode': 'equal', 'segment_duration': 2}])
+def test_split_drops_chapter_track_of_the_source(sample_videos, tmp_path, payload):
+    """VIDEO-SPLIT-CHAPTERS-20261223: a copied chapter track declares the source length and providers reject the clip."""
+    chapters = tmp_path / 'chapters.txt'
+    chapters.write_text(';FFMETADATA1\n' + ''.join(
+        f'[CHAPTER]\nTIMEBASE=1/1000\nSTART={start}\nEND={end}\ntitle=c\n' for start, end in ((0, 1000), (1000, 3000))))
+    source = tmp_path / 'chaptered.mp4'
+    subprocess.run([shutil.which('ffmpeg'), '-v', 'error', '-i', str(sample_videos['noaudio_3s']), '-i', str(chapters),
+                    '-map_metadata', '1', '-map_chapters', '1', '-c', 'copy', str(source)], check=True)
+
+    def streams(path):
+        out = subprocess.run([shutil.which('ffprobe'), '-v', 'error', '-show_entries', 'stream=codec_type', '-show_chapters',
+                              '-of', 'json', str(path)], capture_output=True, text=True, check=True).stdout
+        info = json.loads(out)
+        return [item['codec_type'] for item in info['streams']], len(info['chapters'])
+
+    assert streams(source) == (['video', 'data'], 2)
+    c = client()
+    item = _upload_video(c, source, name='chaptered.mp4')
+    response = c.post(f"/api/canvas/media/{item['id']}/split", json=payload)
+    assert response.status_code in (200, 201), response.json
+    for segment in response.json['segments']:
+        path = media.media_path(media.get_media(segment['media_id']))
+        assert streams(path) == (['video'], 0)

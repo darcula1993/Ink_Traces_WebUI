@@ -26,6 +26,10 @@ def test_estimate_matches_client_formula(case):
         duration=case['duration'], fast=case['fast'], reference_video_durations=case['ref'],
         now=datetime.fromisoformat(case['now'].replace('Z', '+00:00')))
     expected = case['expected']
+    if expected.get('known') is False:
+        assert (estimate['known'], estimate['reason']) == (False, expected['reason'])
+        assert 'minimum_cost' not in estimate
+        return
     assert estimate['minimum_cost'] == pytest.approx(expected['minimumCost'], rel=1e-12)
     assert estimate['maximum_cost'] == pytest.approx(expected['maximumCost'], rel=1e-12)
     assert estimate['minimum_tokens'] == pytest.approx(expected['minimumTokens'])

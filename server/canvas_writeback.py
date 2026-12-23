@@ -115,7 +115,7 @@ def _allowed_snapshot_param_keys(node_type):
     if node_type == 'image':
         return IMAGE_FIELDS | {'model', 'ratio', 'resolution'}
     if node_type == 'video':
-        return {'model', 'ratio', 'resolution', 'duration', 'video_mode', 'omni_reference_task_type', 'generate_audio', 'output_format'}
+        return {'model', 'ratio', 'resolution', 'duration', 'video_mode', 'omni_reference_task_type', 'generate_audio', 'watermark', 'output_format'}
     if node_type == 'audio':
         return store.AUDIO_FIELDS | {'model'}
     return frozenset()
@@ -141,7 +141,10 @@ def _sanitize_params(node_type, raw_params):
         if isinstance(value, str):
             value = sanitize_snapshot_text(value)
         try:
-            store._validate_node_params(node_type, {key: value}, allow_legacy=False)
+            fields = {key: value}
+            if node_type == 'video' and key == 'watermark':
+                fields['model'] = raw_params.get('model')
+            store._validate_node_params(node_type, fields, allow_legacy=False)
         except store.CanvasError:
             continue
         cleaned[key] = value
@@ -266,6 +269,8 @@ def _reconstruct_legacy_params(task_type, task_params):
             coerced = _coerce_bool(task_params.get('generate_audio'))
             if coerced is not None:
                 raw['generate_audio'] = coerced
+        if task_params.get('model') == 'seedance-2.6' and type(task_params.get('watermark')) is bool:
+            raw['watermark'] = task_params['watermark']
         output_format = task_params.get('output_format')
         if isinstance(output_format, str) and output_format.strip():
             raw['output_format'] = output_format.strip().lower()

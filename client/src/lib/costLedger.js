@@ -15,6 +15,7 @@ export const BUCKET_LABELS = {
 export const TYPE_LABELS = { video: '视频', image: '图像', audio: '音频', layer: '图层分解' }
 export const REASON_LABELS = {
   no_price_data: '无价格资料',
+  audio_duration_unknown: '音频时长不可读',
   no_estimate_snapshot: '历史任务未存估算',
   unknown_provider: 'Provider 未知',
   below_price_floor: '输出像素低于官方定价下限',

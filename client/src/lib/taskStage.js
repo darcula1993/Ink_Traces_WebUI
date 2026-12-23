@@ -120,6 +120,7 @@ export function normalizeDurationModel(taskType, model = null, params = null) {
       return 'seedream-5.0-pro'
     }
   } else if (taskType === 'video') {
+    if (lower === 'seedance-2.6' || params?.cost_estimate?.model === 'seedance-2.6') return 'seedance-2.6'
     if (lower.includes('2.5-moderated') || lower.includes('2-5-moderated')) return 'seedance-2.5-moderated'
     if (lower.includes('seedance-2.5') || lower.includes('seedance-2-5') || lower.includes('2.5')) return 'seedance-2.5'
     if (lower.includes('seedance-2.0') || lower.includes('seedance-2-0') || lower.includes('2.0')) return 'seedance-2.0'

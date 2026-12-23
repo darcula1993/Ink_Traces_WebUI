@@ -1229,7 +1229,20 @@
   min-height: 44px;
 }
 /* Rail panel (floating on tablet) */
-.canvas-studio.is-tablet-layout .cv-rail-panel-shell :is(.cv-rail-panel-head .btn.btn-icon, .cv-project-switch, .cv-sidebar-more, .cv-section-btn),
+.canvas-studio.is-tablet-layout .cv-rail-panel-shell .cv-rail-panel-head {
+  height: 48px;
+  min-height: 48px;
+  padding-right: 2px;
+}
+.canvas-studio.is-tablet-layout .cv-rail-panel-shell .cv-rail-panel-head .btn.btn-icon {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  flex: 0 0 44px;
+  padding: 0;
+}
+.canvas-studio.is-tablet-layout .cv-rail-panel-shell :is(.cv-project-switch, .cv-sidebar-more, .cv-section-btn),
 .canvas-studio.is-tablet-layout .cv-rail-panel-shell .cv-workflow-item-actions button,
 .canvas-studio.is-tablet-layout .cv-rail-panel-shell .cv-sidebar-tools > button:not(.cv-rating-filter):not(.cv-clear-filter),
 .canvas-studio.is-tablet-layout .cv-rail-panel-shell .cv-sidebar-node-actions button {
@@ -1329,9 +1342,6 @@
   width: auto;
   gap: 2px;
 }
-.canvas-studio .cv-rail.is-horizontal .cv-rail-group.is-bottom {
-  margin-left: auto;
-}
 .canvas-studio .cv-rail.is-horizontal .cv-rail-button {
   width: 48px;
   min-width: 44px;
@@ -1349,6 +1359,17 @@
   bottom: 0;
   width: auto;
   height: 2px;
+}
+/* CANVAS-SHOTS-20261223: six entries at 44px each (6×44 + gaps + padding + border) all stay in view. */
+.canvas-studio.is-tablet-layout .cv-rail-panel-shell.is-floating {
+  min-width: 288px;
+}
+.canvas-studio .cv-rail.is-horizontal .cv-rail-group {
+  flex: 1 1 auto;
+}
+.canvas-studio .cv-rail.is-horizontal .cv-rail-button {
+  flex: 1 1 44px;
+  width: auto;
 }
 /* properties: 320px floating panel stopping above the dock */
 .canvas-studio.is-tablet-layout .cv-main.is-tablet-props-open .cv-surface > .cv-done-notices {

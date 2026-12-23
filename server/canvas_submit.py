@@ -27,6 +27,10 @@ Public API (for A2 / B stage callers):
 import math
 import re
 
+import cupsy_video
+import kling_video
+from cupsy_video import SEEDANCE_25, SEEDANCE_25_MODERATED, SEEDANCE_26
+
 SEED_AUDIO_10, SEED_AUDIO_15 = 'seed-audio-1.0', 'seed-audio-1.5'
 CUPSY_AUDIO_MODEL = SEED_AUDIO_10
 AUDIO_MODEL_LABELS = {SEED_AUDIO_10: 'Seed Audio 1.0', SEED_AUDIO_15: 'Seed Audio 1.5'}
@@ -56,9 +60,11 @@ AUDIO_MODEL_CAPABILITIES = {
         'subtitleFormats': ['srt', 'jsonl'],
     },
 }
-SEEDANCE_20, SEEDANCE_25, SEEDANCE_25_MODERATED = 'seedance-2.0', 'seedance-2.5', 'seedance-2.5-moderated'
+SEEDANCE_20 = 'seedance-2.0'
 VIDEO_MODEL_LABELS = {SEEDANCE_20: 'Seedance 2.0', SEEDANCE_25: 'Seedance 2.5',
-                      SEEDANCE_25_MODERATED: 'Seedance 2.5 Enhanced Moderation'}
+                      SEEDANCE_25_MODERATED: 'Seedance 2.5 Enhanced Moderation', SEEDANCE_26: 'Seedance 2.6',
+                      kling_video.KLING_45: 'Kling 4.5 Preview'}
+VIDEO_ADAPTER_LABELS = {'ark': 'BytePlus Ark', 'cupsy': 'Cupsy', 'kling': 'Kling'}
 VIDEO_MODEL_CAPABILITIES = {
     SEEDANCE_20: {'resolutions': ['480p', '720p', '1080p'], 'outputFormats': ['mp4'],
                   'minDuration': 4, 'maxDuration': 15,
@@ -66,15 +72,13 @@ VIDEO_MODEL_CAPABILITIES = {
     SEEDANCE_25: {'resolutions': ['480p', '720p', '1080p'], 'outputFormats': ['mp4', 'mov'],
                   'minDuration': 4, 'maxDuration': 30,
                   'maxRefImages': 30, 'maxRefVideos': 10, 'maxRefAudios': 10},
+    kling_video.KLING_45: {'resolutions': list(kling_video.RESOLUTIONS), 'outputFormats': [kling_video.OUTPUT_FORMAT],
+                           'minDuration': kling_video.MIN_SECONDS, 'maxDuration': kling_video.MAX_SECONDS,
+                           'maxRefImages': 2, 'maxRefVideos': 0, 'maxRefAudios': 0},
 }
-CUPSY_SEEDANCE_25_CAPABILITIES = {
-    **VIDEO_MODEL_CAPABILITIES[SEEDANCE_25],
-    'resolutions': ['480p', '720p', '1080p', '4k'],
-    'outputFormats': ['mp4', 'mov'],
-}
-VIDEO_RATIOS = ['adaptive', '16:9', '4:3', '1:1', '3:4', '9:16', '21:9']
+VIDEO_RATIOS = list(cupsy_video.RATIOS)
 VIDEO_AUTO_DURATION = -1
-SEEDREAM_MIN_PIXELS, SEEDREAM_MAX_PIXELS = 1280 * 720, 4_624_220
+SEEDREAM_MIN_PIXELS, SEEDREAM_MAX_PIXELS, SEEDREAM_55_MAX_PIXELS = 1280 * 720, 4_624_220, 2880 * 2880
 SEEDREAM_1K_RATIOS = ['1:1', '4:3', '3:4', '16:9', '9:16', '3:2', '2:3', '21:9']
 IMAGE_RATIOS = {'ark': ['auto', *SEEDREAM_1K_RATIOS, 'custom'], 'cupsy': ['1:1', '4:3', '3:4', '16:9', '9:16', 'custom']}
 SEEDREAM_55_MODELS = ('dola-seedream-5-5-261028', 'dola-seedream-5-5', 'seedream-5-5', 'seedream-5.5')
@@ -217,7 +221,8 @@ def capabilities_from_sources(image_info, video_info, audio_info, profiles):
     legacy = {
         'image': [{'id': key, 'provider': key, 'name': f"{_get(p, 'name') or key}（原配置）", 'model': _get(p, 'model'),
                    'capability_model': _get(p, 'capability_model')} for key, p in available(image_info)],
-        'video': [{'id': key, 'provider': key, 'name': f"{'BytePlus Ark' if key == 'ark' else 'Cupsy'}（原配置）",
+        'video': [{'id': key, 'provider': key, 'name': f'{VIDEO_ADAPTER_LABELS.get(key, key)}（原配置）',
+                   **({'model': p['model']} if _get(p, 'model') in (_get(p, 'models') or []) else {}),
                    'models': [{'id': m, 'name': _video_label(m)} for m in (_get(p, 'models') or [])]}
                   for key, p in available(video_info)],
         'audio': [{'id': key, 'provider': key, 'name': 'Cupsy（原配置）',
@@ -253,9 +258,12 @@ def capabilities_from_sources(image_info, video_info, audio_info, profiles):
             if p.get('source_key'):
                 option['source_key'] = p.get('source_key')
             if kind == 'video':
-                option['model'] = _or(model_setting, SEEDANCE_25) if adapter == 'cupsy' else SEEDANCE_20
+                option['model'] = (
+                    _or(model_setting, SEEDANCE_25) if adapter == 'cupsy'
+                    else kling_video.KLING_45 if adapter == kling_video.PROVIDER else SEEDANCE_20)
                 models = _get(_get(video_providers, adapter), 'models') or (
-                    [SEEDANCE_25, SEEDANCE_25_MODERATED] if adapter == 'cupsy' else [SEEDANCE_20, SEEDANCE_25])
+                    cupsy_video.MODELS if adapter == 'cupsy'
+                    else kling_video.MODELS if adapter == kling_video.PROVIDER else [SEEDANCE_20, SEEDANCE_25])
                 option['models'] = [{'id': m, 'name': _video_label(m)} for m in models]
             elif kind == 'audio':
                 option['model'] = _or(model_setting, CUPSY_AUDIO_MODEL)
@@ -320,7 +328,7 @@ def resolve_keyframe_roles(node, assets):
     images, issues = [a for a in assets if a.get('kind') == 'image'], []
     if any(a.get('kind') != 'image' for a in assets):
         issues.append('首尾帧模式只接受图片，请移除视频和音频参考')
-    if not images:
+    if not images and _get(node.get('params'), 'model') not in kling_video.MODELS:
         issues.append('首尾帧模式请接入一张首帧图片；纯文本生成请选择全能参考')
     if len(images) > 2:
         issues.append('首尾帧模式最多接入两张图片')
@@ -426,8 +434,9 @@ def is_seedream55(model):
 
 def _image_capabilities(provider, model=None):
     return {'ratios': IMAGE_RATIOS.get(provider, []),
-            'resolutions': ['1K', '1.5K', '2K'] if provider == 'ark' and is_seedream55(model) else ['1K', '2K'],
-            'formats': ['png', 'jpeg'], 'custom': provider in ('ark', 'cupsy'), 'maxReferences': 10}
+            'resolutions': ['1K', '1.5K', '2K', '4K'] if provider == 'ark' and is_seedream55(model) else ['1K', '2K'],
+            'formats': ['png', 'jpeg'], 'custom': provider in ('ark', 'cupsy'), 'maxReferences': 10,
+            'maxPixels': SEEDREAM_55_MAX_PIXELS if provider == 'ark' and is_seedream55(model) else SEEDREAM_MAX_PIXELS}
 
 
 def _image_effective(params):
@@ -436,15 +445,15 @@ def _image_effective(params):
     return {**defaults, **params, 'ratio': _or(params.get('ratio'), '1:1'), 'resolution': _or(params.get('resolution'), '1K')}
 
 
-def validate_custom_size(width_value, height_value):
+def validate_custom_size(width_value, height_value, max_pixels=SEEDREAM_MAX_PIXELS):
     width, height = js_number(_custom(width_value)), js_number(_custom(height_value))
     if not _is_integer(width) or not _is_integer(height) or width <= 0 or height <= 0:
         return '宽度和高度必须是正整数'
     if width % 16 != 0 or height % 16 != 0:
         return '宽度和高度必须是 16 的倍数'
     pixels = width * height
-    if pixels < SEEDREAM_MIN_PIXELS or pixels > SEEDREAM_MAX_PIXELS:
-        return '总像素必须在 921600 到 4624220 之间'
+    if pixels < SEEDREAM_MIN_PIXELS or pixels > max_pixels:
+        return f'总像素必须在 921600 到 {max_pixels} 之间'
     ratio = width / height
     if ratio < 1 / 16 or ratio > 16:
         return '宽高比必须在 1:16 到 16:1 之间'
@@ -465,11 +474,13 @@ def image_parameter_issues(provider, params, references, model):
     if p['ratio'] not in spec['ratios']:
         issues.append(f"当前接口不支持画幅 {js_string(p['ratio'])}")
     if p['ratio'] == 'custom' and spec['custom']:
-        issue = validate_custom_size(params.get('custom_width', _MISSING), params.get('custom_height', _MISSING))
+        issue = validate_custom_size(params.get('custom_width', _MISSING), params.get('custom_height', _MISSING), spec['maxPixels'])
         if issue:
             issues.append(issue)
     elif p['resolution'] not in spec['resolutions']:
         issues.append(f"当前接口不支持分辨率 {js_string(p['resolution'])}")
+    elif p['ratio'] == 'auto' and p['resolution'] == '4K':
+        issues.append('Auto 画幅最高支持 2K，请固定比例或降低分辨率')
     if p['output_format'] not in spec['formats']:
         issues.append(f"当前接口不支持 {js_string(p['output_format'])} 格式")
     modern = provider == 'ark' and is_seedream55(model)
@@ -506,8 +517,12 @@ def image_request_fields(provider, params, model):
 # ---------- videoGenerationRules.js ----------
 
 def video_capabilities(model, provider=None):
-    if provider == 'cupsy' and model in (SEEDANCE_25, SEEDANCE_25_MODERATED):
-        return CUPSY_SEEDANCE_25_CAPABILITIES
+    if (model in kling_video.MODELS) != (provider == kling_video.PROVIDER) and provider:
+        return None
+    if provider == 'cupsy' and model in cupsy_video.MODELS:
+        return {**VIDEO_MODEL_CAPABILITIES[SEEDANCE_25],
+                'resolutions': list(cupsy_video.RESOLUTIONS[model]),
+                'outputFormats': list(cupsy_video.OUTPUT_FORMATS)}
     return VIDEO_MODEL_CAPABILITIES.get(SEEDANCE_25 if model == SEEDANCE_25_MODERATED else model)
 
 
@@ -669,32 +684,44 @@ def build_request(workflow, node_id, capabilities, *, read_metadata=None, resolv
         if not any(m.get('id') == model for m in models):
             _invalid('当前服务不支持所选视频模型')
         spec = video_capabilities(model, provider=adapter)
-        locked = model in (SEEDANCE_25, SEEDANCE_25_MODERATED) and params.get('video_mode') == 'keyframe' and bool(images)
-        ratio = 'adaptive' if locked else _or(params.get('ratio'), '16:9')
+        is_kling = model in kling_video.MODELS
+        if is_kling and _or(params.get('video_mode'), 'reference') != 'keyframe' and assets:
+            _invalid(kling_video.REFERENCE_ERROR)
+        locked = (is_kling or model in cupsy_video.MODELS) and params.get('video_mode') == 'keyframe' and bool(images)
+        is_26 = model == SEEDANCE_26
+        ratio = 'adaptive' if locked else _or(params.get('ratio'), 'adaptive' if is_26 else '16:9')
+        duration = _coalesce(params.get('duration'), VIDEO_AUTO_DURATION if is_26 else 5)
         resolution = _or(params.get('resolution'), '720p')
         raw_output_format = params.get('output_format')
         output_format = 'mp4' if raw_output_format in (None, '') else (
             raw_output_format.strip().lower() if isinstance(raw_output_format, str) else raw_output_format
         )
         error = video_parameter_error(
-            model, _coalesce(params.get('duration'), 5), resolution, ratio,
+            model, duration, resolution, ratio,
             provider=adapter, output_format=output_format,
         )
         if error:
             _invalid(error)
-        duration = js_number(_coalesce(params.get('duration'), 5))
+        duration = js_number(duration)
         if len(images) > spec['maxRefImages'] or len(videos) > spec['maxRefVideos'] or len(audios) > spec['maxRefAudios']:
             _invalid('参考素材数量超过所选视频模型上限')
         if model == SEEDANCE_20 and audios and not images and not videos:
             _invalid('Seedance 2.0 使用音频参考时还需要图片或视频')
         fields.update(model=model, ratio=ratio, resolution=resolution, duration=duration,
                       video_mode=_or(params.get('video_mode'), 'reference'),
-                      generate_audio=_coalesce(params.get('generate_audio'), True), output_format=output_format)
+                      generate_audio=_coalesce(params.get('generate_audio'), not is_26), output_format=output_format)
+        if is_kling:
+            del fields['generate_audio']  # Kling always returns sound and has no switch
+            issue = kling_video.prompt_error(prompt)
+            if issue:
+                _invalid(issue)
+        if is_26 and 'watermark' in params:
+            fields['watermark'] = params['watermark']
         if fields['video_mode'] not in ('reference', 'keyframe'):
             _invalid('不支持的视频模式')
         if adapter == 'cupsy' and fields['video_mode'] == 'reference':
             fields['omni_reference_task_type'] = _or(params.get('omni_reference_task_type'), 'auto')
-            if fields['omni_reference_task_type'] not in ('auto', 'reference', 'edit', 'extend'):
+            if fields['omni_reference_task_type'] not in cupsy_video.TASK_TYPES:
                 _invalid('不支持的任务类型')
     elif node_type == 'audio':
         models = provider.get('models') or []

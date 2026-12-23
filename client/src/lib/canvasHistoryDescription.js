@@ -4,6 +4,7 @@ export function describeCanvasChange(delta,before,after) {
  const added=delta.nodes.filter(n=>!n.fields&&!n.before),removed=delta.nodes.filter(n=>!n.fields&&!n.after),edited=delta.nodes.filter(n=>n.fields)
  if(added.length)return `添加${nodeLabel(added,after.nodes)}`
  if(removed.length)return `删除${nodeLabel(removed,before.nodes)}`
+ if(delta.shots)return '调整镜头'
  const fields=edited.flatMap(n=>n.fields),label=nodeLabel(edited,after.nodes)
  if(fields.length&&fields.every(f=>['x','y'].includes(f.key)))return `移动${label}`
  if(fields.some(f=>f.key==='asset'||f.key==='selectedCandidateId'))return `切换${label}的素材版本`

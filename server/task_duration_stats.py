@@ -92,6 +92,8 @@ def normalize_model_family(task_type, params=None, provider=None):
             return 'seedream-5.0-pro'
 
     elif task_type == 'video':
+        if lower == 'seedance-2.6' or cost_lower == 'seedance-2.6':
+            return 'seedance-2.6'
         if '2.5-moderated' in lower or '2-5-moderated' in lower:
             return 'seedance-2.5-moderated'
         if 'seedance-2.5' in lower or 'seedance-2-5' in lower or '2.5' in lower or cost_lower == 'seedance-2.5':

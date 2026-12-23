@@ -9,6 +9,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from datetime import datetime, timedelta, timezone
 
 import app as application
 import canvas_cleanup
@@ -21,6 +22,10 @@ import provider_profiles
 
 
 LOG = logging.getLogger('nanobanana.worker')
+# BytePlus itself ends an unfinished video task after 48 h. Until then it may still finish
+# and be billed, so past the query budget the task is queried slowly instead of failed.
+ARK_VIDEO_LIFETIME = timedelta(hours=49)
+ARK_VIDEO_SLOW_POLL_SECONDS = 60
 
 
 class Worker:
@@ -187,12 +192,14 @@ class Worker:
                 return
             with profile_runtime.profile_scope(profile_runtime.load_selection(task.get('params'))):
                 max_attempts = self._image_crash_max_attempts(task) if task['type'] in {'image', 'layer'} else self._poll_max_attempts(task['type'])
-            if int(task.get('attempt_count') or 0) < max_attempts:
+            exhausted = int(task.get('attempt_count') or 0) >= max_attempts
+            if not exhausted or self._ark_video_may_finish(task):
                 status = 'pending' if task['type'] in {'image', 'layer'} or (
                     task['type'] in {'video', 'audio'} and task.get('provider') == 'cupsy'
                     and not task.get('external_task_id')
                 ) else 'processing'
-                task_db.reschedule_task(task['id'], self._retry_delay(task), status=status, error=str(exc))
+                delay = ARK_VIDEO_SLOW_POLL_SECONDS if exhausted else self._retry_delay(task)
+                task_db.reschedule_task(task['id'], delay, status=status, error=str(exc))
             elif self._request_may_have_been_sent(task):
                 LOG.warning('task_result_unknown id=%s type=%s provider=%s',
                             task['id'], task['type'], task.get('provider'))
@@ -334,8 +341,8 @@ class Worker:
             LOG.info('task_terminal id=%s type=video state=%s', task['id'], state)
             return
 
-        attempts = int(task.get('attempt_count') or 0)
-        if attempts >= self._video_max_attempts():
+        exhausted = int(task.get('attempt_count') or 0) >= self._video_max_attempts()
+        if exhausted and not self._ark_video_may_finish(task):
             task_db.fail_task(task['id'], outcome.get('error') or '视频任务轮询超时')
             return
 
@@ -343,6 +350,8 @@ class Worker:
             delay = self._retry_delay(task, maximum=60)
         else:
             delay = int(application.VIDEO_CONFIG.get('poll_interval_seconds', 4) or 4)
+        if exhausted:
+            delay = max(delay, ARK_VIDEO_SLOW_POLL_SECONDS)
         task_db.reschedule_task(
             task['id'],
             delay,
@@ -372,6 +381,18 @@ class Worker:
             error=outcome.get('error'), progress=outcome.get('progress'),
             stage=outcome.get('stage'),
         )
+
+    @staticmethod
+    def _ark_video_may_finish(task):
+        if not task_db.is_ark_video(task) or not task.get('external_task_id'):
+            return False
+        try:
+            created = datetime.fromisoformat(task['created_at'])
+        except (KeyError, TypeError, ValueError):
+            return False
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        return datetime.now(timezone.utc) - created < ARK_VIDEO_LIFETIME
 
     def _video_max_attempts(self):
         return int(application.VIDEO_CONFIG.get('poll_max_attempts', 1800) or 1800)

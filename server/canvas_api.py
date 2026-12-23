@@ -5,6 +5,7 @@ from flask import Blueprint, jsonify, request, send_file
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 
 import canvas_store as store
+from request_utils import broken_text_error
 from task_public import public_workflow
 
 canvas_api = Blueprint('canvas_api', __name__)
@@ -56,6 +57,10 @@ def body():
         raise store.CanvasError('请求必须为JSON对象')
     if not isinstance(data, dict):
         raise store.CanvasError('请求必须为JSON对象')
+    # 画布文档由 validate_document 检查，那里能指出是哪个节点。
+    broken = broken_text_error(data, skip=('document',))
+    if broken:
+        raise store.CanvasError(broken)
     return data
 
 

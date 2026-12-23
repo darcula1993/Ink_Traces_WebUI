@@ -11,7 +11,7 @@ import './costLedger.css'
 
 const VIEWS=[['canvas','按画布'],['type','按类型'],['date','按日期'],['tasks','明细']]
 const STATUS_LABELS={succeeded:'已完成',failed:'失败',cancelled:'已取消',cancel_requested:'取消中',pending:'排队中',processing:'生成中',preparing:'准备中',submitting:'提交中'}
-const ADAPTER_LABELS={ark:'BytePlus Ark',cupsy:'Cupsy',google:'Google'}
+const ADAPTER_LABELS={ark:'BytePlus Ark',cupsy:'Cupsy',kling:'Kling',google:'Google'}
 const taskSourceLabel=t=>{
  const source=t.profile_name||ADAPTER_LABELS[t.provider]||t.provider||''
  const model=t.model_label||(t.model&&!/^ep-/i.test(String(t.model))?t.model:'')
@@ -96,7 +96,7 @@ export default function CostLedgerPanel({projectId,projectTitle,workflowId,workf
   requestTaskCenter({taskId:task.id,type:task.type})
  }
  return createPortal(<div className="cv-ledger-backdrop"><section className="cv-ledger" role="dialog" aria-modal="true" aria-labelledby="cv-ledger-title" aria-describedby="cv-ledger-note" ref={ref} tabIndex={-1} onKeyDown={keys}>
-  <header className="cv-ledger-header"><div><h1 id="cv-ledger-title">费用账本</h1><p id="cv-ledger-note" className="cv-ledger-note" data-testid="cost-ledger-disclaimer"><strong>{LEDGER_DISCLAIMER}</strong>。图像、图层、视频按 BytePlus 价格表估算（Cupsy 同价）；音频暂无价格资料，记为“未知”（不当作零），未知不计入合计。</p></div><button className="btn btn-icon btn-outlined btn-lg" aria-label="关闭费用账本" title="关闭" onClick={onClose}><X size={18}/></button></header>
+  <header className="cv-ledger-header"><div><h1 id="cv-ledger-title">费用账本</h1><p id="cv-ledger-note" className="cv-ledger-note" data-testid="cost-ledger-disclaimer"><strong>{LEDGER_DISCLAIMER}</strong>。图像、图层、视频按 BytePlus 价格表估算（Cupsy 同价）；Seed Audio 1.5 按 BytePlus 每分钟价格和实际时长估算；Seed Audio 1.0 没有公开价格，记为“未知”（不当作零），未知不计入合计。</p></div><button className="btn btn-icon btn-outlined btn-lg" aria-label="关闭费用账本" title="关闭" onClick={onClose}><X size={18}/></button></header>
   <div className="cv-ledger-filters">
    <label>范围<Select ariaLabel="统计范围" className="cv-ledger-scope-select" value={scope} onChange={setScope} options={scopeOptions}/></label>
    <label>开始日期<input type="date" aria-label="开始日期" value={from} max={to||undefined} onChange={e=>setFrom(e.target.value)}/></label>

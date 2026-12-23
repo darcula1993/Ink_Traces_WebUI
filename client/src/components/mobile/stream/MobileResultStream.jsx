@@ -336,10 +336,10 @@ export default function MobileResultStream({
     }
   }, [notify, reload])
 
-  const handleTrashed = useCallback(taskId => {
+  const handleTrashed = useCallback((taskId, notice) => {
     dropTask(taskId)
     setToast({
-      text: `已将任务 #${taskId} 移到回收站，生成历史结果已隐藏`,
+      text: notice ? `已将任务 #${taskId} 移到回收站。${notice}` : `已将任务 #${taskId} 移到回收站，生成历史结果已隐藏`,
       actionLabel: '撤销',
       onAction: () => undoTrash(taskId),
       duration: 8000,

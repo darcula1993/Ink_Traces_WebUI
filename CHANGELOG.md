@@ -1,5 +1,47 @@
 # Changelog
 
+## 2.10.0 - 2026-12-23
+
+### Canvas
+
+- Group nodes into **shots**. Shots are numbered automatically and listed in the sidebar, where you can rename and reorder them. Sequence preview and package export follow the shot order.
+- Delete a multi-selection together from the right-click menu or the properties panel, as well as with Delete or Backspace. One undo restores everything. Nodes that are generating are kept.
+- Large canvases are easier to read. Below 40% zoom, nodes show only the title, thumbnail and status. Connections from heavily reused sources are dimmed until you select or hover over them. Zoom presets center on the selection, and the side panel lists failed, running and ungenerated nodes.
+- Conflict messages now explain the cause and whether your edits can be recovered.
+
+### Models and providers
+
+- **Kling 4.5 Preview** through Kling's own API: text to video or first/last frame, 480p or 1080p, 3–45 seconds or automatic duration. Add a Kling video profile in Interface Management. It has not yet been verified with a real paid request.
+- **Cupsy Seedance 2.6**: 720p, 1080p and 4K, MP4 or MOV, automatic or 4–30 seconds, with its own cost estimate.
+- **Seedream 5.5 on BytePlus** adds a 4K preset and custom sizes up to 8,294,400 pixels. Larger images use the higher published price in the estimate.
+- Seed Audio 1.5 is now estimated per output minute. Seed Audio 1.0 cost remains unknown.
+- BytePlus video tasks are followed for the provider's full validity period. Cancelling a task also withdraws it from the BytePlus queue when it has not started, and warns when charges may still apply.
+- Seedance 2.0 fast mode no longer offers 1080p, which BytePlus does not support.
+
+### Coding assistants
+
+- New **Agent API v1** with separate revocable tokens, per-media permissions and task limits. Repeating a request with the same ID and payload returns the original task.
+- New optional [MCP server](mcp-server/README.md) for Codex, Claude Code and other stdio clients. Kling is not available through it.
+
+### Library and media
+
+- The Cupsy remote library lists the assets in the configured account, with preview, download and use as a reference.
+- Splitting a video no longer copies the source's chapter track into each clip. Reference videos are also cleaned of chapters and overlong extra tracks before upload, without re-encoding. These tracks could make Cupsy reject a short clip as too long.
+- Generated PNG and JPEG results used as references are sent unchanged.
+
+### Interface
+
+- Menus, dialogs, panels and new nodes open with short transitions, selected tabs slide into place, and finished images fade into focus. The reduced motion setting is respected.
+- Phone and tablet Tasks pages have a refresh button.
+
+### Packaging
+
+- The public package now includes the configuration conversion scripts that the startup check refers to. Without them the published backend tests also stopped during collection.
+
+### Upgrading from 2.9.0
+
+This release changes the client, API and Worker. Package dependencies and the `config.json` format are unchanged. The first start adds two database tables for agent tokens. Back up the database first and restart the API and Worker together. See the [upgrade steps](INSTALL.md#from-290-to-2100), including what to do before returning to 2.9.0.
+
 ## 2.9.0 - 2026-12-13
 
 ### Mobile creation and review

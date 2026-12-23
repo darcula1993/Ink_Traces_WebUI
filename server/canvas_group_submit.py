@@ -29,6 +29,8 @@ import json
 import logging
 
 import canvas_store as store
+import cupsy_video
+import kling_video
 import tasks as task_db
 
 LOG = logging.getLogger('nanobanana.canvas_group_submit')
@@ -36,7 +38,8 @@ LOG = logging.getLogger('nanobanana.canvas_group_submit')
 _SUBMISSION = contextvars.ContextVar('canvas_group_submission', default=None)
 ACTIVE_TASK = ('pending', 'preparing', 'processing', 'cancel_requested')
 PLACEHOLDER_PREFIX = 'groupup'
-AUTO_DURATION_MAX = {'seedance-2.5': 30, 'seedance-2.5-moderated': 30}
+AUTO_DURATION_MAX = {**dict.fromkeys(cupsy_video.MODELS, cupsy_video.MAX_SECONDS),
+                     **dict.fromkeys(kling_video.MODELS, kling_video.MAX_SECONDS)}
 
 
 def current_submission():
@@ -226,9 +229,9 @@ def submit(workflow_id, node_id, ctx):
     result = task.get('result') if isinstance(task.get('result'), dict) else {}
     reported = payload.get('db_task_id') or payload.get('task_id')
     unknown = payload.get('result_unknown') is True or (task.get('status') == 'failed' and result.get('result_unknown') is True)
-    if not unknown and request['path'] == '/api/video/generate' and request['fields'].get('provider') == 'ark' \
+    if not unknown and request['path'] == '/api/video/generate' and request['fields'].get('provider') in ('ark', kling_video.PROVIDER) \
             and (raised is not None or (status >= 300 and reported != task_id)):
-        unknown = True  # the Ark POST runs inside this route; an unreported failure may have reached it
+        unknown = True  # the Ark/Kling POST runs inside this route; an unreported failure may have reached it
     if unknown:
         return {'task_id': task_id, 'result_unknown': True}
     return {'task_id': task_id}
@@ -239,7 +242,8 @@ def submit(workflow_id, node_id, ctx):
 def _planned_seconds(node):
     import canvas_submit
     params = node.get('params') or {}
-    seconds = canvas_submit.js_number(params.get('duration') if params.get('duration') is not None else 5)
+    default = -1 if params.get('model') == cupsy_video.SEEDANCE_26 else 5
+    seconds = canvas_submit.js_number(params.get('duration') if params.get('duration') is not None else default)
     if seconds == -1:
         return AUTO_DURATION_MAX.get(params.get('model'), 15)
     return seconds if isinstance(seconds, (int, float)) and seconds > 0 else None
@@ -318,9 +322,7 @@ def estimate(workflow, node, ctx):
     """canvas_group_run estimator: {'known', 'usd', 'reason'}; unknown is never zero."""
     import canvas_submit
     import cost_estimate
-    if node.get('type') == 'audio':
-        return {'known': False, 'usd': None, 'reason': 'no_price_data'}
-    if node.get('type') not in ('image', 'video'):
+    if node.get('type') not in ('image', 'video', 'audio'):
         return {'known': False, 'usd': None, 'reason': 'not_generation'}
     workflow_id = workflow['id']
     document, planned = ctx.get('document') or workflow['document'], {}
@@ -352,6 +354,12 @@ def estimate(workflow, node, ctx):
             durations.append(planned[item['asset_id']])
         else:
             durations.append(cost_estimate.probe_duration(str(item['file'])) if item['file'] else None)
+    if node['type'] == 'audio':
+        result = cost_estimate.estimate_audio_cost(fields.get('model'), bool(durations), durations[0] if durations else None)
+        if not result['known']:
+            return {'known': False, 'usd': None, 'reason': result['reason']}
+        # The length is unknown before the run: compare by the maximum, as for Auto video.
+        return {'known': True, 'usd': result['maximum_cost'], 'reason': None}
     return _video_estimate(fields, durations)
 
 

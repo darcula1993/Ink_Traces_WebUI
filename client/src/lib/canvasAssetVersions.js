@@ -1,3 +1,5 @@
+import {cutText} from './text.js'
+
 // Update the existing source node and only the downstream bindings that refer to it.
 export function switchAssetVersion(document, nodeId, asset, append = false) {
   const source=document.nodes.find(node=>node.id===nodeId)
@@ -7,7 +9,7 @@ export function switchAssetVersion(document, nodeId, asset, append = false) {
   if(!candidates.some(item=>item.id===asset.id)) throw new Error('历史版本不存在')
   // V140 #8: a title that still is the previous file name follows the new file; a custom title is kept.
   const followsName=!source.title||source.title===source.asset?.name
-  const nodes=document.nodes.map(node=>node.id===nodeId?{...node,asset,candidates,selectedCandidateId:asset.id,...(followsName&&asset.name?{title:String(asset.name).slice(0,240)}:{})}:node)
+  const nodes=document.nodes.map(node=>node.id===nodeId?{...node,asset,candidates,selectedCandidateId:asset.id,...(followsName&&asset.name?{title:cutText(asset.name,240)}:{})}:node)
   return {document:{...document,nodes},warnings:[]}
 }
 export async function rotateImageFile(asset) {

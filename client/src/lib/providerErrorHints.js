@@ -86,7 +86,7 @@ export function decodeProviderError(errorText, context = {}) {
     return {
       code: 'duration_must_be_auto',
       title: '时长需设为“Auto (-1)”',
-      suggestion: 'Seedance 2.5 视频编辑要求时长为“Auto (-1)”以跟随输入视频时长',
+      suggestion: '视频编辑要求时长为“Auto (-1)”以跟随输入视频时长',
       targetField: 'duration',
       quickFix: canApplyAutoDuration
         ? { label: '一键改为自动时长', field: 'duration', value: -1, patch: { duration: -1 } }

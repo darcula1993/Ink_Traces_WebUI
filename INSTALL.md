@@ -4,62 +4,102 @@ This guide covers installing, configuring, starting and testing Ink Traces WebUI
 
 ## 1. Requirements
 
-- Python 3.10+
-- Node.js 18+ and npm
-- ffmpeg (`ffprobe` must be on `PATH`; it checks uploaded audio/video and is required by the 2.0 library migration)
-- API credentials for at least one provider (BytePlus Ark and/or Cupsy)
+- Python 3.10 or later, Node.js 18 or 20+, and npm.
+- Bash, `setsid` and `lsof` for the service scripts.
+- `ffmpeg` and `ffprobe` on `PATH` for media handling and the 1.x library migration.
+- A BytePlus Ark or Cupsy account to generate media. You can start the app and add a profile later.
+
+For an existing installation, check the [upgrade guide](#6-upgrade-an-existing-installation) before running setup. Run commands from the repository root.
 
 ## 2. Install
 
 ```bash
+python3 -m venv .venv
+. .venv/bin/activate
 ./setup.sh
 ```
 
-`setup.sh` checks the toolchain, creates `config.json` from `config.json.example` when missing, and installs backend (`server/requirements.txt`) and frontend (`client/`) dependencies. Manual equivalent:
-
-```bash
-cp config.json.example config.json
-pip install -r server/requirements.txt
-(cd client && npm install)
-```
+Setup installs the Python and frontend dependencies. It creates missing `config.json` and `server/prompts.json` files from the examples. An existing configuration must pass validation. For local use, leave the public source URL empty. With a configured Cupsy source URL and `auto_configure` enabled, setup also runs the [public source installer](#5-optional-https-for-public-sources).
 
 ## 3. Configure
 
-Edit `config.json` (never committed; it holds your credentials). It uses the v2 layout of `config.json.example` (`"config_version": 2`): accounts live under `providers`, the account and model each capability uses under `generation`, and deployment settings under `deployment`.
+Use [config.json.example](config.json.example) as a reference for the v2 format. Keep your actual configuration, session secret and database private.
 
-- Accounts: `providers.byteplus.api_key` (BytePlus Ark) and/or `providers.cupsy.api_key`, each with its `endpoint` and timeouts.
-- Seedance 2.5 on BytePlus: put your own endpoint ID (`ep-…` from the BytePlus console) in `providers.byteplus.endpoint_ids.seedance_2_5`; the example ships the placeholder `ep-your-endpoint-id`, which counts as not configured.
-- Image: `generation.image.default` (`byteplus` or `cupsy`) and `generation.image.byteplus.model`. Video: `generation.video.byteplus.model` / `fast_model` and `generation.video.cupsy.model`. Audio: `generation.audio.cupsy.model`. Layer decomposition uses the BytePlus image model (`generation.image.byteplus.model`); there is no separate layer setting. If a 1.0.0 file still has a `generation.layer` section, delete that section.
-- Ark reference video uploads: set `deployment.public_base_url` to the public origin of this application.
-- Cupsy references: `deployment.cupsy_source.base_url`, a public HTTP(S) origin that routes back to this application.
-- Sessions: set `auth.secret_key` (or env `INK_TRACES_SECRET_KEY`); otherwise an ignored `.flask_secret_key` file is generated.
+| Setting | Purpose |
+|---|---|
+| `auth.username`, `auth.password` | Configure sign-in before exposing the app to a network. The example listens on all interfaces. |
+| `auth.secret_key` | Session signing secret. You can use `INK_TRACES_SECRET_KEY` instead. Without either setting the server creates `.flask_secret_key`. |
+| `server.port`, `client.port` | API and UI ports, initially `5000` and `4545`. |
+| `providers.byteplus`, `providers.cupsy` | Optional initial credentials and endpoints. First startup imports profile settings into SQLite. Manage subsequent changes in **Interface Management**. |
+| `providers.byteplus.endpoint_ids.seedance_2_5` | Your Ark endpoint for Seedance 2.5. The example value is a placeholder. |
+| `generation.image`, `generation.video`, `generation.audio` | Initial models by capability. Layer decomposition uses the BytePlus image model. The obsolete `generation.layer` section fails validation. |
+| `deployment.public_base_url` | Public origin for Ark video references. |
+| `deployment.cupsy_source.base_url` | Public origin from which Cupsy can fetch references. See [Cupsy compatibility](doc/providers/cupsy.md#asset-contract). |
 
-Validate the file with `python3 server/config_v2.py check`; `start.sh` runs the same check and does not start anything when it fails. The server only reads this v2 layout; unknown keys, old sections or a missing `config_version` stop start-up with an error naming the key path.
-
-See the [README](README.md) and [Cupsy notes](doc/cupsy_compatibility.md) for details.
+Run `python3 server/config_v2.py check` after editing. The startup script also checks the file. Missing or unsupported format versions, obsolete sections, unknown settings and invalid values block startup.
 
 ## 4. Start and stop
 
+**Check ports and running tasks first.** The startup script can terminate processes using the configured ports. The stop script also matches process names across the host. On a shared machine, use a service manager scoped to this installation or verify the specific processes before stopping them.
+
 ```bash
-./start.sh      # builds the frontend, starts the task worker and Gunicorn
-./stop.sh
+./start.sh
 ```
 
-Open `http://localhost:4545`. For frontend hot reload use `NANOBANANA_FRONTEND_MODE=dev ./start.sh`. Before stopping or restarting, check that generation tasks and node-group runs have finished. On shared hosts, verify which processes and ports belong to this installation and stop only those processes. Set `NANOBANANA_SKIP_PUBLIC_SOURCE_DEPLOY=1` to skip public-source (Nginx/Certbot) automation on start.
+Open <http://localhost:4545> with the default UI port. In production mode Gunicorn serves `client/dist` on both configured ports. A separate Worker processes generation tasks. Check `/api/health` and `/api/ready` to confirm the API, database and Worker are available.
 
-## 5. Optional: HTTPS for public sources
+- For hot reload, start with `NANOBANANA_FRONTEND_MODE=dev ./start.sh` from a configured checkout.
+- To skip public source automation **at startup**, set `NANOBANANA_SKIP_PUBLIC_SOURCE_DEPLOY=1`. Setup reads `deployment.cupsy_source.auto_configure` separately.
+- On a dedicated host, use `./stop.sh` once all generation tasks and node-group runs have finished. Verify the API and Worker have stopped before restarting.
 
-Cupsy must fetch reference media from a public HTTPS origin. Configure `deployment.cupsy_source` in `config.json` (`base_url`, `auto_configure`, `certificate_email`) and run:
+## 5. Optional HTTPS for public sources
+
+When using Cupsy references, configure a reachable HTTP or HTTPS origin in `deployment.cupsy_source`. HTTPS is recommended. Check `base_url`, `auto_configure` and `certificate_email` before applying changes.
 
 ```bash
-./deploy/configure-public-source.sh --dry-run   # preview
-sudo ./deploy/configure-public-source.sh        # apply (Nginx + Certbot)
+./deploy/configure-public-source.sh --dry-run
+sudo ./deploy/configure-public-source.sh
 ./deploy/configure-public-source.sh --check
 ```
 
-Port 80 must be reachable for HTTP-01 validation and firewall rules are your responsibility. To run behind systemd, `deploy/restart_with_https.py --service nanobanana.service --dry-run` shows what it would change; it needs root to apply. The Nginx and Certbot templates are in [`deploy/nginx/`](deploy/nginx/) and [`deploy/certbot/`](deploy/certbot/).
+HTTP-01 validation requires port 80. Check that the selected HTTPS port is also reachable. For a systemd deployment, preview the changes with `python3 deploy/restart_with_https.py --service nanobanana.service --dry-run` using the actual unit name. Review the [Nginx templates](deploy/nginx/) and [Certbot hook](deploy/certbot/) before applying.
 
-## 6. Upgrade an existing 2.x installation to 2.2
+## 6. Upgrade an existing installation
+
+| Starting version | What to do |
+|---|---|
+| 2.9.0 | [Update the frontend, API and Worker](#from-290-to-2100). |
+| 2.8.0 | Follow the same [2.10.0 steps](#from-290-to-2100). Version 2.9.0 changed only the frontend. |
+| Earlier 2.x | Check the [changelog](CHANGELOG.md) for intervening service and model changes. If upgrading from 2.0 or 2.1, review the [2.2 library changes](#library-changes-in-22) first. |
+| 1.x | Follow the [global library migration](#7-upgrade-from-1x-to-20) before continuing through the 2.x updates. |
+
+### From 2.9.0 to 2.10.0
+
+This release updates the frontend, API and Worker. Package dependencies and the `config.json` format are unchanged. The first start adds two tables, `agent_tokens` and `agent_submissions`. Existing tasks, library files and canvases stay in place.
+
+1. Confirm that tasks and node-group runs are idle. Record the running revision and preserve the current `client/dist`. Take a consistent SQLite backup and check that `PRAGMA integrity_check` returns `ok`.
+2. In a separate, clean checkout of `v2.10.0`, run `npm --prefix client ci` and `npm --prefix client run build` to produce a complete `client/dist`.
+3. Recheck active tasks, then stop the API and the Worker. Update the service checkout to `v2.10.0`, deploy the new `client/dist` as a unit and start both services again.
+4. Confirm that `/api/health` and `/api/ready` succeed. Open the homepage, check the linked JavaScript and CSS, then open an existing canvas and the task list.
+
+**Returning to 2.9.0.** Version 2.9.0 refuses to save a canvas that contains any of the following. Deal with them before switching back:
+
+- **Shots.** The script in step 3 below removes them. Shot names and order can only be recovered from the backup.
+- **Video nodes that use Kling**, now or in an earlier version of the node. Delete these nodes in 2.10.0. Changing the provider is not enough, because the version history keeps the old settings.
+- **Seedance 2.6 video nodes with a watermark setting**, on or off, now or in an earlier version. Delete these nodes in 2.10.0. The script does not change them.
+
+Deleting a node leaves its generated results in the library.
+
+1. Delete the nodes listed above while 2.10.0 is still running, and wait for the canvases to save.
+2. Wait for tasks and node-group runs to finish, then stop the API and the Worker.
+3. From the 2.10.0 checkout, preview with `python3 scripts/strip-canvas-shots.py --db <tasks.db>`. Add `--apply --backup-dir <private-dir>` to make a backup and remove the shots.
+4. Restore the 2.9.0 source and its matching `client/dist` together, then start both services.
+
+Alternatively, restore the database backup made before the upgrade together with the 2.9.0 source and assets. This discards every change made since that backup. Kling profiles stay in the database after a code rollback but cannot be used in 2.9.0.
+
+<a id="6-upgrade-an-existing-2x-installation-to-22"></a>
+
+### Library changes in 2.2
 
 On the first start, v2.2 updates the SQLite media table to support independent copies of a result. Existing library IDs and files stay in place. A task in the trash now hides its generation history results. Permanent task deletion removes those history items after showing the references affected. Copies in other folders remain available.
 
@@ -87,21 +127,18 @@ To roll back: stop the services, export what changed after the migration with `-
 
 ## 8. Run the tests (mock providers, no paid requests)
 
-Backend tests use mocked providers. Run them from a checkout that has **no** `config.json` (the test session refuses to start when one exists):
+Use a clean checkout without a real `config.json`. The backend test runner rejects a configured working directory. The browser fixture harness is internal. To check the published package, run the backend tests and build the frontend.
 
 ```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r server/requirements-dev.txt
-pytest
-```
-
-Browser (Playwright) tests depend on an isolated fixture setup that is not part of this distribution. Frontend build check:
-
-```bash
-cd client && npm install && npm run build
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -r server/requirements-dev.txt
+python3 -m pytest server/tests
+npm --prefix client ci
+npm --prefix client run build
 ```
 
 ## 9. Maintenance
 
-With services stopped: `python3 server/maintenance.py all --grace-hours 24` removes expired task media (results kept in the library are not touched), compacts legacy data and vacuums SQLite. `./clean.sh` removes regenerable caches.
-Back up `tasks.db`, `canvas_assets/` (library files) and `output/` together.
+- **Development caches.** Preview with `./clean.sh --dry-run`. Run `./clean.sh` to remove the reported test caches and first-party Python bytecode. It keeps the served frontend, installed dependencies, configuration, logs, databases and media.
+- **Stored data.** Before maintenance, back up `tasks.db`, `canvas_assets/` and `output/` together. With the services stopped, `python3 server/maintenance.py all --grace-hours 24` removes expired task media, compacts legacy data and vacuums SQLite. Results retained by the library stay available. Run this only when you intend to change stored data.

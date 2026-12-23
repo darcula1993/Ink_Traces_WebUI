@@ -4,6 +4,7 @@ import base64
 import ctypes
 import gc
 import hashlib
+import io
 import mimetypes
 import os
 import re
@@ -48,51 +49,59 @@ def release_process_memory():
 
 def iter_png_with_text(path, text_entries, chunk_size=1024 * 1024):
     """Yield a PNG with selected iTXt chunks replaced, preserving image bytes."""
-    replacements = {str(keyword) for keyword in text_entries}
     with open(path, 'rb') as handle:
-        signature = handle.read(len(PNG_SIGNATURE))
-        if signature != PNG_SIGNATURE:
-            yield signature
-            for chunk in iter(lambda: handle.read(chunk_size), b''):
-                yield chunk
-            return
+        yield from _iter_png_with_text(handle, text_entries, {str(keyword) for keyword in text_entries}, chunk_size)
 
+
+def strip_png_text(raw, keywords):
+    """Undo iter_png_with_text: the same PNG without the text chunks named in keywords."""
+    return b''.join(_iter_png_with_text(io.BytesIO(raw), {}, set(keywords), 1024 * 1024))
+
+
+def _iter_png_with_text(handle, text_entries, replacements, chunk_size):
+    signature = handle.read(len(PNG_SIGNATURE))
+    if signature != PNG_SIGNATURE:
         yield signature
-        while True:
-            length_bytes = handle.read(4)
-            if not length_bytes:
-                return
-            if len(length_bytes) != 4:
-                yield length_bytes
-                return
-            length = struct.unpack('>I', length_bytes)[0]
-            chunk_type = handle.read(4)
-            if len(chunk_type) != 4:
-                yield length_bytes + chunk_type
-                return
-            if chunk_type in (b'tEXt', b'zTXt', b'iTXt', b'IEND'):
-                data = handle.read(length)
-                checksum = handle.read(4)
-                if len(data) != length or len(checksum) != 4:
-                    yield length_bytes + chunk_type + data + checksum
-                    return
-                keyword = _png_text_keyword(chunk_type, data)
-                if keyword in replacements:
-                    continue
-                if chunk_type == b'IEND':
-                    for name, value in text_entries.items():
-                        yield _png_itxt_chunk(name, value)
-                yield length_bytes + chunk_type + data + checksum
-                continue
+        for chunk in iter(lambda: handle.read(chunk_size), b''):
+            yield chunk
+        return
 
+    yield signature
+    while True:
+        length_bytes = handle.read(4)
+        if not length_bytes:
+            return
+        if len(length_bytes) != 4:
+            yield length_bytes
+            return
+        length = struct.unpack('>I', length_bytes)[0]
+        chunk_type = handle.read(4)
+        if len(chunk_type) != 4:
             yield length_bytes + chunk_type
-            remaining = length + 4
-            while remaining:
-                chunk = handle.read(min(chunk_size, remaining))
-                if not chunk:
-                    return
-                yield chunk
-                remaining -= len(chunk)
+            return
+        if chunk_type in (b'tEXt', b'zTXt', b'iTXt', b'IEND'):
+            data = handle.read(length)
+            checksum = handle.read(4)
+            if len(data) != length or len(checksum) != 4:
+                yield length_bytes + chunk_type + data + checksum
+                return
+            keyword = _png_text_keyword(chunk_type, data)
+            if keyword in replacements:
+                continue
+            if chunk_type == b'IEND':
+                for name, value in text_entries.items():
+                    yield _png_itxt_chunk(name, value)
+            yield length_bytes + chunk_type + data + checksum
+            continue
+
+        yield length_bytes + chunk_type
+        remaining = length + 4
+        while remaining:
+            chunk = handle.read(min(chunk_size, remaining))
+            if not chunk:
+                return
+            yield chunk
+            remaining -= len(chunk)
 
 
 def _png_text_keyword(chunk_type, data):

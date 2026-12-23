@@ -133,7 +133,7 @@
     display: flex;
     flex-direction: column;
     border-bottom: 1px solid var(--border);
-    background: rgba(10, 10, 14, .88);
+    background: rgba(10, 10, 11, .88);
     padding-top: var(--safe-top);
   }
 
@@ -202,8 +202,8 @@
   .ul-library .ul-mobile-source-bar button:where(:not(.btn))[aria-current="true"],
   .ul-library .ul-mobile-source-bar button:where(:not(.btn))[aria-selected="true"] {
     border-color: transparent;
-    background: var(--state-selected-bg);
-    box-shadow: var(--state-selected-inset), inset 0 calc(-1 * var(--state-selected-indicator-w)) 0 var(--state-selected-indicator);
+    background:var(--state-selected-tab);
+    box-shadow: var(--state-selected-inset);
     color: var(--state-selected-text);
   }
 
@@ -334,8 +334,8 @@
 
   .ul-library .ul-kinds button:where(:not(.btn))[aria-pressed="true"] {
     border-color: transparent;
-    background: var(--state-selected-bg);
-    box-shadow: var(--state-selected-inset), inset 0 calc(-1 * var(--state-selected-indicator-w)) 0 var(--state-selected-indicator);
+    background:var(--state-selected-tab);
+    box-shadow: var(--state-selected-inset);
     color: var(--state-selected-text);
   }
 
@@ -456,7 +456,7 @@
     overflow: hidden;
     border-radius: var(--r-xl);
     border: 1px solid var(--border-strong);
-    background: rgba(14, 14, 18, .72);
+    background: rgba(14, 14, 15, .72);
     box-shadow: inset 0 1px 0 var(--white-a08);
     transition: border-color 140ms ease, box-shadow 140ms ease;
   }
@@ -521,7 +521,7 @@
     padding: 5px 6px 6px 8px;
     gap: 4px;
     border-top: 1px solid var(--border);
-    background: rgba(6, 6, 9, .52);
+    background: rgba(6, 6, 6, .52);
   }
 
   .ul-overlay .ul-grid > .ul-item:not(.ul-folder) > .ul-item-meta .ul-info {
@@ -669,8 +669,8 @@
   .ul-mobile-folder-sheet button.ul-tree-top.is-current,
   .ul-mobile-folder-sheet .ul-tree-row.is-current {
     border-color: transparent;
-    background: var(--state-selected-bg);
-    box-shadow: var(--state-selected-inset), inset var(--state-selected-indicator-w) 0 0 var(--state-selected-indicator);
+    background:var(--state-selected-row);
+    box-shadow: var(--state-selected-inset);
     color: var(--state-selected-text);
   }
 

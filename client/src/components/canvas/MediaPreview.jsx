@@ -3,6 +3,7 @@ import { AudioLines, ChevronLeft, ChevronRight, Download, Maximize2, Minimize2, 
 import MediaPlayer from './MediaPlayer'
 import { isPcmAudioAsset } from '../../lib/canvasReferences'
 import useViewportMode from '../../lib/useViewportMode'
+import { useKeepFocusInside } from '../ui/useModalFocus'
 import './canvasFeedback.css'
 import './previewNav.css'
 import { localDownloadPath } from './previewPages.js'
@@ -28,12 +29,27 @@ export default function MediaPreview({ asset, onClose, onUseAsReference = null }
   const [pullY, setPullY] = useState(0)
   const [natural, setNatural] = useState(null)
   const [error, setError] = useState('')
+  // An item with `prepare(signal)` is not on this server yet: wait for it before loading the address.
+  const itemKey = current.id || current.url
+  const [prepared, setPrepared] = useState([])
+  const waiting = Boolean(current.prepare) && !prepared.includes(itemKey)
+
+  useEffect(() => {
+    if (!waiting) return undefined
+    const controller = new AbortController()
+    current.prepare(controller.signal).then(
+      done => { if (done && !controller.signal.aborted) setPrepared(list => [...list, itemKey]) },
+      failure => { if (!controller.signal.aborted) setError(failure?.response?.data?.error || failure?.message || '素材读取失败') },
+    )
+    return () => controller.abort()
+  }, [itemKey, waiting])
 
   useEffect(() => {
     const previous = document.activeElement
     ref.current?.focus()
     return () => { previous?.isConnected && previous.focus() }
   }, [])
+  useKeepFocusInside(ref)
 
   useEffect(() => {
     const element = ref.current?.querySelector('.cv-preview-content :is(video,audio)')
@@ -48,7 +64,7 @@ export default function MediaPreview({ asset, onClose, onUseAsReference = null }
         element.load()
       }
     }
-  }, [current.url])
+  }, [current.url, waiting])
 
   function go(step) {
     const next = index + step
@@ -120,7 +136,7 @@ export default function MediaPreview({ asset, onClose, onUseAsReference = null }
     }
   }
 
-  const download = localDownloadPath(current.url)
+  const download = waiting ? null : localDownloadPath(current.url)
   const name = current.name || '素材'
   const canUseRef = Boolean(onUseAsReference && ['image', 'video', 'audio'].includes(current.kind))
 
@@ -174,7 +190,7 @@ export default function MediaPreview({ asset, onClose, onUseAsReference = null }
             onPointerUp={onStagePointerUp}
             onPointerCancel={() => { gestureRef.current = null; setPullY(0) }}
           >
-            {current.kind === 'image' ? (
+            {waiting ? !error && <p className="cv-preview-waiting" role="status">正在读取文件…</p> : current.kind === 'image' ? (
               <img
                 src={current.url}
                 alt={name}
@@ -279,7 +295,7 @@ export default function MediaPreview({ asset, onClose, onUseAsReference = null }
           </div>
         )}
         <div className="cv-preview-content" key={current.id || current.url}>
-          {current.kind === 'image' ? (
+          {waiting ? !error && <p className="cv-preview-waiting" role="status">正在读取文件…</p> : current.kind === 'image' ? (
             <img src={current.url} alt={name} className={fit ? 'cv-preview-img-fit' : undefined} data-fit={fit ? 'true' : undefined} style={fit ? undefined : { width: natural ? `${natural * zoom / 100}px` : `${zoom}%`, maxWidth: 'none' }} onLoad={e => setNatural(e.currentTarget.naturalWidth || null)} onError={() => setError('图片加载失败')} />
           ) : current.kind === 'video' ? (
             <MediaPlayer kind="video" src={current.url} title={name} autoPlay onFail={() => setError('视频播放失败，浏览器可能不支持此格式；可下载后查看')} />

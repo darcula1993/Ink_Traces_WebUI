@@ -67,6 +67,7 @@ function matchesStatusFilter(filter, statusKey, finalized) {
 
 export default function CanvasMobileNodeList({
   nodes = [],
+  shotNumbers = null,
   selectedIds = [],
   isUnknownResult = () => false,
   isDeleted = () => false,
@@ -297,7 +298,7 @@ export default function CanvasMobileNodeList({
 
                       <span className="cv-mobile-node-info">
                         <span className="cv-mobile-node-head">
-                          <strong className="cv-mobile-node-title">{node.title || typeBadge}</strong>
+                          <strong className="cv-mobile-node-title">{shotNumbers?.has(node.id) && <span className="cv-shot-no">{shotNumbers.get(node.id)} ·</span>}{node.title || typeBadge}</strong>
                           {finalized && (
                             <span className="cv-mobile-badge is-finalized" title="已定稿">
                               <Check size={10} aria-hidden="true" />

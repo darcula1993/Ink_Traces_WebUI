@@ -3,7 +3,7 @@
 /* Explicit backdrop-filter:none neutralizes any legacy .ink-confirm-backdrop blur so only the dialog blurs once. */
 .cv-group-run-confirm.ink-confirm-backdrop{background:var(--glass-backdrop);-webkit-backdrop-filter:none;backdrop-filter:none}
 .cv-group-run-confirm .ink-confirm-dialog{width:min(600px,100%);background:var(--glass-float-modal-bg);-webkit-backdrop-filter:var(--glass-float-blur);backdrop-filter:var(--glass-float-blur);border:1px solid var(--glass-rim);border-radius:var(--glass-radius);box-shadow:var(--glass-float-shadow)}
-.cv-group-run-list{list-style:none;margin:0 0 10px;padding:0;max-height:min(44vh,360px);overflow:auto;background:rgba(10,10,14,.36);border:1px solid var(--border);border-radius:var(--r-md)}
+.cv-group-run-list{list-style:none;margin:0 0 10px;padding:0;max-height:min(44vh,360px);overflow:auto;background:rgba(10, 10, 11,.36);border:1px solid var(--border);border-radius:var(--r-md)}
 .cv-group-run-list li{display:flex;align-items:center;gap:8px;min-height:36px;padding:6px 10px;border-top:1px solid var(--border-subtle)}
 .cv-group-run-list li:first-child{border-top:0}
 .cv-group-run-level{flex:none;font-size:var(--fs-caption);color:var(--text-2);min-width:44px}
@@ -15,7 +15,7 @@
 .cv-group-run-list.is-skipped li{color:var(--text-2);font-size:var(--fs-caption);min-height:28px}
 .cv-group-run-sub{font-size:var(--fs-caption);color:var(--text-2)}
 
-.canvas-studio .cv-node-group header .cv-group-run-status{flex:none;font-size:var(--fs-caption);padding:2px 8px;border-radius:var(--r-sm);border:1px solid var(--border-strong);background:rgba(17,17,22,.92);color:var(--cv-secondary,var(--text-3));white-space:nowrap;max-width:420px;overflow:hidden;text-overflow:ellipsis}
+.canvas-studio .cv-node-group header .cv-group-run-status{flex:none;font-size:var(--fs-caption);padding:2px 8px;border-radius:var(--r-sm);border:1px solid var(--border-strong);background:rgba(17, 17, 18,.92);color:var(--cv-secondary,var(--text-3));white-space:nowrap;max-width:420px;overflow:hidden;text-overflow:ellipsis}
 .canvas-studio .cv-node-group header .cv-group-run-status[data-run-status=running]{border-color:var(--white-a30);background:var(--white-a10);color:var(--text-1)}
 .canvas-studio .cv-node-group header .cv-group-run-status[data-run-status=awaiting_confirm]{border-color:rgba(251,191,36,.52);color:var(--warning)}
 .canvas-studio .cv-node-group header .cv-group-run-status[data-run-status=stopped]{border-color:rgba(248,113,113,.52);color:var(--danger)}
@@ -24,7 +24,7 @@
 .canvas-studio .cv-node-group header button.cv-group-run-button:disabled{opacity:.5;cursor:default}
 
 /* Counter-scaled like the group header (canvasFeedback.css) so the rendered text stays >=12px at any zoom <=100%. */
-.canvas-studio .cv-node-run-mark{--cv-mark-ui:clamp(1,calc(1 / var(--cv-zoom,1)),5);position:absolute;top:40px;left:10px;z-index:3;transform:scale(var(--cv-mark-ui));transform-origin:left top;max-width:calc((100% - 20px) / var(--cv-mark-ui));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 8px;border-radius:var(--r-sm);border:1px solid var(--border-strong);background:rgba(11,11,14,.94);color:var(--cv-secondary,var(--text-3));font-size:var(--fs-caption);line-height:16px}
+.canvas-studio .cv-node-run-mark{--cv-mark-ui:clamp(1,calc(1 / var(--cv-zoom,1)),5);position:absolute;top:40px;left:10px;z-index:3;transform:scale(var(--cv-mark-ui));transform-origin:left top;max-width:calc((100% - 20px) / var(--cv-mark-ui));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 8px;border-radius:var(--r-sm);border:1px solid var(--border-strong);background:rgba(11, 11, 12,.94);color:var(--cv-secondary,var(--text-3));font-size:var(--fs-caption);line-height:16px}
 .canvas-studio .cv-node-run-mark[data-run-status=submitting]{border-color:var(--white-a40);color:var(--text-1)}
 .canvas-studio .cv-node-run-mark[data-run-status=blocked]{border-color:rgba(251,191,36,.52);color:var(--warning)}
 

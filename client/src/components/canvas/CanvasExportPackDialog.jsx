@@ -99,7 +99,8 @@ export function reorderItems(items, fromIndex, toIndex) {
     const filename = typeof item.filename === 'string'
       ? item.filename.replace(/^(media\/)\d+_/, `$1${seq}_`)
       : item.filename
-    return { ...item, shot_no: idx + 1, filename }
+    // CANVAS-SHOTS-20261223: on a canvas with shots shot_no is the real shot number and only the file order changes.
+    return 'item_no' in item ? { ...item, item_no: idx + 1, filename } : { ...item, shot_no: idx + 1, filename }
   })
 }
 
@@ -292,6 +293,7 @@ export default function CanvasExportPackDialog({
   const overLimit = Boolean(preview?.over_limit)
   const totalBytes = Number(preview?.total_bytes || 0)
   const padWidth = Math.max(2, String(Math.max(items.length, 1)).length)
+  const numbered = items.some(item => 'item_no' in item)
   const canExport = !loading && !exporting && items.length > 0 && !overLimit
 
   const content = (
@@ -383,7 +385,7 @@ export default function CanvasExportPackDialog({
           <div className="cv-ep-section">
             <div className="cv-ep-section-head">
               <span>待打包镜头（{items.length}）</span>
-              <span className="cv-ep-hint">可用上下按钮调整导出镜号顺序；包内附带 shotlist.csv 与 shotlist.json</span>
+              <span className="cv-ep-hint">{numbered ? '已按「镜头」顺序排列；上下按钮只调整文件顺序，不改镜头号' : '可用上下按钮调整导出镜号顺序'}；包内附带 shotlist.csv 与 shotlist.json</span>
             </div>
 
             {loading ? (
@@ -417,9 +419,10 @@ export default function CanvasExportPackDialog({
                   const seq = String(index + 1).padStart(padWidth, '0')
                   return (
                     <li key={item.node_id} className="cv-ep-row" data-node-id={item.node_id}>
-                      <span className="cv-ep-seq" aria-label={`镜号 ${seq}`}>#{seq}</span>
+                      <span className="cv-ep-seq" aria-label={numbered ? `文件序号 ${seq}` : `镜号 ${seq}`}>#{seq}</span>
                       <div className="cv-ep-row-main">
                         <div className="cv-ep-row-top">
+                          {numbered && <span className="cv-ep-shot" data-testid="export-shot-number">{item.shot_no ? `镜头 ${item.shot_no}` : '未编号'}</span>}
                           <span className={`cv-ep-kind is-${item.media_type}`}>
                             <MediaIcon kind={item.media_type} />
                             {MEDIA_LABELS[item.media_type] || item.media_type}

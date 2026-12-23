@@ -2,21 +2,32 @@ export const SEEDREAM_MIN_PIXELS = 1280 * 720
 
 export const SEEDREAM_MAX_PIXELS = 4_624_220
 
+export const SEEDREAM_55_MAX_PIXELS = 2880 * 2880
+
 export const SEEDANCE_20 = 'seedance-2.0'
 
 export const SEEDANCE_25 = 'seedance-2.5'
 
 export const SEEDANCE_25_MODERATED = 'seedance-2.5-moderated'
 
-export const CUPSY_VIDEO_MODELS = [SEEDANCE_25, SEEDANCE_25_MODERATED]
+export const SEEDANCE_26 = 'seedance-2.6'
+
+// Kling 4.5 Preview, Kling's own API (server/kling_video.py mirrors the limits).
+export const KLING_45 = 'kling-4.5-preview'
+export const CUPSY_VIDEO_MODELS = [SEEDANCE_25, SEEDANCE_25_MODERATED, SEEDANCE_26]
 
 // FIX-B2B-20261114: one display name per video model id, shared by the canvas and the legacy tool.
 export const VIDEO_MODEL_LABELS = Object.freeze({
   [SEEDANCE_20]: 'Seedance 2.0',
   [SEEDANCE_25]: 'Seedance 2.5',
   [SEEDANCE_25_MODERATED]: 'Seedance 2.5 Enhanced Moderation',
+  [SEEDANCE_26]: 'Seedance 2.6',
+  [KLING_45]: 'Kling 4.5 Preview',
 })
+export const VIDEO_ADAPTER_LABELS = Object.freeze({ ark: 'BytePlus Ark', cupsy: 'Cupsy', kling: 'Kling' })
 export const videoModelLabel = id => VIDEO_MODEL_LABELS[id] || String(id || '')
+export const videoModelOptions = provider => (provider === 'cupsy' ? CUPSY_VIDEO_MODELS : provider === 'kling' ? [KLING_45] : [SEEDANCE_20, SEEDANCE_25])
+  .map(value => ({ value, label: value === SEEDANCE_25_MODERATED ? '2.5 · 加强审核' : videoModelLabel(value) }))
 
 export const SEED_AUDIO_10 = 'seed-audio-1.0'
 
@@ -211,6 +222,28 @@ export const VIDEO_MODEL_CAPABILITIES = {
     maxRefVideos: 10,
     maxRefAudios: 10,
   },
+  [SEEDANCE_26]: {
+    label: 'Seedance 2.6',
+    resolutions: ['720p', '1080p', '4k'],
+    outputFormats: ['mp4', 'mov'],
+    minDuration: 4,
+    maxDuration: 30,
+    maxRefImages: 30,
+    maxRefVideos: 10,
+    maxRefAudios: 10,
+    maxVideoSeconds: 30,
+    maxAudioSeconds: 30,
+  },
+  [KLING_45]: {
+    label: 'Kling 4.5 Preview',
+    resolutions: ['480p', '1080p'],
+    outputFormats: ['mp4'],
+    minDuration: 3,
+    maxDuration: 45,
+    maxRefImages: 2,
+    maxRefVideos: 0,
+    maxRefAudios: 0,
+  },
 }
 
 export const SEEDREAM_SIZE_PRESETS = {
@@ -224,6 +257,12 @@ export const SEEDREAM_SIZE_PRESETS = {
     '1:1': [2048, 2048], '4:3': [2368, 1776], '3:4': [1776, 2368],
     '16:9': [2816, 1584], '9:16': [1584, 2816], '3:2': [2496, 1664],
     '2:3': [1664, 2496], '21:9': [3136, 1344],
+  },
+  // Project preset (Seedream 5.5 only) within Ark's 8,294,400-pixel limit; Ark has no 4K tier for Auto.
+  '4K': {
+    '1:1': [2880, 2880], '4:3': [3264, 2448], '3:4': [2448, 3264],
+    '16:9': [3840, 2160], '9:16': [2160, 3840], '3:2': [3504, 2336],
+    '2:3': [2336, 3504], '21:9': [4368, 1872],
   },
 }
 
@@ -241,7 +280,7 @@ export function formatDimensionRatio(widthValue, heightValue) {
   return ratio >= 1 ? `${ratio.toFixed(2).replace(/\.00$/, '')}:1` : `1:${(1 / ratio).toFixed(2).replace(/\.00$/, '')}`
 }
 
-export function validateSeedreamCustomSize(widthValue, heightValue) {
+export function validateSeedreamCustomSize(widthValue, heightValue, maxPixels = SEEDREAM_MAX_PIXELS) {
   const width = Number(widthValue)
   const height = Number(heightValue)
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
@@ -249,15 +288,15 @@ export function validateSeedreamCustomSize(widthValue, heightValue) {
   }
   if (width % 16 !== 0 || height % 16 !== 0) return '宽度和高度必须是 16 的倍数'
   const pixels = width * height
-  if (pixels < SEEDREAM_MIN_PIXELS || pixels > SEEDREAM_MAX_PIXELS) {
-    return '总像素必须在 921600 到 4624220 之间'
+  if (pixels < SEEDREAM_MIN_PIXELS || pixels > maxPixels) {
+    return `总像素必须在 921600 到 ${maxPixels} 之间`
   }
   const ratio = width / height
   if (ratio < 1 / 16 || ratio > 16) return '宽高比必须在 1:16 到 16:1 之间'
   return ''
 }
 
-export function fitSeedreamSizeToReference(widthValue, heightValue) {
+export function fitSeedreamSizeToReference(widthValue, heightValue, maxPixels = SEEDREAM_MAX_PIXELS) {
   const sourceWidth = Number(widthValue)
   const sourceHeight = Number(heightValue)
   if (!Number.isFinite(sourceWidth) || !Number.isFinite(sourceHeight) || sourceWidth <= 0 || sourceHeight <= 0) {
@@ -269,10 +308,10 @@ export function fitSeedreamSizeToReference(widthValue, heightValue) {
   }
 
   const sourceArea = sourceWidth * sourceHeight
-  const targetArea = Math.min(SEEDREAM_MAX_PIXELS, Math.max(SEEDREAM_MIN_PIXELS, sourceArea))
+  const targetArea = Math.min(maxPixels, Math.max(SEEDREAM_MIN_PIXELS, sourceArea))
   const targetScale = Math.sqrt(targetArea / sourceArea)
   const targetWidth = sourceWidth * targetScale
-  const maxDimension = Math.ceil(Math.sqrt(SEEDREAM_MAX_PIXELS * 16) / 16) * 16
+  const maxDimension = Math.ceil(Math.sqrt(maxPixels * 16) / 16) * 16
   let best = null
 
   for (let width = 16; width <= maxDimension; width += 16) {
@@ -283,7 +322,7 @@ export function fitSeedreamSizeToReference(widthValue, heightValue) {
       Math.ceil(idealHeight / 16) * 16,
     ])
     for (const height of heightCandidates) {
-      if (height < 16 || validateSeedreamCustomSize(width, height)) continue
+      if (height < 16 || validateSeedreamCustomSize(width, height, maxPixels)) continue
       const area = width * height
       const ratioError = Math.abs(Math.log((width / height) / sourceRatio))
       const areaError = Math.abs(Math.log(area / targetArea))

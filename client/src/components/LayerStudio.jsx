@@ -114,6 +114,9 @@ export function resolveLayerProvider(options, selectedId, ready) {
   return { status: 'empty', option: null, selectValue: '', reason: EMPTY_PROVIDER_REASON }
 }
 
+// Seedream 5.5 default account limit; max_images is deducted from it up front.
+const ARK_DEFAULT_IMAGES_PER_MINUTE = 50
+
 export const MOBILE_MAX_LAYER_OPTIONS = [
   { value: 'auto', label: '自动' },
   { value: 4, label: '4' },
@@ -2299,6 +2302,9 @@ export default function LayerStudio({ notify }) {
                 value={maxImages}
                 onChange={e => setMaxImages(e.target.value === '' ? '' : Number(e.target.value))}
               />
+              {maxImages > ARK_DEFAULT_IMAGES_PER_MINUTE && maxImages <= 100 && (
+                <small role="status">BytePlus 默认每分钟限 {ARK_DEFAULT_IMAGES_PER_MINUTE} 张，超过可能被拒绝</small>
+              )}
             </label>
             <label className="layer-dock-check">
               <input aria-label="识别文字" type="checkbox" checked={recognize} onChange={e => setRecognize(e.target.checked)} />

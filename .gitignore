@@ -13,6 +13,10 @@ server/prompts.json
 .flask_secret_key
 
 # Build output
+mcp-server/.venv/
+mcp-server/build/
+mcp-server/dist/
+mcp-server/src/*.egg-info/
 client/dist/
 client/build/
 client/test-results/

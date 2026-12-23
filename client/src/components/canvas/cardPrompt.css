@@ -72,7 +72,7 @@
  * inset field one lightness step above the card (--surface-raised, no added border): the transparent 6px/8px/2px
  * border is the gap to the card edge, so the field box still fills .cv-node-prompt-text (geometry unchanged in
  * tests) and the inset ring draws the focus state around the visible field. 14px/20px, 3 lines = 60px + 4/4 padding;
- * text --text #f5f5f7 on --surface-raised #18181f >= 15:1, placeholder --text-2 #a3a3ad >= 7:1. */
+ * text --text #f5f5f7 on --surface-raised #18181a >= 15:1, placeholder --text-2 #a3a3ad >= 7:1. */
 .canvas-studio .cv-node-prompt.is-card :is(.cv-card-prompt, .cv-node-prompt-preview) {
   display: block; width: 100%; height: 100%; margin: 0; padding: 4px 8px; box-sizing: border-box;
   border: solid transparent; border-width: 6px 8px 2px; border-radius: var(--r-xl) var(--r-xl) var(--r-xl) var(--r-xl) / var(--r-xl) var(--r-xl) var(--r-md) var(--r-md);

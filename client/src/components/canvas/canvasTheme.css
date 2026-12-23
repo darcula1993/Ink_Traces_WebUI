@@ -574,11 +574,13 @@
 .canvas-studio .cv-task-check button:where(:not(.btn)) { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-caption); padding: 2px 8px; }
 .canvas-studio .cv-stale-notice { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid rgba(251, 191, 36, .45); border-radius: var(--r-md); color: var(--cv-warning); font-size: var(--fs-caption); flex-shrink: 0; }
 .canvas-studio .cv-stale-notice button:where(:not(.btn)) { margin-left: auto; white-space: nowrap; font-size: var(--fs-caption); padding: 2px 8px; }
-.canvas-studio .cv-node-stale { position: absolute; top: 40px; right: 10px; z-index: 3; padding: 2px 8px; border: 1px solid rgba(251, 191, 36, .50); border-radius: var(--r-pill); background: rgba(17, 17, 21, .92); color: var(--cv-warning); font-size: var(--fs-caption); pointer-events: none; }
+.canvas-studio .cv-node-stale { position: absolute; top: 40px; right: 10px; z-index: 3; padding: 2px 8px; border: 1px solid rgba(251, 191, 36, .50); border-radius: var(--r-pill); background: rgba(17, 17, 18, .92); color: var(--cv-warning); font-size: var(--fs-caption); pointer-events: none; }
 .canvas-studio .cv-node-status.is-unknown { color: var(--cv-warning); }
 .canvas-studio .cv-run-selected { display: inline-flex; align-items: center; gap: 5px; }
-.canvas-studio .cv-alert.cv-alert-stack{flex-direction:column;align-items:flex-start;gap:4px}
-.canvas-studio .cv-alert.cv-alert-stack button:where(:not(.btn)){align-self:flex-end}
+/* UI-MOTION-20261223: the close button stays on the first line instead of taking a line of its own. */
+.canvas-studio .cv-alert.cv-alert-stack{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px}
+.canvas-studio .cv-alert.cv-alert-stack>span{grid-column:1}
+.canvas-studio .cv-alert.cv-alert-stack>button:where(:not(.btn)){grid-column:2;grid-row:1}
 
 /* UI-ITER-R1 #1/#8: readable node text, low-zoom LOD, media-area task states. */
 .canvas-studio .cv-node-title { font-size: var(--fs-body); }

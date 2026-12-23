@@ -1,7 +1,7 @@
 // P1-CANVAS-WORKFLOW-20261120 (P1-3): pure helpers for homogeneous multi-select batch parameter editing.
 import { nodeProvider, selectionOptionId, toSelection } from './canvasProviderSelection.js'
-import { imageCapabilities, imageEffectiveParams, imageSizePatch } from './imageGenerationRules.js'
-import { effectiveVideoModel, videoCapabilities, videoDurations, VIDEO_RATIOS } from './videoGenerationRules.js'
+import { imageCapabilities, imageEffectiveParams, imageResolutionOptions, imageSizePatch } from './imageGenerationRules.js'
+import { canvasVideoModelParams, videoDefaults, effectiveVideoModel, isKlingModel, videoCapabilities, videoDurations, videoProviderSwitchParams, VIDEO_RATIOS } from './videoGenerationRules.js'
 import {
   AUDIO_OUTPUT_FORMATS,
   AUDIO_SPEAKERS,
@@ -86,6 +86,9 @@ export function batchParamSummary(nodes = [], capabilities = {}) {
       providerOptions,
       modelOptions,
       ratioOptions: VIDEO_RATIOS,
+      // Kling: first/last frame only, sound always on.
+      modeLocked: effectiveModels.some(isKlingModel),
+      supportsAudioToggle: !effectiveModels.some(isKlingModel),
       resolutionOptions: resolutions.length ? resolutions : ['480p', '720p', '1080p'],
       formatOptions: formats.length ? formats : ['mp4'],
       durationOptions: durations.length ? durations : [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, -1],
@@ -93,11 +96,11 @@ export function batchParamSummary(nodes = [], capabilities = {}) {
         providerSelection: providerValue,
         model: commonValue(effectiveModels),
         video_mode: commonValue(nodes.map(n => n.params?.video_mode || 'reference')),
-        ratio: commonValue(nodes.map(n => n.params?.ratio || '16:9')),
+        ratio: commonValue(nodes.map((n, i) => n.params?.ratio || videoDefaults(effectiveModels[i]).ratio)),
         resolution: commonValue(nodes.map(n => n.params?.resolution || '720p')),
         output_format: commonValue(nodes.map(n => n.params?.output_format || 'mp4')),
-        duration: commonValue(nodes.map(n => Number(n.params?.duration ?? 5))),
-        generate_audio: commonValue(nodes.map(n => (n.params?.generate_audio === undefined || n.params?.generate_audio === true) ? 'true' : 'false')),
+        duration: commonValue(nodes.map((n, i) => Number(n.params?.duration ?? videoDefaults(effectiveModels[i]).duration))),
+        generate_audio: commonValue(nodes.map((n, i) => (n.params?.generate_audio ?? videoDefaults(effectiveModels[i]).generate_audio) ? 'true' : 'false')),
       },
     }
   }
@@ -108,9 +111,9 @@ export function batchParamSummary(nodes = [], capabilities = {}) {
       return imageCapabilities(adapter, p?.capability_model || p?.model)
     })
     const ratios = intersect(specs.map(s => s.ratios.filter(r => r !== 'custom')))
-    const resolutions = intersect(specs.map(s => s.resolutions))
     const formats = intersect(specs.map(s => s.formats))
     const effective = nodes.map((node, index) => imageEffectiveParams(providers[index]?.provider || 'ark', node.params || {}))
+    const resolutions = intersect(specs.map((s, index) => imageResolutionOptions(s, effective[index].ratio)))
     return {
       kind,
       providerOptions,
@@ -184,10 +187,14 @@ export function applyBatchParamPatch(document, nodeIds, change, capabilities = {
   if (change.providerOption) {
     const selection = toSelection(change.providerOption)
     if (!selection) return document
+    const videoSwitch = node => {
+      const params = kind === 'video' && videoProviderSwitchParams(change.providerOption, node.params)
+      return params ? { params } : {}
+    }
     return {
       ...document,
       nodes: document.nodes.map(node => (
-        idSet.has(node.id) ? { ...node, providerSelection: selection } : node
+        idSet.has(node.id) ? { ...node, providerSelection: selection, ...videoSwitch(node) } : node
       )),
     }
   }
@@ -205,6 +212,9 @@ export function applyBatchParamPatch(document, nodeIds, change, capabilities = {
         const adapter = provider?.provider || provider?.id || 'ark'
         const patch = imageSizePatch(adapter, params, { [field]: value }, provider?.capability_model || provider?.model)
         return { ...node, params: { ...params, ...patch } }
+      }
+      if (kind === 'video' && field === 'model') {
+        return { ...node, params: canvasVideoModelParams(value, params) }
       }
       if (kind === 'audio' && field === 'output_format' && value === 'ogg_opus') {
         const provider = nodeProvider(capabilities, node)

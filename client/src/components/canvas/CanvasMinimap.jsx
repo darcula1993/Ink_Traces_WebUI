@@ -66,15 +66,15 @@ export default function CanvasMinimap({nodes=[],groups=[],view,surface,selectedI
  </div>
 }
 
-const PRESETS=[['适配全部','fit'],['50%',.5],['100%',1],['200%',2]]
+const PRESETS=[['适配全部','fit'],['适配选中','fit-selection'],['50%',.5],['100%',1],['200%',2]]
 // Bottom-left cluster (spec 3.2): minimap switch, undo, redo, zoom out, percentage (presets), zoom in,
 // organize, shortcut help. Undo/redo keep their described-by text, shortcuts and disabled rules (caller).
 // `children` is the minimap, rendered above the cluster when `minimapOpen`.
-export function CanvasViewportTools({zoom=1,onZoomIn,onZoomOut,onZoomTo,onFit,onOrganize,organizeDisabled=false,canUndo=false,canRedo=false,undoDescription='',redoDescription='',onUndo,onRedo,onShortcuts,minimapOpen=false,onToggleMinimap,children}) {
+export function CanvasViewportTools({zoom=1,onZoomIn,onZoomOut,onZoomTo,onFit,onFitSelection,hasSelection=false,onOrganize,organizeDisabled=false,canUndo=false,canRedo=false,undoDescription='',redoDescription='',onUndo,onRedo,onShortcuts,minimapOpen=false,onToggleMinimap,children}) {
  const [presets,setPresets]=useState(false),root=useRef(null)
  const percent=Math.round(zoom*100),modifier=canvasModifier()
  useEffect(()=>{if(!presets)return undefined;const close=event=>{if(!root.current?.contains(event.target))setPresets(false)};window.addEventListener('pointerdown',close,true);return ()=>window.removeEventListener('pointerdown',close,true)},[presets])
- const choose=value=>{setPresets(false);if(value==='fit')onFit?.();else onZoomTo?.(value)}
+ const choose=value=>{setPresets(false);if(value==='fit')onFit?.();else if(value==='fit-selection')onFitSelection?.();else onZoomTo?.(value)}
  return <div ref={root} className="cv-viewport-tools" onPointerDown={e=>e.stopPropagation()}>
   {minimapOpen&&children}
   <div className="cv-viewport-bar" role="toolbar" aria-label="画布视图">
@@ -85,7 +85,7 @@ export function CanvasViewportTools({zoom=1,onZoomIn,onZoomOut,onZoomTo,onFit,on
    <span className="cv-viewport-sep" aria-hidden="true"/>
    <button type="button" aria-label="缩小画布" title="缩小画布" onClick={onZoomOut}><Minus size={14}/></button>
    <span className="cv-zoom-presets"><button type="button" className="cv-zoom-value" aria-label={`画布缩放 ${percent}%`} title="缩放预设" aria-haspopup="menu" aria-expanded={presets} onClick={()=>setPresets(open=>!open)}>{percent}%<ChevronUp size={11} aria-hidden="true"/></button>
-    {presets&&<div className="cv-zoom-menu" role="menu" aria-label="缩放预设" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();setPresets(false)}}}>{PRESETS.map(([label,value])=><button key={label} type="button" role="menuitem" onClick={()=>choose(value)}>{label}</button>)}</div>}</span>
+    {presets&&<div className="cv-zoom-menu" role="menu" aria-label="缩放预设" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();setPresets(false)}}}>{PRESETS.map(([label,value])=><button key={label} type="button" role="menuitem" disabled={value==='fit-selection'&&!hasSelection} title={value==='fit-selection'?(hasSelection?'缩放到选中的节点':'先选择节点'):value!=='fit'&&hasSelection?'以选中的节点为中心':undefined} onClick={()=>choose(value)}>{label}</button>)}</div>}</span>
    <button type="button" aria-label="放大画布" title="放大画布" onClick={onZoomIn}><Plus size={14}/></button>
    <span className="cv-viewport-sep" aria-hidden="true"/>
    <button type="button" aria-label="整理画布" title="按依赖从左到右整理，保留组内布局；可撤销" disabled={organizeDisabled} onClick={onOrganize}><LayoutGrid size={14}/></button>

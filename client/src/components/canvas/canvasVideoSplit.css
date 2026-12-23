@@ -172,7 +172,7 @@
   padding: 12px;
   border-radius: var(--r-md);
   border: 1px solid var(--border);
-  background: rgba(10, 10, 14, .42);
+  background: rgba(10, 10, 11, .42);
 }
 
 .cv-vs-ruler {
@@ -402,7 +402,7 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  background: rgba(10, 10, 14, .32);
+  background: rgba(10, 10, 11, .32);
 }
 
 .cv-vs-tabs {
@@ -412,7 +412,7 @@
   padding: 3px;
   border-radius: var(--r-md);
   border: 1px solid var(--border);
-  background: rgba(10, 10, 14, .36);
+  background: rgba(10, 10, 11, .36);
 }
 
 .cv-vs-tab {
@@ -667,7 +667,7 @@
   flex-wrap: wrap;
   padding: 12px 16px;
   border-top: 1px solid var(--border);
-  background: rgba(10, 10, 14, .32);
+  background: rgba(10, 10, 11, .32);
   flex-shrink: 0;
 }
 

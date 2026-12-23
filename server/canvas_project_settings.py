@@ -5,7 +5,7 @@ import tasks
 from canvas_store import CanvasError, workflow
 from provider_profiles import load_profile, ProfileError
 
-ADAPTERS = {'image': {'ark', 'cupsy'}, 'video': {'ark', 'cupsy'}, 'audio': {'cupsy'}}
+ADAPTERS = {'image': {'ark', 'cupsy'}, 'video': {'ark', 'cupsy', 'kling'}, 'audio': {'cupsy'}}
 
 
 def init_settings_db():

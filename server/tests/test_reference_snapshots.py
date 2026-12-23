@@ -206,6 +206,9 @@ def test_cupsy_audio_references_by_id_match_uploads_and_link_provider_assets(mon
     view = lambda tid: [(x['role'], x['position'], x['kind'], x['original_name'], x['mime_type'], x['sha256'], Path(x['local_path']).read_bytes())
                         for x in task_db.list_task_provider_assets(tid)]
     assert view(old.json['task_id']) == view(new.json['task_id'])
-    assert task_db.get_task(old.json['task_id'])['params'] == task_db.get_task(new.json['task_id'])['params']
+    stored = [task_db.get_task(item.json['task_id'])['params'] for item in (old, new)]
+    for params in stored:
+        params['cost_estimate'].pop('computed_at')  # each submission records its own time
+    assert stored[0] == stored[1]
     for item, media_item in zip(task_db.list_task_provider_assets(new.json['task_id']), (a, b)):
         assert os.stat(item['local_path']).st_ino == os.stat(media.media_path(media.get_media(media_item['id']))).st_ino

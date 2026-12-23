@@ -66,6 +66,15 @@ export function taskCostEcho(detail, { resultUnknown = false } = {}) {
     else if (isActiveTaskStatus(status)) notes.push('任务尚未结束')
     return { text: amount, title: `费用 ${amount} USD：${notes.join('；')}`, known: true }
   }
+  const seconds = Number(detail.result?.duration_seconds), lengthRead = Number.isFinite(seconds) && seconds > 0
+  if (snapshot?.status === 'per_minute' && status === 'succeeded' && !lengthRead)
+    return { text: '未知', title: `费用未知：${REASON_LABELS.audio_duration_unknown}；未知不代表免费`, known: false }
+  if (snapshot?.status === 'per_minute' && Number(snapshot.unit_price_per_minute) > 0) {
+    // Seed Audio is billed per minute of output, so the amount is known once the audio is ready.
+    const rate = Number(snapshot.unit_price_per_minute), done = status === 'succeeded'
+    const text = done ? taskAmount({ type: detail.type, estimate_usd: { min: rate * seconds / 60, max: rate * seconds / 60 } }) : `$${rate.toFixed(2)}/分钟`
+    return { text, title: `费用 ${text}：${done ? '按实际输出时长估算' : '按输出时长计'}，非实际扣费${resultUnknown ? '；结果未知，可能已计费' : ''}`, known: true }
+  }
   const reason = snapshot?.reason ? REASON_LABELS[snapshot.reason] || snapshot.reason : '该任务未存提交时估算'
   return { text: '未知', title: `费用未知：${reason}；未知不代表免费`, known: false }
 }

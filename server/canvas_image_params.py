@@ -28,13 +28,13 @@ def capabilities(ark_model=None):
     for provider in ('ark','cupsy'):
         modern=provider=='ark' and seedream55_capabilities.enabled(ark_model)
         size_map=app.ARK_SEEDREAM_PRO_SIZE_MAP if provider=='ark' else app.CUPSY_SEEDREAM_SIZE_MAP
-        if modern: size_map={**size_map, '1.5K':seedream55_capabilities.SIZES}
+        if modern: size_map={**size_map, **seedream55_capabilities.SIZE_MAP}
         providers[provider]={'ratios': list(size_map['1K'])+(['auto','custom'] if provider=='ark' else ['custom']),
-            'resolutions':['1K','1.5K','2K'] if modern else ['1K','2K'], 'formats':['png','jpeg'],
+            'resolutions':list(seedream55_capabilities.RESOLUTIONS) if modern else ['1K','2K'], 'formats':['png','jpeg'],
             'backgrounds':['default','auto','transparent','opaque'] if modern else ['default','transparent','opaque'] if provider=='ark' else ['default'],
             'watermark':True,
             'max_references':10,'max_reference_bytes':None,
-            'size_map':size_map, 'custom':{'multiple':16,'min_pixels':921600,'max_pixels':4624220,'min_ratio':1/16,'max_ratio':16},
+            'size_map':size_map, 'custom':{'multiple':16,'min_pixels':921600,'max_pixels':app.ARK_SEEDREAM_55_MAX_PIXELS if modern else app.ARK_SEEDREAM_PRO_MAX_PIXELS,'min_ratio':1/16,'max_ratio':16},
             'defaults':{'ratio':'1:1','resolution':'1K','output_format':'png','background':'default','watermark':False}}
     return providers
 
@@ -48,11 +48,13 @@ def normalized_saved(params, provider, effective_model=None):
     values['resolution']=values['resolution'] or '1K'
     if values['ratio'] not in spec['ratios'] or (values['ratio']!='custom' and values['resolution'] not in spec['resolutions']):
         raise store.CanvasError('已保存图像画幅或分辨率不适用于当前接口')
+    if values['ratio']=='auto' and values['resolution']=='4K':
+        raise store.CanvasError(seedream55_capabilities.AUTO_4K_ERROR)
     if values['output_format'] not in spec['formats'] or values['background'] not in spec['backgrounds']:
         raise store.CanvasError('已保存图像格式或背景不适用于当前接口')
     if values['ratio']=='custom':
         width,height=params.get('custom_width'),params.get('custom_height')
-        try: app.resolve_seedream_pro_size('custom',values['resolution'],width,height)
+        try: app.resolve_seedream_pro_size('custom',values['resolution'],width,height,seedream55=provider=='ark' and seedream55_capabilities.enabled(effective_model))
         except ValueError as error: raise store.CanvasError(str(error)) from error
         values.update(custom_width=width,custom_height=height)
         values.pop('resolution')

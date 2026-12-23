@@ -16,6 +16,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
+import { shotPlaylist } from '../../lib/canvasShots'
 import './canvasSequencePreview.css'
 
 const FOCUSABLE_SELECTOR =
@@ -63,6 +64,11 @@ export function formatSequenceTime(seconds) {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
 }
 
+export function missingNote(numbers) {
+  const shown = numbers.slice(0, 8).join('、')
+  return `镜头 ${shown}${numbers.length > 8 ? ` 等 ${numbers.length} 个` : ''} 没有可用视频，已跳过。`
+}
+
 function reorderList(ids, fromIndex, toIndex) {
   if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= ids.length || toIndex >= ids.length) {
     return ids
@@ -77,26 +83,44 @@ function reorderList(ids, fromIndex, toIndex) {
  * Pure browser read-only storyboard shot-sequence preview modal.
  * Strictly read-only: never modifies canvas documents, never edits/trims/renders/exports video.
  */
-export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose }) {
+export default function CanvasSequencePreviewModal({ nodes = [], shots = [], isGone, onClose }) {
   const dialogRef = useRef(null)
   const videoRef = useRef(null)
   const audioRef = useRef(null)
   const playIntentRef = useRef(false)
 
-  const videoNodes = useMemo(
-    () => sortNodesByCanvasPosition((nodes || []).filter(node => isUsableVideoNode(node, isGone))),
-    [nodes, isGone],
+  // CANVAS-SHOTS-20261223: a canvas with shots plays one clip per shot in shot order; clips outside every shot are
+  // listed last and start switched off. Without shots the order is still derived from the canvas positions.
+  const shotMode = shots.length > 0
+  const playlist = useMemo(
+    () => (shotMode ? shotPlaylist(shots, nodes || [], node => isUsableVideoNode(node, isGone)) : null),
+    [shotMode, shots, nodes, isGone],
   )
+  const shotByClip = useMemo(() => new Map((playlist?.clips || []).map(entry => [entry.node.id, entry])), [playlist])
+  const videoNodes = useMemo(
+    () => (playlist
+      ? [...playlist.clips.map(entry => entry.node), ...playlist.extra]
+      : sortNodesByCanvasPosition((nodes || []).filter(node => isUsableVideoNode(node, isGone)))),
+    [playlist, nodes, isGone],
+  )
+  const inDefaultPlay = node => !shotMode || shotByClip.has(node.id)
+  const clipTitle = clip => shotByClip.get(clip.id)?.shot.name?.trim() || clip.title || '未命名视频'
   const audioNodes = useMemo(
     () => sortNodesByCanvasPosition((nodes || []).filter(node => isUsableAudioNode(node, isGone))),
     [nodes, isGone],
   )
-  const videoById = useMemo(() => new Map(videoNodes.map(node => [node.id, node])), [videoNodes])
 
-  const [orderIds, setOrderIds] = useState(() => videoNodes.map(node => node.id))
-  const [enabledIds, setEnabledIds] = useState(() => new Set(videoNodes.map(node => node.id)))
+  // Order, on/off and the clip on stage are remembered per entry — the shot, or the node for a clip outside every shot —
+  // and everything shown is derived from them in the same render. A result that arrives while the preview is open, or a
+  // shot that switches to another clip, therefore never moves the stage.
+  const keyOf = node => (shotByClip.has(node.id) ? `shot:${shotByClip.get(node.id).shot.id}` : node.id)
+  const [manualOrder, setManualOrder] = useState(() => (shotMode ? null : videoNodes.map(keyOf)))
+  const [initialKeys] = useState(() => new Set(videoNodes.map(keyOf)))
+  const [enabledByKey, setEnabledByKey] = useState(() => new Map())
+  const [stage, setStage] = useState({ key: null, index: 0 })
+  // New entries: a shot plays, a clip outside every shot does not; without shots only the clips present at opening play.
+  const isEnabled = node => enabledByKey.get(keyOf(node)) ?? (shotMode ? shotByClip.has(node.id) : initialKeys.has(node.id))
   const [onlyFinalized, setOnlyFinalized] = useState(false)
-  const [currentIndex, setCurrentIndex] = useState(0)
   const [isPlaying, setIsPlaying] = useState(false)
   const [loop, setLoop] = useState(false)
   const [videoMuted, setVideoMuted] = useState(false)
@@ -111,18 +135,6 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
   const [audioVolume, setAudioVolume] = useState(0.5)
 
   playIntentRef.current = isPlaying
-
-  // Keep orderIds and enabledIds reconciled if nodes update while open.
-  useEffect(() => {
-    const liveIds = videoNodes.map(node => node.id)
-    const liveSet = new Set(liveIds)
-    setOrderIds(prev => {
-      const kept = prev.filter(id => liveSet.has(id))
-      const added = liveIds.filter(id => !kept.includes(id))
-      return [...kept, ...added]
-    })
-    setEnabledIds(prev => new Set([...prev].filter(id => liveSet.has(id))))
-  }, [videoNodes])
 
   useEffect(() => {
     if (selectedAudioId && !audioNodes.some(node => node.id === selectedAudioId)) {
@@ -141,10 +153,11 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
     }
   }, [])
 
-  const orderedClips = useMemo(
-    () => orderIds.map(id => videoById.get(id)).filter(Boolean),
-    [orderIds, videoById],
-  )
+  const orderedClips = useMemo(() => {
+    if (!manualOrder) return videoNodes
+    const byKey = new Map(videoNodes.map(node => [keyOf(node), node])), placed = new Set(manualOrder)
+    return [...manualOrder.map(key => byKey.get(key)).filter(Boolean), ...videoNodes.filter(node => !placed.has(keyOf(node)))]
+  }, [manualOrder, videoNodes])
   const finalizedCount = useMemo(
     () => orderedClips.filter(node => node.finalized === true).length,
     [orderedClips],
@@ -154,20 +167,31 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
     [orderedClips, onlyFinalized],
   )
   const activeClips = useMemo(
-    () => visibleClips.filter(node => enabledIds.has(node.id)),
-    [visibleClips, enabledIds],
+    () => visibleClips.filter(isEnabled),
+    [visibleClips, enabledByKey],
   )
 
-  const safeIndex = activeClips.length ? Math.min(currentIndex, activeClips.length - 1) : 0
+  // The entry on stage wins; only when it is gone does the position decide.
+  const stagePosition = stage.key == null ? -1 : activeClips.findIndex(node => keyOf(node) === stage.key)
+  const safeIndex = stagePosition >= 0 ? stagePosition : activeClips.length ? Math.min(stage.index, activeClips.length - 1) : 0
   const currentClip = activeClips[safeIndex] || null
+  const currentKey = currentClip ? keyOf(currentClip) : null
+  const goTo = index => setStage({ key: activeClips[index] ? keyOf(activeClips[index]) : null, index })
   const selectedAudioNode = useMemo(
     () => audioNodes.find(node => node.id === selectedAudioId) || null,
     [audioNodes, selectedAudioId],
   )
 
   useEffect(() => {
-    if (safeIndex !== currentIndex) setCurrentIndex(safeIndex)
-  }, [safeIndex, currentIndex])
+    if (stage.key !== currentKey || stage.index !== safeIndex) setStage({ key: currentKey, index: safeIndex })
+  }, [stage, currentKey, safeIndex])
+
+  // Clips that arrive after the order was fixed are appended in the order they arrive.
+  useEffect(() => {
+    if (!manualOrder) return
+    const keys = orderedClips.map(keyOf)
+    if (keys.length !== manualOrder.length || keys.some((key, index) => key !== manualOrder[index])) setManualOrder(keys)
+  }, [orderedClips, manualOrder])
 
   useEffect(() => {
     if (!currentClip && isPlaying) setIsPlaying(false)
@@ -233,7 +257,7 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
       videoEl &&
       (videoEl.ended || (Number.isFinite(videoEl.duration) && videoEl.duration > 0 && videoEl.currentTime >= videoEl.duration - 0.05))
     if (atLastEnd) {
-      setCurrentIndex(0)
+      goTo(0)
       if (videoEl) videoEl.currentTime = 0
       if (audioEl) audioEl.currentTime = 0
     } else if (safeIndex === 0 && videoEl && videoEl.currentTime < 0.05 && audioEl) {
@@ -245,7 +269,7 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
   function jumpToShot(index) {
     if (!activeClips.length) return
     const clamped = Math.max(0, Math.min(activeClips.length - 1, index))
-    setCurrentIndex(clamped)
+    goTo(clamped)
     setVideoTime(0)
     if (clamped === safeIndex && videoRef.current) {
       videoRef.current.currentTime = 0
@@ -272,7 +296,7 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
       return
     }
     if (safeIndex < activeClips.length - 1) {
-      setCurrentIndex(safeIndex + 1)
+      goTo(safeIndex + 1)
       setVideoTime(0)
       return
     }
@@ -283,7 +307,7 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
         videoRef.current.play().catch(() => {})
         if (audioRef.current && selectedAudioNode) audioRef.current.play().catch(() => {})
       } else {
-        setCurrentIndex(0)
+        goTo(0)
         setVideoTime(0)
       }
       return
@@ -292,76 +316,44 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
     audioRef.current?.pause()
   }
 
-  function toggleClipEnabled(nodeId) {
-    const activeId = currentClip?.id || null
-    setEnabledIds(prev => {
-      const next = new Set(prev)
-      if (next.has(nodeId)) next.delete(nodeId)
-      else next.add(nodeId)
-      const nextActive = visibleClips.filter(node => next.has(node.id))
-      const nextIdx = activeId ? nextActive.findIndex(node => node.id === activeId) : -1
-      setCurrentIndex(nextIdx >= 0 ? nextIdx : 0)
-      return next
-    })
+  function toggleClipEnabled(clip) {
+    const key = keyOf(clip), next = !isEnabled(clip)
+    setEnabledByKey(prev => new Map(prev).set(key, next))
+    // Switching off the clip on stage (or switching on the first one) starts again from the top.
+    if (!currentClip || (!next && key === currentKey)) setStage({ key: null, index: 0 })
   }
 
   function toggleOnlyFinalized() {
     const next = !onlyFinalized
     setOnlyFinalized(next)
     setIsPlaying(false)
-    setCurrentIndex(0)
-    if (next) {
-      setEnabledIds(prev => {
-        const finalizedIds = orderedClips.filter(n => n.finalized === true).map(n => n.id)
-        const kept = finalizedIds.filter(id => prev.has(id))
-        return new Set(kept.length ? kept : finalizedIds)
-      })
-    } else {
-      setEnabledIds(new Set(orderedClips.map(n => n.id)))
+    setStage({ key: null, index: 0 })
+    if (!next) {
+      setEnabledByKey(new Map(shotMode ? [] : orderedClips.map(clip => [keyOf(clip), true])))
+      return
     }
+    const finals = orderedClips.filter(clip => clip.finalized === true)
+    const kept = finals.filter(isEnabled), shotFinals = finals.filter(inDefaultPlay)
+    const playing = new Set((kept.length ? kept : shotFinals.length ? shotFinals : finals).map(keyOf))
+    // A shot without a finalized clip is hidden for now and plays by default once it gets one.
+    setEnabledByKey(new Map((shotMode ? finals : orderedClips).map(clip => [keyOf(clip), playing.has(keyOf(clip))])))
   }
 
-  function moveClipBy(nodeId, delta) {
-    const activeId = currentClip?.id || null
-    const visibleIds = visibleClips.map(node => node.id)
-    const visIdx = visibleIds.indexOf(nodeId)
-    const targetVisIdx = visIdx + delta
-    if (visIdx < 0 || targetVisIdx < 0 || targetVisIdx >= visibleIds.length) return
-    const targetId = visibleIds[targetVisIdx]
-    const fromFull = orderIds.indexOf(nodeId)
-    const toFull = orderIds.indexOf(targetId)
-    if (fromFull < 0 || toFull < 0) return
-    const nextOrder = reorderList(orderIds, fromFull, toFull)
-    setOrderIds(nextOrder)
-    if (activeId) {
-      const nextVisible = (onlyFinalized
-        ? nextOrder.map(id => videoById.get(id)).filter(n => n && n.finalized === true)
-        : nextOrder.map(id => videoById.get(id)).filter(Boolean))
-      const nextActive = nextVisible.filter(n => enabledIds.has(n.id))
-      const idx = nextActive.findIndex(n => n.id === activeId)
-      if (idx >= 0) setCurrentIndex(idx)
-    }
+  function moveClip(clip, target) {
+    if (!clip || !target) return
+    const keys = orderedClips.map(keyOf)
+    setManualOrder(reorderList(keys, keys.indexOf(keyOf(clip)), keys.indexOf(keyOf(target))))
   }
 
-  function handleDropOnClip(targetId) {
-    const sourceId = dragId
+  function moveClipBy(clip, delta) {
+    moveClip(clip, visibleClips[visibleClips.indexOf(clip) + delta])
+  }
+
+  function handleDropOnClip(target) {
+    const source = orderedClips.find(clip => clip.id === dragId)
     setDragId(null)
     setDragOverId(null)
-    if (!sourceId || sourceId === targetId) return
-    const fromIdx = orderIds.indexOf(sourceId)
-    const toIdx = orderIds.indexOf(targetId)
-    if (fromIdx < 0 || toIdx < 0) return
-    const activeId = currentClip?.id || null
-    const nextOrder = reorderList(orderIds, fromIdx, toIdx)
-    setOrderIds(nextOrder)
-    if (activeId) {
-      const nextVisible = (onlyFinalized
-        ? nextOrder.map(id => videoById.get(id)).filter(n => n && n.finalized === true)
-        : nextOrder.map(id => videoById.get(id)).filter(Boolean))
-      const nextActive = nextVisible.filter(n => enabledIds.has(n.id))
-      const idx = nextActive.findIndex(n => n.id === activeId)
-      if (idx >= 0) setCurrentIndex(idx)
-    }
+    if (source !== target) moveClip(source, target)
   }
 
   function handleKeyDown(event) {
@@ -406,7 +398,9 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
   }
 
   const shotStatusText = currentClip
-    ? `第 ${safeIndex + 1} / ${activeClips.length} 镜 · ${currentClip.title || '未命名视频'}`
+    ? shotMode
+      ? `${shotByClip.has(currentClip.id) ? `镜头 ${shotByClip.get(currentClip.id).number}` : '未编号'} · ${clipTitle(currentClip)}（${safeIndex + 1} / ${activeClips.length}）`
+      : `第 ${safeIndex + 1} / ${activeClips.length} 镜 · ${currentClip.title || '未命名视频'}`
     : videoNodes.length === 0
       ? '暂无可用视频镜头'
       : '未勾选任何可播镜头'
@@ -517,11 +511,11 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
                     role="listitem"
                     className={`cv-seq-pill ${idx === safeIndex ? 'is-active' : ''}`}
                     aria-current={idx === safeIndex ? 'true' : undefined}
-                    title={`跳转到第 ${idx + 1} 镜：${clip.title || '未命名视频'}`}
+                    title={shotMode ? `跳转到${shotByClip.has(clip.id) ? `镜头 ${shotByClip.get(clip.id).number}` : '未编号视频'}：${clipTitle(clip)}` : `跳转到第 ${idx + 1} 镜：${clip.title || '未命名视频'}`}
                     onClick={() => jumpToShot(idx)}
                   >
-                    <span className="cv-seq-pill-idx">{idx + 1}</span>
-                    <span className="cv-seq-pill-name">{clip.title || '未命名视频'}</span>
+                    <span className="cv-seq-pill-idx">{shotMode ? shotByClip.get(clip.id)?.number ?? '–' : idx + 1}</span>
+                    <span className="cv-seq-pill-name">{clipTitle(clip)}</span>
                   </button>
                 ))}
               </div>
@@ -683,12 +677,18 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
               </button>
             </div>
 
+            {shotMode && (
+              <p className="cv-seq-shot-note" data-testid="sequence-shot-note">
+                {playlist.missing.length > 0 && <strong>{missingNote(playlist.missing)}</strong>}
+                按「镜头」列表的顺序，每个镜头放一段。此处的调整只影响本次试看。
+              </p>
+            )}
             {visibleClips.length === 0 ? (
               <p className="cv-seq-playlist-empty">暂无可排列的视频镜头</p>
             ) : (
               <ul className="cv-seq-playlist" data-testid="sequence-playlist">
                 {visibleClips.map((clip, visIdx) => {
-                  const checked = enabledIds.has(clip.id)
+                  const checked = isEnabled(clip)
                   const activePos = activeClips.findIndex(item => item.id === clip.id)
                   const isCurrent = currentClip?.id === clip.id
                   return (
@@ -711,7 +711,7 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
                       }}
                       onDrop={event => {
                         event.preventDefault()
-                        handleDropOnClip(clip.id)
+                        handleDropOnClip(clip)
                       }}
                       onDragEnd={() => {
                         setDragId(null)
@@ -725,7 +725,7 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
                         type="checkbox"
                         checked={checked}
                         aria-label={`包含镜头 ${clip.title || clip.id}`}
-                        onChange={() => toggleClipEnabled(clip.id)}
+                        onChange={() => toggleClipEnabled(clip)}
                       />
                       <button
                         type="button"
@@ -735,10 +735,11 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
                           if (activePos >= 0) jumpToShot(activePos)
                         }}
                       >
-                        <span className="cv-seq-item-num">{activePos >= 0 ? `#${activePos + 1}` : '—'}</span>
-                        <span className="cv-seq-item-title" title={clip.title || '未命名视频'}>
-                          {clip.title || '未命名视频'}
+                        <span className="cv-seq-item-num">{shotMode ? shotByClip.get(clip.id)?.number ?? '–' : activePos >= 0 ? `#${activePos + 1}` : '—'}</span>
+                        <span className="cv-seq-item-title" title={clipTitle(clip)}>
+                          {clipTitle(clip)}
                         </span>
+                        {shotMode && !shotByClip.has(clip.id) && <span className="cv-seq-extra-tag">未编号</span>}
                         {clip.finalized === true && <span className="cv-seq-final-tag">定稿</span>}
                       </button>
                       <div className="cv-seq-item-move">
@@ -748,7 +749,7 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
                           aria-label={`上移镜头 ${clip.title || clip.id}`}
                           title="上移"
                           disabled={visIdx === 0}
-                          onClick={() => moveClipBy(clip.id, -1)}
+                          onClick={() => moveClipBy(clip, -1)}
                         >
                           <ArrowUp size={13} aria-hidden="true" />
                         </button>
@@ -758,7 +759,7 @@ export default function CanvasSequencePreviewModal({ nodes = [], isGone, onClose
                           aria-label={`下移镜头 ${clip.title || clip.id}`}
                           title="下移"
                           disabled={visIdx === visibleClips.length - 1}
-                          onClick={() => moveClipBy(clip.id, 1)}
+                          onClick={() => moveClipBy(clip, 1)}
                         >
                           <ArrowDown size={13} aria-hidden="true" />
                         </button>

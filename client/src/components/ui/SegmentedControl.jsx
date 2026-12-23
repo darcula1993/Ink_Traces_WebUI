@@ -1,8 +1,10 @@
 import React from 'react'
+import useSlidingIndicator from './slidingIndicator.js'
 
 export default function SegmentedControl({ value, options, onChange, label, className = '' }) {
+  const slide = useSlidingIndicator()
   return (
-    <div className={`liquid-segmented inline-flex p-0.5 ${className}`.trim()} role="group" aria-label={label}>
+    <div ref={slide} className={`liquid-segmented inline-flex p-0.5 ${className}`.trim()} role="group" aria-label={label}>
       {options.map(({ value: optionValue, label: optionLabel, icon: Icon }) => {
         const active = value === optionValue
         return (

@@ -231,9 +231,9 @@ export default function MobileResultDetail({
     if (busy || !item?.taskId) return
     setBusy(true)
     try {
-      await axios.delete(`/api/tasks/${item.taskId}`)
+      const { data } = await axios.delete(`/api/tasks/${item.taskId}`)
       announceMediaStatusChange()
-      onTrashed?.(item.taskId)
+      onTrashed?.(item.taskId, data?.provider_notice)
       onClose?.()
     } catch (requestError) {
       say(requestError.response?.data?.error || '移到回收站失败')

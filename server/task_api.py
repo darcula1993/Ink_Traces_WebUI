@@ -9,7 +9,7 @@ import gen_results
 import storage
 import task_duration_stats
 import tasks as task_db
-from request_utils import as_bool, positive_id
+from request_utils import BROKEN_TEXT, as_bool, encodable, positive_id
 from task_public import public_task, public_tasks
 from task_media import (
     _task_download_name, _task_png_text_entries, _task_output_asset,
@@ -408,6 +408,8 @@ def api_create_favorite_group():
     color = str(data.get('color') or 'green').strip().lower()
     if not name or len(name) > 40:
         return jsonify({'success': False, 'error': '分组名称长度必须为 1-40 个字符'}), 400
+    if not encodable(name):
+        return jsonify({'success': False, 'error': f'分组名称{BROKEN_TEXT}'}), 400
     if color not in FAVORITE_GROUP_COLORS:
         return jsonify({'success': False, 'error': '未知分组颜色'}), 400
     try:
@@ -430,6 +432,8 @@ def api_update_favorite_group(group_id):
         name = str(data.get('name') or '').strip()
         if not name or len(name) > 40:
             return jsonify({'success': False, 'error': '分组名称长度必须为 1-40 个字符'}), 400
+        if not encodable(name):
+            return jsonify({'success': False, 'error': f'分组名称{BROKEN_TEXT}'}), 400
     if 'color' in data:
         color = str(data.get('color') or '').strip().lower()
         if color not in FAVORITE_GROUP_COLORS:
@@ -501,6 +505,23 @@ def api_bulk_favorite_groups():
     return jsonify({'success': True, 'updated': len(updated), 'updated_ids': updated})
 
 
+def _trash_tasks(task_ids, task_type=None):
+    """Move to trash; Ark videos still in flight are also withdrawn at BytePlus."""
+    active = {}
+    for task_id in task_ids:
+        task = task_db.get_task(task_id)
+        if task and task_db.is_ark_video(task) and task.get('external_task_id') \
+                and task['status'] not in (*task_db.TERMINAL_TASK_STATUSES, 'cancel_requested'):
+            active[task_id] = task
+    moved = task_db.move_tasks_to_trash(task_ids, task_type=task_type)
+    notices = []
+    if active:
+        import app as application
+        found = application.cancel_ark_videos([task_id for task_id in moved if task_id in active])
+        notices = [f'任务 #{task_id}：{notice}' for task_id, notice in found.items()]
+    return moved, {'provider_notice': '；'.join(notices)} if notices else {}
+
+
 @task_api.route('/api/tasks/bulk-delete', methods=['POST'])
 @task_api.route('/api/tasks/batch/delete', methods=['POST'])
 def api_bulk_delete_tasks():
@@ -513,7 +534,7 @@ def api_bulk_delete_tasks():
         return type_error
     permanent = bool(data.get('permanent', False))
     if not permanent:
-        moved_ids = task_db.move_tasks_to_trash(task_ids, task_type=effective_type)
+        moved_ids, notice = _trash_tasks(task_ids, effective_type)
         missing_ids = [task_id for task_id in task_ids if task_id not in moved_ids]
         return jsonify({
             'success': True,
@@ -522,6 +543,7 @@ def api_bulk_delete_tasks():
             'deleted_ids': moved_ids,
             'trashed_ids': moved_ids,
             'missing_ids': missing_ids,
+            **notice,
         })
 
     # GEN-RESULT-LIFECYCLE-20261119: the tasks' 生成历史 results are deleted with them.
@@ -648,8 +670,8 @@ def api_delete_task(task_id):
         if task_id not in result['deleted_ids']:
             return jsonify({'success': False, 'error': '任务不存在'}), 404
         return jsonify({'success': True, 'permanent': True, 'media_deleted': len(result['media_deleted_ids'])})
-    moved = task_db.move_tasks_to_trash([task_id])
-    return jsonify({'success': True, 'trashed': bool(moved)})
+    moved, notice = _trash_tasks([task_id])
+    return jsonify({'success': True, 'trashed': bool(moved), **notice})
 
 
 @task_api.route('/api/tasks/<int:task_id>/restore', methods=['POST'])
@@ -761,8 +783,8 @@ def api_bulk_download_tasks():
 def api_clear_tasks():
     """Move all visible tasks to trash; permanent removal stays explicit."""
     tasks, _ = task_db.list_tasks(limit=None)
-    moved = task_db.move_tasks_to_trash([task['id'] for task in tasks])
-    return jsonify({'success': True, 'deleted': len(moved), 'trashed': len(moved)})
+    moved, notice = _trash_tasks([task['id'] for task in tasks])
+    return jsonify({'success': True, 'deleted': len(moved), 'trashed': len(moved), **notice})
 
 
 def _result_deleted_response():

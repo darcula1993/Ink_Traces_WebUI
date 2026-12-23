@@ -11,7 +11,7 @@
 .ui-select-option{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);padding:6px 10px;border-radius:var(--r-sm);cursor:pointer;white-space:nowrap}
 .ui-select-option > span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ui-select-option[data-active=true]{background:var(--state-hover-solid)}
-.ui-select-option[aria-selected=true]{color:var(--state-selected-text);background:var(--state-selected-bg);box-shadow:var(--state-selected-inset),inset var(--state-selected-indicator-w) 0 0 var(--state-selected-indicator);font-weight:500}
+.ui-select-option[aria-selected=true]{color:var(--state-selected-text);background:var(--state-selected-row);box-shadow:var(--state-selected-inset);font-weight:500}
 .ui-select-option[aria-disabled=true]{opacity:.45;cursor:default}
 @media (max-width: 767px) {
   .ui-select .ui-select-trigger { min-height: var(--touch-target); padding: 7px 12px; font-size: 16px; }

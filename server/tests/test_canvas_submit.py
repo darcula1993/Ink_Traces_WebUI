@@ -85,7 +85,7 @@ def test_capabilities_port_matches_browser_shape():
         {'id': 'v' * 32, 'kind': 'video', 'adapter': 'cupsy', 'name': 'V', 'enabled': True, 'has_api_key': True, 'is_default': True,
          'revision': 2, 'settings': {}}])['video'][0]
     assert video_profile['model'] == 'seedance-2.5' and video_profile['name'] == 'V · 默认'
-    assert [m['id'] for m in video_profile['models']] == ['seedance-2.5', 'seedance-2.5-moderated']
+    assert [m['id'] for m in video_profile['models']] == ['seedance-2.5', 'seedance-2.5-moderated', 'seedance-2.6']
 
 
 def test_js_value_semantics():

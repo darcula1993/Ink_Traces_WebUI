@@ -4,7 +4,7 @@ import TextToImage from './components/TextToImage'
 const ImageToImage = lazyPanel(() => import('./components/ImageToImage'))
 import ImageOutputControls from './components/image-parameters/ImageOutputControls'
 import useImageDimensionDraft from './components/image-parameters/useImageDimensionDraft'
-import {imageCapabilities,imageTabParams,imageTabPatch,imageParameterIssues,imageRequestFields,imageSizePatch,imageSizeSummary as getImageSizeSummary,isSeedream55,sanitizeImageTabForProvider} from './lib/imageGenerationRules'
+import {imageCapabilities,imageResolutionOptions,imageTabParams,imageTabPatch,imageParameterIssues,imageRequestFields,imageSizePatch,imageSizeSummary as getImageSizeSummary,isSeedream55,sanitizeImageTabForProvider} from './lib/imageGenerationRules'
 const PromptCollection = lazyPanel(() => import('./components/PromptCollection'))
 import TaskGallery from './components/TaskGallery'
 import GlobalTaskCenter from './components/GlobalTaskCenter'
@@ -21,6 +21,8 @@ import SortableReferenceItem, { moveArrayItem } from './components/SortableRefer
 import IconButton from './components/ui/IconButton'
 import BrandMark from './components/ui/BrandMark'
 import SegmentedControl from './components/ui/SegmentedControl'
+import useSlidingIndicator from './components/ui/slidingIndicator.js'
+import { usePageEnter } from './lib/useArrivals.js'
 import BottomSheet from './components/ui/BottomSheet'
 import askConfirm from './components/ui/askConfirm'
 import MobileBottomNav from './components/mobile/MobileBottomNav'
@@ -53,17 +55,18 @@ import {
   resolveMobileToolTabAfterSubmit,
 } from './components/mobile/mobileShellHelpers.js'
 import useViewportMode from './lib/useViewportMode'
+import useReferenceVideoDurations from './components/canvas/useReferenceVideoDurations'
 import { RatioGlyph, imageRatioPrefix, PanelHeader, PanelSection, PanelField, PanelToggle, CollapsibleAdvanced, CostEstimateFooter } from './components/properties/PropertiesPrimitives'
 import { motion, AnimatePresence } from 'framer-motion'
 import ReactDOM from 'react-dom'
 import { Play, Settings, Cpu, Grid3X3, X, Maximize2, Save, ImageDown, Film, LogOut, Check, Image as ImageIcon, Images, Library, ListTodo, Plus, AudioLines, CircleAlert, AlertTriangle, FileSearch, Layers3, Plug, Clock3, Mic, Music, SlidersHorizontal, Volume2, VolumeX, Subtitles, AtSign } from 'lucide-react'
-import {videoCapabilities as getVideoCapabilities,videoDurations,videoRatio,videoRatioLabel,videoResolutionLabel,videoOutputFormatLabel,videoOutputSummary,videoAdaptiveRatioGuardrail,videoTaskTypeChangePatch,videoParameterError,normalizeVideoTaskType,VIDEO_RATIOS,VIDEO_AUTO_DURATION} from './lib/videoGenerationRules.js'
-import { estimateBytePlusVideoCost, estimateImageParamsCost, formatUsdEstimate, formatWanTokens, IMAGE_PRICING } from './lib/byteplusPricing'
+import {videoCapabilities as getVideoCapabilities,videoDurations,videoRatio,videoRatioLabel,videoResolutionLabel,videoOutputFormatLabel,videoOutputSummary,videoAdaptiveRatioGuardrail,videoTaskTypeChangePatch,videoParameterError,videoReferenceDurationError,normalizeVideoTaskType,VIDEO_RATIOS,VIDEO_AUTO_DURATION,isKlingModel,KLING_NOTE,fallbackVideoResolution,videoResolutionOptions,videoPromptError} from './lib/videoGenerationRules.js'
+import { estimateBytePlusVideoCost, estimateImageParamsCost, formatUsdEstimate, IMAGE_PRICING, videoEstimateBasis, estimateSeedAudioCost, describeAudioEstimate } from './lib/byteplusPricing'
 import { persistWorkspaceBlob, useWorkspaceObjectUrls, useWorkspaceState, workspaceImageFields } from './lib/useWorkspaceState'
 import { initialTabMode, readTabMode, writeTabMode } from './lib/canvasLastLocation'
 import { readCanvasUrlRoute } from './lib/canvasUrlRoute.js'
 import {
-  SEEDANCE_20, SEEDANCE_25, SEEDANCE_25_MODERATED, CUPSY_VIDEO_MODELS,
+  SEEDANCE_20, SEEDANCE_25, SEEDANCE_25_MODERATED, SEEDANCE_26, KLING_45, CUPSY_VIDEO_MODELS, videoModelOptions, videoModelLabel,
   SEED_AUDIO_10, SEED_AUDIO_15, CUPSY_AUDIO_MODEL, CUPSY_AUDIO_MODELS,
   AUDIO_OUTPUT_FORMATS, AUDIO_SAMPLE_RATES, AUDIO_SPEAKERS, AUDIO_SUBTITLE_FORMATS,
   VIDEO_MODEL_CAPABILITIES, audioModelLabel, effectiveAudioModel, audioCapabilities,
@@ -97,6 +100,8 @@ const CanvasStudio = React.lazy(() => import('./components/canvas/CanvasStudio')
 const ProviderSettings = React.lazy(() => import('./components/providers/ProviderSettings'))
 
 const IMAGE_TOOL_ADVANCED_KEY = 'ink-traces.tool.image-advanced.v1'
+// Left to right as in the header, so a page enters from the side its tab is on.
+const MODE_ORDER = ['canvas', 'image', 'layer', 'video', 'audio', 'tasks', 'library', 'me']
 const VIDEO_TOOL_ADVANCED_KEY = 'ink-traces.tool.video-advanced.v1'
 const AUDIO_TOOL_ADVANCED_KEY = 'ink-traces.tool.audio-advanced.v1'
 function ImageToolAdvanced(props) {
@@ -108,6 +113,7 @@ function ImageToolAdvanced(props) {
 // Enter/Space 才切换模式（切模式会触发画布离开守卫，不随方向键自动激活）。
 function HeaderModeSwitch({ value, options, onChange, label, className = '' }) {
   const buttonRefs = useRef([])
+  const slide = useSlidingIndicator()
   const activeIndex = Math.max(0, options.findIndex(option => option.value === value))
   const [focusIndex, setFocusIndex] = useState(activeIndex)
   useEffect(() => { setFocusIndex(activeIndex) }, [activeIndex])
@@ -125,6 +131,7 @@ function HeaderModeSwitch({ value, options, onChange, label, className = '' }) {
   }
   return (
     <div
+      ref={slide}
       className={`liquid-segmented inline-flex p-0.5 ${className}`.trim()}
       role="group"
       aria-label={label}
@@ -160,6 +167,7 @@ function HeaderModeSwitch({ value, options, onChange, label, className = '' }) {
 // 手机/平板走 MobileToolShell 卡内唯一「生成」。接口不可用时按钮旁给「前往接口管理」直达入口。
 // docked: false = prompt pane bottom; true = desktop inspector footer
 // (UI-W2-FOLLOWUPS: cost + generate together at the bottom of the params area, like desktop).
+// 桌面右栏「接口」下方已写明接口不可用的原因，此处只留「前往接口管理」，不再重复同一句。
 function StandaloneGenerateActions({ kind, label, alert, onGenerate, disabled, title, providerUnavailable, onOpenProviders, docked }) {
   return (
     <div
@@ -168,7 +176,7 @@ function StandaloneGenerateActions({ kind, label, alert, onGenerate, disabled, t
         ? 'pf-panel-footer inspector-generate-actions !border-t-0 !shadow-none px-4 pb-3 pt-1'
         : 'prompt-actions p-3 border-t border-line z-10'}
     >
-      {alert}
+      {!(docked && providerUnavailable) && alert}
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -192,6 +200,11 @@ function StandaloneGenerateActions({ kind, label, alert, onGenerate, disabled, t
       </div>
     </div>
   )
+}
+
+function cupsyVideoModel(current, preferred) {
+  if (CUPSY_VIDEO_MODELS.includes(current)) return current
+  return CUPSY_VIDEO_MODELS.includes(preferred) ? preferred : SEEDANCE_25
 }
 
 function App({ onLogout }) {
@@ -312,6 +325,8 @@ function App({ onLogout }) {
   // decides where a fresh tab lands: a new tab always opens the canvas (user decision 11-14);
   // a reload keeps this tab's own tool.
   const [, setServerAppMode] = useWorkspaceState('appMode', 'canvas')
+  const mainRef = useRef(null)
+  usePageEnter(mainRef, appMode, MODE_ORDER, !isDesktop)
   const setAppMode = useCallback(mode => { setTabAppMode(mode); writeTabMode(mode); setServerAppMode(mode) }, [setServerAppMode])
   const canvasBeforeLeave = useRef(null), modeSwitchPending = useRef(false)
   async function changeAppMode(mode) {
@@ -456,6 +471,7 @@ function App({ onLogout }) {
   const audioImageRefs = audioReferencesList.filter(item => item.kind === 'image')
   const audioVideoRefs = audioReferencesList.filter(item => item.kind === 'video')
   const audioTrackRefs = audioReferencesList.filter(item => item.kind === 'audio')
+  const audioVideoTimed = useReferenceVideoDurations(appMode === 'audio' ? audioVideoRefs.filter(item => item.url && !item.uploading) : [])
   const audioSpeakerBlocked = normalizedAudioRefMode === 'image'
   const audioValidationIssue = canvasAudioIssue(
     {
@@ -472,12 +488,16 @@ function App({ onLogout }) {
   const audioPromptTooLong = audioForm.prompt.length > audioCaps.maxPromptChars
   const audioParamError = audioValidationIssue || (audioPromptTooLong ? `音频提示词不能超过 ${audioCaps.maxPromptChars} 个字符` : '')
   const effectiveVideoModel = activeVideoProvider === 'cupsy'
-    ? (CUPSY_VIDEO_MODELS.includes(activeTab.model) ? activeTab.model : SEEDANCE_25)
+    ? cupsyVideoModel(activeTab.model, activeVideoOption?.model)
+    : activeVideoProvider === 'kling' ? KLING_45
     : activeTab.model === SEEDANCE_25 ? SEEDANCE_25 : SEEDANCE_20
-  const isSeedance25 = CUPSY_VIDEO_MODELS.includes(effectiveVideoModel)
+  const isSeedance20 = effectiveVideoModel === SEEDANCE_20
+  const isSeedance26 = effectiveVideoModel === SEEDANCE_26
+  const isKling = isKlingModel(effectiveVideoModel)
   const videoCapabilities = getVideoCapabilities(effectiveVideoModel, activeVideoProvider)
   const videoAllowedFormats = videoCapabilities?.outputFormats || ['mp4']
-  const effectiveVideoResolution = videoCapabilities?.resolutions?.includes(activeTab.resolution) ? activeTab.resolution : '720p'
+  const videoResolutionChoices = videoResolutionOptions(videoCapabilities?.resolutions, isSeedance20 && activeTab.fast)
+  const effectiveVideoResolution = videoResolutionChoices.includes(activeTab.resolution) ? activeTab.resolution : fallbackVideoResolution(effectiveVideoModel)
   const effectiveVideoOutputFormat = videoAllowedFormats.includes(activeTab.outputFormat) ? activeTab.outputFormat : 'mp4'
   const videoDurationOptions = videoDurations(effectiveVideoModel).filter(value=>value!==VIDEO_AUTO_DURATION)
   const hasReadyReferenceVideo = activeTab.refVideos.some(video => video.url && !video.uploading)
@@ -495,24 +515,29 @@ function App({ onLogout }) {
     prompt: activeTab.prompt,
   })
 
+  // Kling only takes a first and last frame; also covers a tab that lands on it as the default interface.
+  useEffect(() => {
+    if (isKling && activeTab.mode !== 'keyframe') updateTab(activeTab.id, { mode: 'keyframe' })
+  }, [activeTab.id, activeTab.mode, isKling, updateTab])
+
   const handleVideoModelChange = useCallback((model) => {
-    const nextModel = activeVideoProvider === 'cupsy'
-      ? (model === SEEDANCE_25_MODERATED ? SEEDANCE_25_MODERATED : SEEDANCE_25)
+    const nextModel = activeVideoProvider === 'kling' ? KLING_45 : activeVideoProvider === 'cupsy'
+      ? (CUPSY_VIDEO_MODELS.includes(model) ? model : SEEDANCE_25)
       : model === SEEDANCE_25 ? SEEDANCE_25 : SEEDANCE_20
     updateTab(activeTab.id, tab => {
       const capabilities = getVideoCapabilities(nextModel, activeVideoProvider)
-      const nextIsSeedance25 = CUPSY_VIDEO_MODELS.includes(nextModel)
+      const supportsAdaptiveFrames = CUPSY_VIDEO_MODELS.includes(nextModel)
       const duration = activeVideoProvider === 'cupsy'
         ? tab.duration === -1
           ? -1
           : Math.max(capabilities.minDuration, Math.min(capabilities.maxDuration, tab.duration))
-        : nextIsSeedance25 ? -1
+        : supportsAdaptiveFrames ? -1
         : tab.duration !== -1 && tab.duration > capabilities.maxDuration
           ? capabilities.maxDuration
           : tab.duration
       const resolution = capabilities.resolutions.includes(tab.resolution) ? tab.resolution : '720p'
       const allowedFormats = capabilities.outputFormats || ['mp4']
-      const ratio = nextIsSeedance25
+      const ratio = supportsAdaptiveFrames
         && tab.mode === 'keyframe'
         && (tab.firstFrame || tab.lastFrame)
         ? 'adaptive'
@@ -522,7 +547,7 @@ function App({ onLogout }) {
         duration,
         resolution,
         ratio,
-        fast: nextIsSeedance25 ? false : tab.fast,
+        fast: supportsAdaptiveFrames ? false : tab.fast,
         outputFormat: allowedFormats.includes(tab.outputFormat) ? tab.outputFormat : 'mp4',
       }
     })
@@ -535,11 +560,11 @@ function App({ onLogout }) {
     const selection = selectionFromOption(option)
     const nextFastAvailable = isVideoFastAvailable(option, toolRawProviders.video, toolRawProviders.saved?.profiles)
     updateTab(activeTab.id, tab => {
-      const nextModel = provider === 'cupsy'
-        ? (CUPSY_VIDEO_MODELS.includes(tab.model) ? tab.model : SEEDANCE_25)
+      const nextModel = provider === 'kling' ? KLING_45 : provider === 'cupsy'
+        ? (option.model === SEEDANCE_26 ? SEEDANCE_26 : cupsyVideoModel(tab.model, option.model))
         : (tab.model === SEEDANCE_20 ? SEEDANCE_20 : SEEDANCE_25)
       const nextCaps = getVideoCapabilities(nextModel, provider)
-      const nextResolution = nextCaps?.resolutions?.includes(tab.resolution) ? tab.resolution : '720p'
+      const nextResolution = nextCaps?.resolutions?.includes(tab.resolution) ? tab.resolution : fallbackVideoResolution(nextModel)
       const nextOutputFormat = (nextCaps?.outputFormats || ['mp4']).includes(tab.outputFormat) ? tab.outputFormat : 'mp4'
       const nextDuration = tab.duration === -1
         ? -1
@@ -557,6 +582,19 @@ function App({ onLogout }) {
           outputFormat: nextOutputFormat,
           returnLastFrame: false,
           omniReferenceTaskType: normalizeVideoTaskType(tab.omniReferenceTaskType),
+        }
+      }
+      if (provider === 'kling') {
+        return {
+          provider,
+          providerSelection: selection,
+          model: nextModel,
+          mode: 'keyframe',
+          duration: nextDuration,
+          resolution: nextResolution,
+          outputFormat: nextOutputFormat,
+          fast: false,
+          returnLastFrame: false,
         }
       }
       return {
@@ -656,6 +694,7 @@ function App({ onLogout }) {
     if(role==='reference'||role==='ref')return 'reference'
     return null
   }
+  const videoModeForRole=role=>isKling||role==='first_frame'||role==='last_frame'?'keyframe':role==='reference'?'reference':activeTab.mode
   // targetMode lets the task/library/result pages check a result against another creation page's limits before switching to it.
   // videoRole ('first_frame' | 'firstFrame' | 'last_frame' | 'lastFrame' | 'reference' | 'ref') allows cross-type reference handoffs.
   function validateLibraryReferences(items,targetMode=appMode,rawVideoRole=null){
@@ -684,9 +723,7 @@ function App({ onLogout }) {
       }
       return null
     }
-    const effectiveVideoMode = (videoRole === 'first_frame' || videoRole === 'last_frame')
-      ? 'keyframe'
-      : (videoRole === 'reference' ? 'reference' : activeTab.mode)
+    const effectiveVideoMode = videoModeForRole(videoRole)
     if(effectiveVideoMode==='keyframe')return counts.video||counts.audio?'首尾帧仅支持图片':counts.image+Number(!!activeTab.firstFrame)+Number(!!activeTab.lastFrame)>2?'首尾帧最多两张图片，请先移除已有参考':null
     const caps=getVideoCapabilities(effectiveVideoModel,activeVideoProvider);if(!caps)return '当前模型能力未知，请先选择视频模型';return counts.image+activeTab.refImages.length>caps.maxRefImages||counts.video+activeTab.refVideos.length>caps.maxRefVideos||counts.audio+activeTab.refAudios.length>caps.maxRefAudios?'参考数量超过当前模型上限':null
   }
@@ -794,7 +831,7 @@ function App({ onLogout }) {
       setShowCupsyAssets(false)
       return
     }
-    const effectiveVideoMode=(videoRole==='first_frame'||videoRole==='last_frame')?'keyframe':(videoRole==='reference'?'reference':activeTab.mode)
+    const effectiveVideoMode=videoModeForRole(videoRole)
     if(effectiveVideoMode==='keyframe'){
       const direct=items.map(item=>libraryItemToVideoImageReference(item))
       if(direct.every(Boolean)){
@@ -973,8 +1010,8 @@ function App({ onLogout }) {
       .then(items => {
         setVideoTabs(previous => previous.map(tab => {
           if (tab.id !== tabId) return tab
-          const model = CUPSY_VIDEO_MODELS.includes(tab.model) ? SEEDANCE_25 : SEEDANCE_20
-          const remaining = VIDEO_MODEL_CAPABILITIES[model].maxRefImages - tab.refImages.length
+          const caps = getVideoCapabilities(tab.model) || VIDEO_MODEL_CAPABILITIES[SEEDANCE_20]
+          const remaining = caps.maxRefImages - tab.refImages.length
           if (remaining <= 0) return tab
           return { ...tab, refImages: [...tab.refImages, ...items.slice(0, remaining)] }
         }))
@@ -1044,8 +1081,8 @@ function App({ onLogout }) {
     }
     const tab = videoTabs.find(item => item.id === tabId)
     if (!tab) return
-    const model = CUPSY_VIDEO_MODELS.includes(tab.model) ? SEEDANCE_25 : SEEDANCE_20
-    const remaining = VIDEO_MODEL_CAPABILITIES[model].maxRefVideos - tab.refVideos.length
+    const caps = getVideoCapabilities(tab.model) || VIDEO_MODEL_CAPABILITIES[SEEDANCE_20]
+    const remaining = caps.maxRefVideos - tab.refVideos.length
     const selected = accepted.slice(0, Math.max(0, remaining))
     if (!selected.length) return
     const batchId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
@@ -1072,8 +1109,8 @@ function App({ onLogout }) {
     }
     setVideoTabs(previous => previous.map(tab => {
       if (tab.id !== tabId) return tab
-      const model = CUPSY_VIDEO_MODELS.includes(tab.model) ? SEEDANCE_25 : SEEDANCE_20
-      const remaining = VIDEO_MODEL_CAPABILITIES[model].maxRefAudios - tab.refAudios.length
+      const caps = getVideoCapabilities(tab.model) || VIDEO_MODEL_CAPABILITIES[SEEDANCE_20]
+      const remaining = caps.maxRefAudios - tab.refAudios.length
       if (remaining <= 0) return tab
       return {
         ...tab,
@@ -1241,6 +1278,7 @@ function App({ onLogout }) {
   const imageSpec = imageCapabilities(effectiveImageProvider, imageCapabilityModel)
   const aspectRatios = imageSpec.ratios, resolutions = imageSpec.resolutions
   const imageParams = imageTabParams(effectiveImageProvider, activeImgTab)
+  const resolutionChoices = imageResolutionOptions(imageSpec, imageParams.ratio)
   const imageReferences = (activeImgTab.uploadedImages || []).map((image, index) => ({
     id: String(index), name: image.name || image.file?.name || `参考素材 ${index + 1}`,
     width: image.width, height: image.height, has_alpha: image.hasAlpha,
@@ -1623,6 +1661,10 @@ function App({ onLogout }) {
       notify(videoSelectionState.unavailableReason || '所选接口不可用，请重新选择', 'error')
       return
     }
+    if (tab.model === SEEDANCE_26 && activeVideoProvider !== 'cupsy') {
+      notify('Seedance 2.6 仅支持 Cupsy，请重新选择视频接口或模型', 'error')
+      return
+    }
     if (!videoTabHasInput(tab)) {
       notify('请填写视频提示词或添加参考素材', 'error')
       return
@@ -1639,6 +1681,11 @@ function App({ onLogout }) {
       notify(paramError, 'error')
       return
     }
+    const klingError = isKling && (tab.prompt.trim() ? videoPromptError(effectiveVideoModel, tab.prompt) : 'Kling 4.5 需要填写提示词')
+    if (klingError) {
+      notify(klingError, 'error')
+      return
+    }
     const submitProfile = toolSubmitProfileFields(activeVideoOption)
     const readyRefVideos = tab.refVideos.filter(video => video.url && !video.uploading)
     if (tab.mode === 'keyframe' && tab.lastFrame && !tab.firstFrame) {
@@ -1652,7 +1699,12 @@ function App({ onLogout }) {
         notify('参考素材数量超过当前模型上限', 'error')
         return
       }
-      if (!isSeedance25 && tab.refAudios.length > 0 && tab.refImages.length === 0 && readyRefVideos.length === 0) {
+      const durationError = videoReferenceDurationError(effectiveVideoModel, readyRefVideos, tab.refAudios)
+      if (durationError) {
+        notify(durationError, 'error')
+        return
+      }
+      if (isSeedance20 && tab.refAudios.length > 0 && tab.refImages.length === 0 && readyRefVideos.length === 0) {
         notify('Seedance 2.0 使用音频时还需要参考图片或视频', 'error')
         return
       }
@@ -1671,9 +1723,10 @@ function App({ onLogout }) {
         resolution: effectiveVideoResolution,
         model: effectiveVideoModel,
         output_format: effectiveVideoOutputFormat,
-        fast: tab.fast,
-        generate_audio: tab.audio,
-        return_last_frame: tab.returnLastFrame,
+        fast: isSeedance20 && tab.fast,
+        ...(isKling ? {} : { generate_audio: tab.audio ?? !isSeedance26 }),
+        ...(isSeedance26 ? { watermark: Boolean(tab.watermark) } : {}),
+        return_last_frame: activeVideoProvider === 'ark' && tab.returnLastFrame,
         video_mode: tab.mode,
         ...(activeVideoProvider === 'cupsy' && tab.mode === 'reference'
           ? { omni_reference_task_type: effectiveVideoTaskType }
@@ -1864,18 +1917,20 @@ function App({ onLogout }) {
         }))
       const firstFrameReference = videoReferences.find(reference => reference.role === 'first_frame')
       const lastFrameReference = videoReferences.find(reference => reference.role === 'last_frame')
+      const reusedProvider = ['cupsy', 'kling'].includes(task.provider) ? task.provider : 'ark'
       const tab = {
         ...makeVideoTab(id),
         prompt: task.prompt || '',
-        provider: task.provider === 'cupsy' ? 'cupsy' : 'ark',
-        ...(task.provider ? { providerSelection: { provider: task.provider === 'cupsy' ? 'cupsy' : 'ark', profile_id: params.profile_id || null } } : {}),
-        model: params.model || (task.provider === 'cupsy' ? SEEDANCE_25 : SEEDANCE_20),
+        provider: reusedProvider,
+        ...(task.provider ? { providerSelection: { provider: reusedProvider, profile_id: params.profile_id || null } } : {}),
+        model: params.model || (reusedProvider === 'kling' ? KLING_45 : reusedProvider === 'cupsy' ? SEEDANCE_25 : SEEDANCE_20),
         ratio: params.ratio || 'adaptive',
-        duration: params.duration ?? 5,
+        duration: params.duration ?? (params.model === SEEDANCE_26 ? -1 : 5),
         resolution: params.resolution ? (String(params.resolution).toLowerCase() === '4k' ? '4k' : String(params.resolution)) : '720p',
         outputFormat: params.output_format ? String(params.output_format).toLowerCase() : 'mp4',
         fast: params.fast || false,
-        audio: params.generate_audio !== false,
+        audio: params.generate_audio ?? (params.model !== SEEDANCE_26),
+        ...(params.model === SEEDANCE_26 ? { watermark: Boolean(params.watermark) } : {}),
         returnLastFrame: params.return_last_frame || false,
         mode: params.video_mode || 'keyframe',
         omniReferenceTaskType: normalizeVideoTaskType(params.omni_reference_task_type),
@@ -2172,7 +2227,7 @@ function App({ onLogout }) {
       </header>
 
       {/* 主工作区 */}
-      <main className="workspace-main flex-grow relative" style={(appMode === 'canvas' || appMode === 'tasks' || isMobile || (isTablet && isCreationMode(appMode)) || isShellOnlyMode(appMode)) ? { display: 'flex', backgroundImage: 'none' } : { '--prompt-user-width': `${panelWidth}px` }}>
+      <main ref={mainRef} className="workspace-main flex-grow relative" style={(appMode === 'canvas' || appMode === 'tasks' || isMobile || (isTablet && isCreationMode(appMode)) || isShellOnlyMode(appMode)) ? { display: 'flex', backgroundImage: 'none' } : { '--prompt-user-width': `${panelWidth}px` }}>
 
       {appMode === 'canvas' ? (
         <React.Suspense fallback={<div className="flex-1" role="status" aria-label="正在载入创作画布" />}>
@@ -2440,15 +2495,15 @@ function App({ onLogout }) {
               ariaLabel: '调整图片画幅比例',
               onClick: () => openMobileParams('ratio'),
             },
-            ...(imageParams.ratio !== 'custom' && resolutions.length > 0 ? [{
+            ...(imageParams.ratio !== 'custom' && resolutionChoices.length > 0 ? [{
               id: 'resolution',
               label: imageParams.resolution,
               active: true,
-              isToggle: resolutions.length > 1,
-              ariaLabel: resolutions.length > 1 ? `切换分辨率（当前 ${imageParams.resolution}）` : `分辨率 ${imageParams.resolution}`,
+              isToggle: resolutionChoices.length > 1,
+              ariaLabel: resolutionChoices.length > 1 ? `切换分辨率（当前 ${imageParams.resolution}）` : `分辨率 ${imageParams.resolution}`,
               onClick: () => {
-                if (resolutions.length > 1) {
-                  const nextRes = nextImageResolution(imageParams.resolution, resolutions)
+                if (resolutionChoices.length > 1) {
+                  const nextRes = nextImageResolution(imageParams.resolution, resolutionChoices)
                   const next = imageSizePatch(effectiveImageProvider, imageParams, { resolution: nextRes }, imageCapabilityModel)
                   imageDimensions.sync(next)
                   changeImageParams(next)
@@ -2648,14 +2703,14 @@ function App({ onLogout }) {
           outputFormat: effectiveVideoOutputFormat,
         })
         const hasVideoFormatSelect = videoAllowedFormats.length > 1
-        const hasVideoAdvanced = !isSeedance25 || activeVideoProvider === 'ark'
+        const hasVideoAdvanced = isSeedance20 || activeVideoProvider === 'ark'
         const videoAdvancedParts = [
-          !isSeedance25 && activeTab.fast ? '快速' : '',
+          isSeedance20 && activeTab.fast ? '快速' : '',
           activeVideoProvider === 'ark' && activeTab.returnLastFrame ? '返回尾帧' : '',
         ].filter(Boolean)
         const videoAdvancedSummary = videoAdvancedParts.length ? videoAdvancedParts.join(' · ') : '默认'
         const videoAdvancedAutoOpen = Boolean(
-          (!isSeedance25 && activeTab.fast)
+          (isSeedance20 && activeTab.fast)
           || (activeVideoProvider === 'ark' && activeTab.returnLastFrame),
         )
         const videoParamError = videoParameterError({
@@ -2674,8 +2729,8 @@ function App({ onLogout }) {
             resolution: effectiveVideoResolution,
             ratio: effectiveVideoRatio,
             duration: effectiveVideoDuration,
-            fast: activeTab.fast,
-            referenceVideos: activeTab.refVideos,
+            fast: isSeedance20 && activeTab.fast,
+            referenceVideos: activeTab.mode === 'reference' ? activeTab.refVideos : [],
           })
         const videoEstimateKnown = videoEstimate.known !== false
         const videoCostAmount = videoEstimateKnown ? formatUsdEstimate(videoEstimate) : '费用未知'
@@ -2684,20 +2739,20 @@ function App({ onLogout }) {
             ? `${videoEstimate.minimumOutputSeconds}s`
             : `${videoEstimate.minimumOutputSeconds}~${videoEstimate.maximumOutputSeconds}s`)
           : ''
-        const inputVideo = videoEstimateKnown
+        const inputVideo = videoEstimateKnown && !isKling
           ? (videoEstimate.hasVideo
             ? `参考视频 ${videoEstimate.inputVideoSeconds.toFixed(1).replace(/\.0$/, '')}s${videoEstimate.inputDurationAssumed ? '（含 5s 默认值）' : ''}`
             : '无参考视频')
           : ''
-        const videoModelRateLine = activeVideoProvider === 'cupsy'
-          ? effectiveVideoModel === SEEDANCE_25_MODERATED ? 'Seedance 2.5 · Cupsy 加强审核' : 'Seedance 2.5 · Cupsy 费率'
-          : isSeedance25 ? `Seedance 2.5 · BytePlus${videoEstimateKnown && videoEstimate.promotionActive ? ' 限时按 72% 计费' : ''}`
+        const videoModelRateLine = isKling ? 'Kling 4.5 Preview · Kling 官方价目' : activeVideoProvider === 'cupsy'
+          ? effectiveVideoModel === SEEDANCE_25_MODERATED ? 'Seedance 2.5 · Cupsy 加强审核' : `${videoModelLabel(effectiveVideoModel)} · Cupsy 费率`
+          : !isSeedance20 ? `Seedance 2.5 · BytePlus${videoEstimateKnown && videoEstimate.promotionActive ? ' 限时按 72% 计费' : ''}`
             : activeTab.fast ? 'Seedance 2.0 Fast' : 'Seedance 2.0'
         const videoSizeLine = videoEstimateKnown
-          ? `${videoEstimate.width}×${videoEstimate.height} · ${outputDuration} · ${videoEstimate.fps}fps`
+          ? isKling ? `${effectiveVideoResolution} · ${outputDuration} · 声音随视频生成` : `${videoEstimate.width}×${videoEstimate.height} · ${outputDuration} · ${videoEstimate.fps}fps`
           : (videoParamError || '当前分辨率暂无价格资料，暂不估价；不代表免费')
         const videoTokenLine = videoEstimateKnown
-          ? `≈${formatWanTokens(videoEstimate.minimumTokens, videoEstimate.maximumTokens)}${videoEstimate.ratioAssumed ? ' · Adaptive 按 16:9' : ''} · 估算，非实际扣费`
+          ? `${isKling ? '' : '≈'}${videoEstimateBasis(videoEstimate)}${videoEstimate.ratioAssumed ? ' · Adaptive 按 16:9' : ''} · 估算，非实际扣费`
           : '估算不可用，不代表免费'
         const videoRefCount = activeTab.mode === 'keyframe'
           ? Number(Boolean(activeTab.firstFrame)) + Number(Boolean(activeTab.lastFrame))
@@ -2778,21 +2833,15 @@ function App({ onLogout }) {
                   <select
                     aria-label="视频模型"
                     value={effectiveVideoModel}
-                    title={effectiveVideoModel === SEEDANCE_25_MODERATED
-                      ? 'Seedance 2.5 Enhanced Moderation'
-                      : effectiveVideoModel === SEEDANCE_25 ? 'Seedance 2.5' : 'Seedance 2.0'}
+                    title={videoModelLabel(effectiveVideoModel)}
                     onChange={e => handleVideoModelChange(e.target.value)}
                   >
-                    {activeVideoProvider === 'ark' ? (<>
-                      <option value={SEEDANCE_20}>Seedance 2.0</option>
-                      <option value={SEEDANCE_25}>Seedance 2.5</option>
-                    </>) : (<>
-                      <option value={SEEDANCE_25}>Seedance 2.5</option>
-                      <option value={SEEDANCE_25_MODERATED}>2.5 · 加强审核</option>
-                    </>)}
+                    {videoModelOptions(activeVideoProvider).map(({ value, label }) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
                   </select>
                 </PanelField>
-                <PanelField label="模式">
+                <PanelField label="模式" note={isKling ? KLING_NOTE : null}>
                   <select
                     aria-label="视频生成模式"
                     value={activeTab.mode}
@@ -2800,13 +2849,13 @@ function App({ onLogout }) {
                       const mode = e.target.value
                       updateTab(activeTab.id, tab => ({
                         mode,
-                        ...(isSeedance25 && mode === 'keyframe' && (tab.firstFrame || tab.lastFrame)
+                        ...(!isSeedance20 && mode === 'keyframe' && (tab.firstFrame || tab.lastFrame)
                           ? { ratio: 'adaptive' }
                           : {}),
                       }))
                     }}
                   >
-                    <option value="reference">全能参考</option>
+                    {!isKling && <option value="reference">全能参考</option>}
                     <option value="keyframe">首尾帧</option>
                   </select>
                 </PanelField>
@@ -2820,7 +2869,7 @@ function App({ onLogout }) {
                     aria-label="视频画幅"
                     value={effectiveVideoRatio}
                     disabled={videoRatioLocked}
-                    title={videoRatioLocked ? 'Seedance 2.5 首尾帧模式自动保持首帧比例' : '视频画幅'}
+                    title={videoRatioLocked ? `${videoModelLabel(effectiveVideoModel)} 首尾帧模式自动保持首帧比例` : '视频画幅'}
                     onChange={e => updateTab(activeTab.id, { ratio: e.target.value })}
                   >
                     {VIDEO_RATIOS.map(r => (
@@ -2835,7 +2884,7 @@ function App({ onLogout }) {
                     value={effectiveVideoResolution}
                     onChange={e => updateTab(activeTab.id, { resolution: e.target.value })}
                   >
-                    {videoCapabilities.resolutions.map(resolution => (
+                    {videoResolutionChoices.map(resolution => (
                       <option key={resolution} value={resolution}>{videoResolutionLabel(resolution)}</option>
                     ))}
                   </select>
@@ -2844,7 +2893,7 @@ function App({ onLogout }) {
                   <select
                     aria-label="视频时长"
                     value={effectiveVideoDuration}
-                    title={isSeedance25 && activeTab.mode === 'reference' && hasReadyReferenceVideo
+                    title={!isSeedance20 && activeTab.mode === 'reference' && hasReadyReferenceVideo
                       ? '参考生视频可指定 4–30 秒；视频编辑必须选择 Auto'
                       : '视频时长'}
                     onChange={e => updateTab(activeTab.id, { duration: Number(e.target.value) })}
@@ -2855,7 +2904,7 @@ function App({ onLogout }) {
                     <option value={VIDEO_AUTO_DURATION}>
                       {activeVideoProvider === 'cupsy'
                         ? 'Auto'
-                        : isSeedance25 && activeTab.mode === 'reference' && hasReadyReferenceVideo
+                        : !isSeedance20 && activeTab.mode === 'reference' && hasReadyReferenceVideo
                           ? 'Auto · 编辑跟随输入'
                           : 'Auto'}
                     </option>
@@ -2896,22 +2945,26 @@ function App({ onLogout }) {
                     </select>
                   </PanelField>
                 )}
-                <PanelToggle
+                {!isKling && <PanelToggle
                   label="输出音频"
                   checked={activeTab.audio}
                   onChange={audio => updateTab(activeTab.id, { audio })}
-                />
+                />}
+                {isSeedance26 && (
+                  <PanelToggle label="视频水印" checked={Boolean(activeTab.watermark)}
+                    onChange={watermark => updateTab(activeTab.id, { watermark })} />
+                )}
                 {hasVideoAdvanced && (
                   <CollapsibleAdvanced
                     storageKey={VIDEO_TOOL_ADVANCED_KEY}
                     summary={videoAdvancedSummary}
                     autoOpen={videoAdvancedAutoOpen}
                   >
-                    {!isSeedance25 && (
+                    {isSeedance20 && (
                       <PanelToggle
                         label="快速模式"
                         hint={!activeVideoFastAvailable ? '未配置' : null}
-                        title={activeVideoFastAvailable ? '' : '需要配置 Ark Fast endpoint ID'}
+                        title={activeVideoFastAvailable ? '快速模式仅支持 480p、720p' : '需要配置 Ark Fast endpoint ID'}
                         checked={activeTab.fast}
                         disabled={!activeVideoFastAvailable}
                         onChange={fast => updateTab(activeTab.id, { fast })}
@@ -3213,7 +3266,7 @@ function App({ onLogout }) {
           const handleMobileVideoModeChange = mode => {
             updateTab(activeTab.id, tab => ({
               mode,
-              ...(isSeedance25 && mode === 'keyframe' && (tab.firstFrame || tab.lastFrame)
+              ...(!isSeedance20 && mode === 'keyframe' && (tab.firstFrame || tab.lastFrame)
                 ? { ratio: 'adaptive' }
                 : {}),
             }))
@@ -3289,6 +3342,7 @@ function App({ onLogout }) {
                     mode={activeTab.mode}
                     onModeChange={handleMobileVideoModeChange}
                     isCupsy={activeVideoProvider === 'cupsy'}
+                    keyframeOnly={isKling}
                     taskType={effectiveVideoTaskType}
                     onTaskTypeChange={handleMobileVideoTaskTypeChange}
                     firstFrame={activeTab.firstFrame}
@@ -3460,6 +3514,8 @@ function App({ onLogout }) {
                   onFastChange={fast => updateTab(activeTab.id, { fast })}
                   outputFormat={effectiveVideoOutputFormat}
                   onOutputFormatChange={outputFormat => updateTab(activeTab.id, { outputFormat })}
+                  watermark={Boolean(activeTab.watermark)}
+                  onWatermarkChange={watermark => updateTab(activeTab.id, { watermark })}
                   returnLastFrame={activeTab.returnLastFrame}
                   onReturnLastFrameChange={returnLastFrame => updateTab(activeTab.id, { returnLastFrame })}
                   hasReadyReferenceVideo={hasReadyReferenceVideo}
@@ -3942,16 +3998,18 @@ function App({ onLogout }) {
             onOpenProviders={() => setShowProviderSettings(true)}
           />
         )
+        const audioEstimate = estimateSeedAudioCost({ model: selectedAudioModel, referenceVideos: audioVideoTimed.length ? audioVideoTimed : audioVideoRefs })
+        const audioCost = describeAudioEstimate(audioEstimate)
         const audioCostFooter = (
           <CostEstimateFooter
             testId="audio-cost-estimate"
-            amount="未知"
-            tone="muted"
-            summaryTitle="音频生成暂无官方定价依据，不计作 $0"
+            amount={audioCost.amount}
+            tone={audioEstimate.known ? 'default' : 'muted'}
+            summaryTitle={audioCost.detail}
             details={
               <div className="pf-cost-detail-list">
                 <div>{audioCaps.label} · Cupsy</div>
-                <div className="pf-cost-detail-muted">音频生成暂无官方定价依据，不计作 $0</div>
+                <div className="pf-cost-detail-muted">{audioCost.detail}</div>
               </div>
             }
           />
@@ -4134,13 +4192,13 @@ function App({ onLogout }) {
                 footer={
                   <MobileParamsSheetFooter
                     testId="audio-cost-estimate"
-                    amount="未知"
-                    tone="muted"
-                    summaryTitle="音频生成暂无官方定价依据，不计作 $0"
+                    amount={audioCost.amount}
+                    tone={audioEstimate.known ? 'default' : 'muted'}
+                    summaryTitle={audioCost.detail}
                     details={
                       <div className="pf-cost-detail-list">
                         <div>{audioCaps.label} · Cupsy</div>
-                        <div className="pf-cost-detail-muted">音频生成暂无官方定价依据，不计作 $0</div>
+                        <div className="pf-cost-detail-muted">{audioCost.detail}</div>
                       </div>
                     }
                     onDone={closeMobileParams}
@@ -4432,7 +4490,7 @@ function App({ onLogout }) {
             initial={{ opacity: 0, y: isMobile ? -6 : 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: isMobile ? -6 : 8 }}
-            transition={{ duration: 0.12 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
             role={notification.tone === 'error' ? 'alert' : 'status'}
             aria-live="polite"
             data-testid="app-notification"

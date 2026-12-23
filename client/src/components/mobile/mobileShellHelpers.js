@@ -1,5 +1,5 @@
 import { videoRatioLabel, videoResolutionLabel, VIDEO_AUTO_DURATION } from '../../lib/videoGenerationRules.js'
-import { AUDIO_OUTPUT_FORMATS, AUDIO_SPEAKERS, SEEDANCE_25, SEEDANCE_25_MODERATED, SEED_AUDIO_15, audioModelLabel, videoModelLabel } from '../../lib/generationSettings.js'
+import { AUDIO_OUTPUT_FORMATS, AUDIO_SPEAKERS, SEEDANCE_25_MODERATED, SEED_AUDIO_15, audioModelLabel, videoModelLabel } from '../../lib/generationSettings.js'
 import { CLIENT_IN_FLIGHT_TASK_STATUSES } from '../../lib/taskStatus.js'
 
 const IN_FLIGHT_SET = new Set(CLIENT_IN_FLIGHT_TASK_STATUSES)
@@ -136,8 +136,7 @@ export function buildImageMobileSummary({ providerName = '', modelLabel = '', si
 
 export function formatVideoModelShortName(model) {
   if (model === SEEDANCE_25_MODERATED) return 'Seedance 2.5·审'
-  if (model === SEEDANCE_25) return 'Seedance 2.5'
-  return 'Seedance 2.0'
+  return videoModelLabel(model || 'seedance-2.0')
 }
 
 export function buildVideoMobileSummary({

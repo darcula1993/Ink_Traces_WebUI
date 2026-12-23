@@ -30,16 +30,20 @@ import {
   imageDefaults,
   imageEffectiveParams,
   imageSizePatch,
+  imageResolutionOptions,
   isSeedream55,
 } from '../../lib/imageGenerationRules.js'
 import {
+  KLING_NOTE,
   VIDEO_AUTO_DURATION,
   VIDEO_RATIOS,
+  isKlingModel,
   normalizeVideoTaskType,
   videoCapabilities as getVideoCapabilities,
   videoDurations,
   videoOutputFormatLabel,
   videoResolutionLabel,
+  videoResolutionOptions,
 } from '../../lib/videoGenerationRules.js'
 import {
   AUDIO_OUTPUT_FORMATS,
@@ -49,8 +53,9 @@ import {
   CUPSY_AUDIO_MODELS,
   CUPSY_VIDEO_MODELS,
   SEEDANCE_20,
-  SEEDANCE_25,
-  SEEDANCE_25_MODERATED,
+  SEEDANCE_26,
+  videoModelOptions,
+  videoModelLabel,
   SEED_AUDIO_15,
   alignSeedreamDimension,
   audioCapabilities,
@@ -450,7 +455,7 @@ export function MobileRatioGrid({
           <div className="mp-custom-meta">
             <span>{formatDimensionRatio(customConfig.width, customConfig.height)}</span>
             <span>·</span>
-            <span>16px 倍数 · 921600–4624220 像素</span>
+            <span>16px 倍数 · 921600–{customConfig.maxPixels} 像素</span>
           </div>
 
           {Array.isArray(customConfig.references) && customConfig.references.length > 0 && (
@@ -747,7 +752,7 @@ export function MobileImageParams({
   }
 
   const handleFitReference = asset => {
-    const size = fitSeedreamSizeToReference(asset.width, asset.height)
+    const size = fitSeedreamSizeToReference(asset.width, asset.height, spec.maxPixels)
     if (size.error) {
       setNotice(size.error)
       return
@@ -838,6 +843,7 @@ export function MobileImageParams({
           customConfig={spec.custom ? {
             width: p.custom_width,
             height: p.custom_height,
+            maxPixels: spec.maxPixels,
             draft: safeDimensions.draft,
             onDraftChange: safeDimensions.change,
             onDraftCommit: safeDimensions.commit,
@@ -866,7 +872,7 @@ export function MobileImageParams({
         >
           <MobileOptionPills
             ariaLabel="图片分辨率"
-            options={spec.resolutions.map(res => ({ value: res, label: res }))}
+            options={imageResolutionOptions(spec, p.ratio).map(res => ({ value: res, label: res }))}
             value={p.resolution}
             layout="equal"
             testIdPrefix="mobile-image-res"
@@ -965,8 +971,9 @@ export function MobileImageParams({
 /* ==========================================================================
    FORM 2: MobileVideoParams (Tiered: High-freq top + Collapsible Low-freq)
    ========================================================================== */
-function getVideoProviderSubtitle(option) {
-  if (option.provider === 'cupsy') return 'Seedance 2.5 · Cupsy'
+export function getVideoProviderSubtitle(option) {
+  if (option.provider === 'kling') return 'Kling 4.5 · Kling 官方'
+  if (option.provider === 'cupsy') return 'Seedance 2.5 / 2.6 · Cupsy'
   return 'Seedance 2.0 / 2.5 · Ark'
 }
 
@@ -996,6 +1003,8 @@ export function MobileVideoParams({
   onFastChange,
   outputFormat = 'mp4',
   onOutputFormatChange,
+  watermark = false,
+  onWatermarkChange,
   returnLastFrame = false,
   onReturnLastFrameChange,
   hasReadyReferenceVideo = false,
@@ -1006,26 +1015,19 @@ export function MobileVideoParams({
   const containerRef = useRef(null)
   useHighlightScroll(containerRef, highlightSection)
 
-  const isSeedance25 = CUPSY_VIDEO_MODELS.includes(model)
+  const supportsAdaptiveFrames = CUPSY_VIDEO_MODELS.includes(model)
+  const isKling = isKlingModel(model)
   const caps = getVideoCapabilities(model, provider) || { resolutions: ['480p', '720p', '1080p'], outputFormats: ['mp4'], minDuration: 4, maxDuration: 15 }
   const allowedFormats = caps.outputFormats || ['mp4']
   const durationChoices = videoDurations(model).filter(v => v !== VIDEO_AUTO_DURATION)
   const normalizedTaskType = normalizeVideoTaskType(taskType)
   const singleHealthy = isSingleHealthyProvider(providerSelectionState, capabilitiesReady)
 
-  const modelOptions = provider === 'ark'
-    ? [
-        { value: SEEDANCE_20, label: 'Seedance 2.0' },
-        { value: SEEDANCE_25, label: 'Seedance 2.5' },
-      ]
-    : [
-        { value: SEEDANCE_25, label: 'Seedance 2.5' },
-        { value: SEEDANCE_25_MODERATED, label: '2.5 · 加强审核' },
-      ]
+  const modelOptions = videoModelOptions(provider)
 
   const modeOptions = [
     { value: 'keyframe', label: '首尾帧' },
-    { value: 'reference', label: '全能参考' },
+    ...(isKling ? [] : [{ value: 'reference', label: '全能参考' }]),
   ]
 
   const taskTypeOptions = [
@@ -1035,7 +1037,7 @@ export function MobileVideoParams({
     { value: 'extend', label: VIDEO_TASK_TYPE_LABELS.extend },
   ]
 
-  const switchItems = [
+  const switchItems = isKling ? [] : [
     {
       id: 'video-audio',
       label: '输出音频',
@@ -1043,6 +1045,12 @@ export function MobileVideoParams({
       checked: Boolean(audio),
       onChange: onAudioChange,
     },
+    ...(model === SEEDANCE_26 ? [{
+      id: 'video-watermark',
+      label: '视频水印',
+      checked: watermark,
+      onChange: onWatermarkChange,
+    }] : []),
     ...(provider === 'ark' ? [{
       id: 'video-return-last-frame',
       label: '返回尾帧',
@@ -1050,10 +1058,10 @@ export function MobileVideoParams({
       checked: Boolean(returnLastFrame),
       onChange: onReturnLastFrameChange,
     }] : []),
-    ...(!isSeedance25 ? [{
+    ...(!supportsAdaptiveFrames ? [{
       id: 'video-fast',
       label: '快速模式',
-      hint: !fastAvailable ? '未配置' : fast ? '已开启' : '标准速度',
+      hint: !fastAvailable ? '未配置' : fast ? '已开启 · 仅 480p、720p' : '标准速度',
       title: fastAvailable ? '' : '需要配置 Ark Fast endpoint ID',
       checked: Boolean(fast),
       disabled: !fastAvailable,
@@ -1061,7 +1069,7 @@ export function MobileVideoParams({
     }] : []),
   ]
 
-  const providerShort = activeProviderShortLabel(providerSelectionState, provider === 'cupsy' ? 'Cupsy' : 'BytePlus')
+  const providerShort = activeProviderShortLabel(providerSelectionState, isKling ? 'Kling' : provider === 'cupsy' ? 'Cupsy' : 'BytePlus')
   const providerSectionNode = (
     <MobileParamSection
       sectionKey="provider"
@@ -1087,7 +1095,7 @@ export function MobileVideoParams({
   const moreSummary = [
     singleHealthy ? providerShort : '',
     allowedFormats.length > 1 ? videoOutputFormatLabel(outputFormat || 'mp4') : '',
-    audio ? '有声' : '静音',
+    isKling || audio ? '有声' : '静音',
     provider === 'ark' && returnLastFrame ? '返回尾帧' : '',
   ].filter(Boolean).join(' · ')
   const forceOpenMore = ['format', 'options'].includes(highlightSection) || (singleHealthy && highlightSection === 'provider')
@@ -1126,6 +1134,7 @@ export function MobileVideoParams({
       >
         <MobileOptionPills
           ariaLabel="视频生成模式"
+          note={isKling ? KLING_NOTE : ''}
           options={modeOptions}
           value={mode}
           layout="equal"
@@ -1163,7 +1172,7 @@ export function MobileVideoParams({
           ratios={VIDEO_RATIOS}
           value={ratio}
           disabled={ratioLocked}
-          lockedHint={ratioLocked ? 'Seedance 2.5 首尾帧模式自动保持首帧比例' : ''}
+          lockedHint={ratioLocked ? `${videoModelLabel(model)} 首尾帧模式自动保持首帧比例` : ''}
           ariaLabel="视频画幅"
           onChange={onRatioChange}
         />
@@ -1202,8 +1211,8 @@ export function MobileVideoParams({
           value={duration}
           includeAuto
           autoLabel="自动"
-          note={isSeedance25 && mode === 'reference' && hasReadyReferenceVideo && (provider !== 'cupsy' || normalizedTaskType === 'edit')
-            ? 'Seedance 2.5 视频编辑需选择「自动」以跟随输入视频时长'
+          note={supportsAdaptiveFrames && mode === 'reference' && hasReadyReferenceVideo && (provider !== 'cupsy' || normalizedTaskType === 'edit')
+            ? `${videoModelLabel(model)} 视频编辑需选择「自动」以跟随输入视频时长`
             : ''}
           onChange={onDurationChange}
         />
@@ -1217,14 +1226,14 @@ export function MobileVideoParams({
       >
         <MobileOptionPills
           ariaLabel="视频分辨率"
-          options={caps.resolutions.map(res => ({ value: res, label: videoResolutionLabel(res) }))}
+          options={videoResolutionOptions(caps.resolutions, !supportsAdaptiveFrames && !isKling && fast).map(res => ({ value: res, label: videoResolutionLabel(res) }))}
           value={resolution}
           layout="equal"
           onChange={onResolutionChange}
         />
       </MobileParamSection>
 
-      <MobileAdvancedDisclosure
+      {(singleHealthy || allowedFormats.length > 1 || switchItems.length > 0) && <MobileAdvancedDisclosure
         title={singleHealthy ? '更多选项与接口' : '更多选项'}
         summary={moreSummary}
         defaultOpen={Boolean(guardrail)}
@@ -1250,10 +1259,10 @@ export function MobileVideoParams({
           </MobileParamSection>
         )}
 
-        <MobileParamSection sectionKey="options" title="附加选项">
+        {switchItems.length > 0 && <MobileParamSection sectionKey="options" title="附加选项">
           <MobileSwitchGrid items={switchItems} />
-        </MobileParamSection>
-      </MobileAdvancedDisclosure>
+        </MobileParamSection>}
+      </MobileAdvancedDisclosure>}
     </MobileParamForm>
   )
 }
@@ -1773,6 +1782,7 @@ export function MobileVideoRefsStrip({
   mode = 'keyframe',
   onModeChange,
   isCupsy = false,
+  keyframeOnly = false,
   taskType = 'auto',
   onTaskTypeChange,
   firstFrame = null,
@@ -1825,7 +1835,7 @@ export function MobileVideoRefsStrip({
           >
             首尾帧
           </button>
-          <button
+          {!keyframeOnly && <button
             type="button"
             role="radio"
             aria-checked={mode === 'reference'}
@@ -1834,7 +1844,7 @@ export function MobileVideoRefsStrip({
             onClick={() => onModeChange?.('reference')}
           >
             全能参考
-          </button>
+          </button>}
         </div>
         <button
           type="button"

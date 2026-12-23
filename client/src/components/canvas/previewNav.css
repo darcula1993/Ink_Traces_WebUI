@@ -20,3 +20,4 @@
  .cv-media-viewer .cv-preview-content .cv-media-player.is-video{height:min(72vh,960px)}
  .cv-media-viewer .cv-preview-content video,.ul-preview-host .cv-media-viewer video{max-height:76vh}
 }
+.cv-preview-waiting{margin:auto;color:var(--text-2);font-size:var(--fs-body)}

@@ -2,6 +2,7 @@
 // (prompt + params + providerSelection) on canvas generation nodes.
 import { SEED_AUDIO_10, audioModelLabel, videoModelLabel } from './generationSettings.js'
 import { videoResolutionLabel, videoOutputFormatLabel } from './videoGenerationRules.js'
+import { cutText } from './text.js'
 
 export const GENERATION_TYPES = new Set(['image', 'video', 'audio'])
 
@@ -19,7 +20,7 @@ export const LEGACY_PARAM_KEYS = new Set([
 const HEX32_RE = /^[0-9a-f]{32}$/
 const ADAPTERS = {
   image: new Set(['ark', 'cupsy']),
-  video: new Set(['ark', 'cupsy']),
+  video: new Set(['ark', 'cupsy', 'kling']),
   audio: new Set(['cupsy']),
 }
 const AUDIO_SPEAKER_LABELS = {
@@ -100,7 +101,7 @@ export function sanitizeVersionSnapshot(snapshot, nodeType = null, capabilities 
   if (!isPlainObject(snapshot)) return null
   const clean = {}
   if (typeof snapshot.text === 'string') {
-    clean.text = snapshot.text.length > 50000 ? snapshot.text.slice(0, 50000) : snapshot.text
+    clean.text = cutText(snapshot.text, 50000)
   }
   if (isPlainObject(snapshot.params)) {
     clean.params = sanitizeSnapshotParams(snapshot.params)
@@ -324,6 +325,7 @@ export function formatVersionParamChips(snapshot, nodeType) {
       else if (Number.isFinite(numeric) && numeric > 0) push(`${numeric}s`)
       else push(String(params.duration))
     }
+    if (params.watermark === true) push('含水印')
     if (params.generate_audio === true) push('含音频')
     else if (params.generate_audio === false) push('静音')
   } else if (nodeType === 'audio') {

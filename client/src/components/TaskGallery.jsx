@@ -3,6 +3,7 @@ import axios from 'axios'
 import { AnimatePresence, motion } from 'framer-motion'
 import { FolderInput, AlertTriangle, ArchiveRestore, Check, CheckCheck, ChevronDown, ChevronRight, Columns3, Download, Filter, FolderHeart, FolderPlus, Heart, Image as ImageIcon, LoaderCircle, LayoutGrid, ListChecks, MoreHorizontal, Pencil, RefreshCw, Search, SortDesc, Trash2, X } from 'lucide-react'
 import IconButton from './ui/IconButton'
+import useSlidingIndicator from './ui/slidingIndicator.js'
 import { useWorkspaceState } from '../lib/useWorkspaceState'
 import { ACTIVE_STATUSES, TASK_PAGE_SIZE, STATUS_BATCH_SIZE, STATUS_POLL_DELAY, sameValue, mergeTaskStatus, DEFAULT_GALLERY_PREFERENCES, CARD_SIZE_OPTIONS, CARD_DETAIL_OPTIONS, SORT_OPTIONS, DEFAULT_TASK_FILTERS, STATUS_FILTER_OPTIONS, DATE_FILTER_OPTIONS, GROUP_COLORS, EMPTY_NAVIGATION, providerLabel, createdAfterForRange, serverItem, revealTarget, taskTypeLabel, needsRetryConfirmation, selectionToken } from './gallery/taskModel.js'
 import { TaskTypeIcon } from './gallery/TaskPreview.jsx'
@@ -80,6 +81,7 @@ function TaskGallery({
   const isMobile = viewport.isMobile || isTabletSplit
   // UI-W1-TASKS-20261203 (I-14): restore / delete feedback toast; pending task to open after "查看".
   const [toast, setToast] = useState(null)
+  const slideViews = useSlidingIndicator()
   const dismissToast = useCallback(() => setToast(null), [])
   const pendingOpenRef = useRef(null)
   const isCompactMobile = Boolean(isMobile && compactMobile)
@@ -912,14 +914,14 @@ function TaskGallery({
     // MOB-TASKS-DETAIL-20261203 (制作人 12-03): the phone task detail's 「回收站」 button follows the same rule.
     if (!(quick && !permanent) && !await askConfirm({ title: permanent ? '彻底删除任务' : '移到回收站', message, confirmLabel: permanent ? '彻底删除' : '移到回收站', danger: permanent })) return
     try {
-      await axios.delete(`/api/tasks/${item.taskId}`, { params: permanent ? { permanent: true } : {} })
+      const { data: moved } = await axios.delete(`/api/tasks/${item.taskId}`, { params: permanent ? { permanent: true } : {} })
       announceMediaStatusChange()
       setTasks(previous => previous.filter(task => Number(task.id) !== Number(item.taskId)))
       setTotal(previous => Math.max(0, previous - 1))
       setSelectedKey(null)
       setSelectedOverride(null)
       setNavigation(EMPTY_NAVIGATION)
-      setError('')
+      setError(moved?.provider_notice || '')
       setToast(permanent
         ? { text: `已彻底删除任务 #${item.taskId}`, tone: 'danger' }
         : { text: `已将任务 #${item.taskId} 移到回收站，生成历史结果已隐藏`, actionLabel: '撤销', onAction: () => undoTrash([item.taskId]), ...(quick ? { duration: 8000 } : {}) })
@@ -949,7 +951,7 @@ function TaskGallery({
   })
 
   const cancelTask = useLiveCallback(async item => {
-    if (!item.taskId || !await askConfirm({ title: '取消任务', message: '取消这个任务？已开始的上游请求可能仍会完成，但结果不会写入本地任务。', confirmLabel: '取消任务', cancelLabel: '继续任务', danger: true })) return
+    if (!item.taskId || !await askConfirm({ title: '取消任务', message: '取消这个任务？已开始的上游请求可能仍会完成并计费，但结果不会写入本地任务。', confirmLabel: '取消任务', cancelLabel: '继续任务', danger: true })) return
     try {
       const response = await axios.post(`/api/tasks/${item.taskId}/cancel`)
       const updated = response.data.task
@@ -960,7 +962,7 @@ function TaskGallery({
       if (updated.status !== item.status && (effectiveView === 'active' || statusFilter)) {
         await fetchTasks({ preserveLoaded: true })
       }
-      setError('')
+      setError(response.data.provider_notice ? `任务已取消。${response.data.provider_notice}` : '')
     } catch (requestError) {
       setError(requestError.response?.data?.error || '任务取消失败')
     }
@@ -1145,13 +1147,14 @@ function TaskGallery({
 
     try {
       let deletedCount = 0
-      const removedTaskIds = new Set()
+      const removedTaskIds = new Set(), notices = []
       for (let offset = 0; offset < taskIds.length; offset += 250) {
         const response = await axios.post('/api/tasks/bulk-delete', {
           ids: taskIds.slice(offset, offset + 250),
           permanent,
         })
         deletedCount += Number(response.data.deleted) || 0
+        if (response.data.provider_notice) notices.push(response.data.provider_notice)
         ;[...(response.data.deleted_ids || []), ...(response.data.missing_ids || [])]
           .forEach(taskId => removedTaskIds.add(Number(taskId)))
       }
@@ -1164,7 +1167,7 @@ function TaskGallery({
       if (!isMobilePage) setSelectionMode(false)
       fetchFavoriteGroups()
       refreshViewCounts()
-      setError('')
+      setError(notices.join('；'))
       const trashedIds = permanent ? [] : [...removedTaskIds]
       setToast(permanent
         ? { text: `已彻底删除 ${deletedCount} 个任务`, tone: 'danger' }
@@ -1600,6 +1603,18 @@ function TaskGallery({
           <span className="task-compact-dot" data-testid="mobile-compact-filter-dot" aria-hidden="true" />
         )}
       </IconButton>
+      {isMobilePage && (
+        // TASK-REFRESH-20261223: same as the desktop button, but the pages already loaded (and the scroll position) stay.
+        <IconButton
+          label="刷新任务"
+          aria-busy={loading}
+          data-testid="mobile-compact-refresh"
+          onClick={() => { fetchTasks({ preserveLoaded: true }); refreshViewCounts() }}
+          className={`task-compact-icon-btn ${slottedHeader ? 'task-header-slot-btn' : ''}`.trim()}
+        >
+          <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+        </IconButton>
+      )}
       {isMobilePage ? (
         <button
           type="button"
@@ -1971,7 +1986,7 @@ function TaskGallery({
             <span className="text-xs text-fg-3">共 {categoryTotal}</span>
           </div>
         ) : (
-          <div className="task-view-segment ml-1 flex shrink-0 items-center gap-1" role="group" aria-label="任务视图">
+          <div ref={slideViews} className="task-view-segment ml-1 flex shrink-0 items-center gap-1" role="group" aria-label="任务视图">
             <button type="button" aria-pressed={effectiveView === 'all'} onClick={() => changeView('all')} className={`task-view-button ${effectiveView === 'all' ? 'task-view-button-active' : ''}`}>全部</button>
             <button type="button" aria-pressed={effectiveView === 'favorite'} onClick={() => changeView('favorite')} className={`task-view-button ${effectiveView === 'favorite' ? 'task-view-button-active' : ''}`}><Heart size={12} /> 收藏</button>
             <button type="button" aria-pressed={effectiveView === 'active'} onClick={() => changeView('active')} className={`task-view-button ${effectiveView === 'active' ? 'task-view-button-active' : ''}`}><LoaderCircle size={12} /> 进行中</button>

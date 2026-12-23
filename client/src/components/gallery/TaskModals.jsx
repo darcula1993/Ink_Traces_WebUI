@@ -482,6 +482,7 @@ export function TaskDetailModal({
     : params.aspect_ratio === 'custom' ? '自定义' : (params.aspect_ratio || params.ratio)
   const rows = [
     ['模型', params.model, 'model'],
+    ['提交来源', params.agent_name ? `Agent · ${params.agent_name}` : null],
     ['服务商', item.provider ? providerLabel(item.provider) : null, 'provider'],
     ['画幅', aspectRatio, 'ratio'],
     ['尺寸', params.size],

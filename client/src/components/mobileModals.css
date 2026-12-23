@@ -132,7 +132,7 @@
     width: 100%;
     border-left: 0;
     border-top: 1px solid var(--border-strong);
-    background: rgba(8, 8, 12, .56);
+    background: rgba(8, 8, 9, .56);
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
@@ -145,7 +145,7 @@
     flex-wrap: wrap;
     gap: 8px;
     padding: 10px 12px calc(10px + var(--safe-bottom));
-    background: rgba(8, 8, 12, .92);
+    background: rgba(8, 8, 9, .92);
   }
 
   .png-info-backdrop .png-info-modal > footer > div {

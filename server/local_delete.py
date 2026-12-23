@@ -190,6 +190,15 @@ def strip_document(document, removed):
                     updated.pop('keyframeNodeId')
                 groups.append(updated)
         result['groups'] = groups
+    if dropped and document.get('shots'):
+        # Same rule as deleting the node in the canvas: it leaves its shot, an emptied shot goes
+        # too, and the field disappears with the last shot. The other shots keep their order.
+        shots = [{**shot, 'nodeIds': members} for shot in document['shots']
+                 if (members := [m for m in shot['nodeIds'] if m not in dropped])]
+        if shots:
+            result['shots'] = shots
+        else:
+            result.pop('shots')
     return result, touched, len(dropped)
 
 

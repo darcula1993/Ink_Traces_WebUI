@@ -1,0 +1,64 @@
+/* CANVAS-SHOTS-20261223: shot numbers on nodes, rail panel 「镜头」, numbering preview and shot picker. */
+.canvas-studio .cv-shot-no { margin-right: .35em; color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.canvas-studio .cv-world.is-overview .cv-shot-no { color: var(--cv-text); }
+
+.canvas-studio .cv-panel-shots { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.canvas-studio .cv-shot-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 12px; font-size: var(--fs-caption); color: var(--cv-secondary); font-variant-numeric: tabular-nums; }
+.canvas-studio .cv-shot-summary strong { color: var(--cv-text); font-weight: 600; }
+.canvas-studio .cv-shot-empty { flex: 1 1 auto; padding: 12px; color: var(--cv-secondary); font-size: var(--fs-control); line-height: 1.6; }
+.canvas-studio .cv-shot-empty p { margin: 0 0 8px; }
+.canvas-studio .cv-shot-list { flex: 1 1 auto; min-height: 0; overflow: auto; list-style: none; margin: 0; padding: 0 4px 8px; }
+.canvas-studio .cv-shot-row { position: relative; display: flex; align-items: center; gap: 2px; min-height: 48px; border-radius: var(--r-md); }
+.canvas-studio .cv-shot-row:hover { background: var(--state-hover-bg); }
+.canvas-studio .cv-shot-row.is-selected { background: var(--state-selected-bg); }
+.canvas-studio .cv-shot-row.is-dragging { opacity: .45; }
+.canvas-studio .cv-shot-row.is-drop-target { box-shadow: inset 0 0 0 1px var(--cv-focus); }
+.canvas-studio .cv-shot-grip { flex: 0 0 14px; display: grid; place-items: center; color: var(--text-4); cursor: grab; }
+.canvas-studio .cv-shot-main {
+  flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 4px 4px 4px 0; border: 0;
+  border-radius: var(--r-md); background: transparent; color: var(--cv-text); text-align: left; cursor: pointer;
+}
+.canvas-studio .cv-shot-main:focus-visible { outline: none; box-shadow: var(--cv-ring-focus, 0 0 0 2px var(--white-a30)); }
+.cv-shot-number { flex: 0 0 auto; min-width: 20px; text-align: right; font-size: var(--fs-control); font-weight: 600; font-variant-numeric: tabular-nums; }
+.canvas-studio .cv-shot-thumb { flex: 0 0 48px; height: 30px; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-sm); background: var(--surface-3); color: var(--text-3); }
+.canvas-studio .cv-shot-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.canvas-studio .cv-shot-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cv-shot-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-control); }
+.canvas-studio .cv-shot-states { display: flex; gap: 6px; }
+.canvas-studio .cv-shot-state { position: relative; display: inline-flex; color: var(--cv-text); }
+.canvas-studio .cv-shot-state:is(.is-empty, .is-none) { color: var(--text-4); }
+/* Missing is crossed out, failed carries a dot, so the state never depends on colour alone. */
+.canvas-studio .cv-shot-state.is-none::after { content: ''; position: absolute; left: -1px; right: -1px; top: 50%; height: 1px; background: currentColor; transform: rotate(-45deg); }
+.canvas-studio .cv-shot-state.is-failed { color: var(--cv-danger); }
+.canvas-studio .cv-shot-state:is(.is-failed, .is-busy)::before { content: ''; position: absolute; right: -3px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.canvas-studio .cv-shot-actions { flex: 0 0 auto; display: flex; align-items: center; }
+.canvas-studio .cv-shot-actions .btn { width: 24px; min-width: 24px; padding: 0; }
+/* Resting rows give the room to the name; the buttons stay focusable, so moving by keyboard keeps its focus. */
+.canvas-studio:not(.is-tablet-layout) .cv-shot-row:not(:hover, :focus-within, .is-selected) .cv-shot-actions .btn[data-move] { width: 0; min-width: 0; border-width: 0; opacity: 0; overflow: hidden; }
+.canvas-studio .cv-shot-rename { flex: 1 1 auto; min-width: 0; height: 32px; margin-left: 8px; padding: 0 8px; border: 1px solid var(--cv-border-strong); border-radius: var(--r-md); background: var(--field); color: var(--cv-text); font-size: var(--fs-control); }
+.canvas-studio .cv-shot-footer { flex-wrap: wrap; }
+.canvas-studio .cv-shot-footer .btn { flex: 1 1 auto; }
+.canvas-studio.is-tablet-layout .cv-panel-shots :is(.btn, .cv-shot-actions .btn, .cv-shot-rename) { min-height: 44px; }
+.canvas-studio.is-tablet-layout .cv-shot-actions .btn { width: 44px; min-width: 44px; height: 44px; }
+.canvas-studio.is-tablet-layout .cv-shot-thumb { display: none; }
+
+/* Touch sizes for the parts shared with the desktop (menu and dialogs are portaled out of the panel). */
+@media (max-width: 1023px), (pointer: coarse) {
+  .canvas-studio .cv-shot-menu.cv-sidebar-menu button { min-height: 44px; }
+  .ink-confirm-backdrop.cv-shot-dialog .ink-confirm-dialog footer .btn { min-height: 44px; min-width: 88px; }
+}
+
+/* Dialogs are portaled to <body>. */
+.cv-shot-dialog .cv-shot-preview, .cv-shot-dialog .cv-shot-pick { list-style: none; margin: 8px 0; padding: 0; max-height: min(320px, 45vh); overflow: auto; border: 1px solid var(--border); border-radius: var(--r-md); }
+.cv-shot-dialog .cv-shot-preview li { display: flex; gap: 10px; padding: 6px 10px; font-size: var(--fs-control); overflow-wrap: anywhere; }
+.cv-shot-dialog .cv-shot-preview li + li, .cv-shot-dialog .cv-shot-pick li + li { border-top: 1px solid var(--border); }
+.cv-shot-dialog .cv-shot-rest { color: var(--text-2); font-size: var(--fs-caption); }
+.cv-shot-dialog .cv-shot-pick .btn { width: 100%; min-height: 44px; justify-content: flex-start; gap: 10px; border-radius: 0; }
+.cv-shot-dialog .cv-shot-pick small { margin-left: auto; color: var(--text-3); font-size: var(--fs-caption); }
+/* Picking applies at once, so the picker needs only 「取消」. */
+.cv-shot-dialog.is-pick footer .btn-primary { display: none; }
+
+/* Sequence preview and export dialogs. */
+.cv-seq-shot-note { margin: 0; padding: 8px 12px; color: var(--text-2); font-size: var(--fs-caption); line-height: 1.5; }
+.cv-seq-shot-note strong { display: block; color: var(--text-1); font-weight: 600; }
+.cv-seq-extra-tag, .cv-ep-shot { flex: 0 0 auto; padding: 1px 6px; border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text-2); font-size: var(--fs-caption); line-height: 1.3; font-variant-numeric: tabular-nums; }

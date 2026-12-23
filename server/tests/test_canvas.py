@@ -56,6 +56,31 @@ def test_revision_conflict_and_reload(client):
     assert client.get(url).json['workflow']['revision'] == 2
 
 
+def test_half_an_emoji_is_refused_with_the_place_instead_of_a_server_error(client):
+    p = create(client)
+    url, half = f"/api/canvas/workflows/{p['id']}", '雨夜\ud83d'
+    node = {'id': 'n1', 'type': 'text', 'title': half, 'x': 0, 'y': 0, 'text': '', 'params': {}, 'asset': None,
+            'candidates': [], 'selectedCandidateId': None, 'task': None}
+
+    def refused(response):
+        assert response.status_code == 400, response.json
+        return response.json['error']
+
+    def save(document, title='修订'):
+        return client.put(url, json={'title': title, 'document': document, 'revision': p['revision']})
+
+    assert '节点「雨夜」含有无法保存的字符' in refused(save({**p['document'], 'nodes': [node]}))
+    assert '节点「未命名」' in refused(save({**p['document'], 'nodes': [{**node, 'title': '', 'text': half}]}))
+    named = {**node, 'title': '画面'}
+    assert '画布含有' in refused(save({**p['document'], 'nodes': [named], 'shots': [{'id': 's1', 'name': half, 'nodeIds': ['n1']}]}))
+    assert '标题含有' in refused(save(p['document'], title=half))
+    assert '标题含有' in refused(client.post('/api/canvas/projects', json={'title': half}))
+    assert '标题含有' in refused(client.patch(f"/api/canvas/projects/{p['project_id']}", json={'title': half}))
+    assert client.get(url).json['workflow']['revision'] == p['revision']
+    whole = {**node, 'title': '雨夜😀'}
+    assert save({**p['document'], 'nodes': [whole]}, title='😀').status_code == 200
+
+
 def test_asset_workflow_isolation_and_range(client):
     a, b = create(client), create(client)
     asset = upload(client, a)

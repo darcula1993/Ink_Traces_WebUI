@@ -1,10 +1,16 @@
 """Image-only Seedream 5.5 capability classification; endpoint IDs stay opaque."""
 MODEL = 'dola-seedream-5-5-261028'
-MODEL_50_PRO = 'seedream-5-0-pro'
+MODEL_50_PRO = 'seedream-5-0-pro'  # project label; not an ID Ark lists
+ARK_MODEL_50_PRO = 'dola-seedream-5-0-pro-260628'
 ALIASES = {MODEL, 'seedream-5.5', 'seedream-5-5', 'dola-seedream-5-5'}
 PRO_ALIASES = {MODEL_50_PRO, 'seedream-5.0-pro'}
 DECLARED_CAPABILITY_MODELS = {'', MODEL, MODEL_50_PRO}
 SIZES = {'1:1':'1536x1536','4:3':'1792x1344','3:4':'1344x1792','16:9':'2048x1152','9:16':'1152x2048','3:2':'1872x1248','2:3':'1248x1872','21:9':'2352x1008'}
+# Project preset within Ark's 8,294,400-pixel limit. Ark has no 4K tier, so a ratio is required.
+SIZES_4K = {'1:1':'2880x2880','4:3':'3264x2448','3:4':'2448x3264','16:9':'3840x2160','9:16':'2160x3840','3:2':'3504x2336','2:3':'2336x3504','21:9':'4368x1872'}
+SIZE_MAP = {'1.5K': SIZES, '4K': SIZES_4K}
+RESOLUTIONS = ['1K', '1.5K', '2K', '4K']
+AUTO_4K_ERROR = 'Auto 画幅最高支持 2K，请固定比例或降低分辨率'
 
 
 def _resolve_declared(declared):

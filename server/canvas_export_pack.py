@@ -14,6 +14,10 @@ Security and scope boundaries:
 - Uses ZIP_STORED (no recompression of audio/video) with a spooled temporary
   file cleaned up on close/error and a strict max pack byte limit.
 - Never transcodes, concatenates, or renders final video.
+
+Shots (CANVAS-SHOTS-20261223): when the document has a non-empty ``shots`` list the default
+order is the shot order, ``shot_no`` is the real shot number (None outside any shot) and
+``item_no`` is the file number. Without shots the output is the original schema version 1.
 """
 import csv
 from datetime import datetime, timezone
@@ -47,6 +51,7 @@ COPY_CHUNK_BYTES = 1024 * 1024
 PROMPT_SUMMARY_MAX = 240
 SAFE_TITLE_MAX = 60
 SAFE_SLUG_MAX = 48
+SHOT_KIND_ORDER = {'video': 0, 'image': 1, 'audio': 2}
 
 ALLOWED_REQUEST_KEYS = frozenset({'scope', 'node_ids', 'ordered_node_ids'})
 
@@ -301,8 +306,28 @@ def _parse_request(data):
     return scope, node_ids, ordered_node_ids
 
 
-def _select_candidate_nodes(nodes, scope, node_ids, ordered_node_ids):
-    """Select nodes matching scope and order them deterministically."""
+def _shot_positions(document):
+    """Map node id -> (shot number from 1, member index); None when the canvas has no shots."""
+    shots = document.get('shots')
+    if not isinstance(shots, list) or not shots:
+        return None
+    return {node_id: (shot_no, index) for shot_no, shot in enumerate(shots, start=1)
+            for index, node_id in enumerate(shot['nodeIds'])}
+
+
+def _node_kind(node):
+    if node.get('type') == 'asset':
+        asset = node.get('asset')
+        return asset.get('kind') if isinstance(asset, dict) else None
+    return node.get('type')
+
+
+def _select_candidate_nodes(nodes, scope, node_ids, ordered_node_ids, shot_positions=None):
+    """Select nodes matching scope and order them deterministically.
+
+    With shots the default order is shot by shot (video, image, audio, then member order),
+    followed by the nodes outside any shot in their original order; ``ordered_node_ids`` wins.
+    """
     valid_nodes = [node for node in nodes if isinstance(node, dict) and isinstance(node.get('id'), str)]
     by_id = {node['id']: node for node in valid_nodes}
     skipped_missing = []
@@ -326,6 +351,14 @@ def _select_candidate_nodes(nodes, scope, node_ids, ordered_node_ids):
     else:
         selected = [node for node in valid_nodes if node.get('type') in MEDIA_NODE_TYPES]
 
+    if shot_positions is not None:
+        def shot_rank(node):
+            position = shot_positions.get(node['id'])
+            if position is None:
+                return (1,)  # stable sort keeps the original order
+            shot_no, index = position
+            return (0, shot_no, SHOT_KIND_ORDER.get(_node_kind(node), len(SHOT_KIND_ORDER)), index)
+        selected = sorted(selected, key=shot_rank)
     if ordered_node_ids:
         rank = {nid: idx for idx, nid in enumerate(ordered_node_ids)}
         fallback_rank = len(rank)
@@ -571,7 +604,8 @@ def _build_pack_plan(workflow_id, data):
     wf = store.workflow(workflow_id)
     document = wf.get('document') if isinstance(wf.get('document'), dict) else {}
     nodes = document.get('nodes') if isinstance(document.get('nodes'), list) else []
-    selected, skipped = _select_candidate_nodes(nodes, scope, node_ids, ordered_node_ids)
+    shot_positions = _shot_positions(document)
+    selected, skipped = _select_candidate_nodes(nodes, scope, node_ids, ordered_node_ids, shot_positions)
 
     resolved_entries = []
     for node in selected:
@@ -620,7 +654,13 @@ def _build_pack_plan(workflow_id, data):
         title_seg = sanitize_filename_segment(node.get('title') or node['id'], fallback='shot')
         id_tag = f"t{task['id']}" if task is not None and isinstance(task.get('id'), int) else resolved['asset_id'][:8]
         ext = _safe_extension(resolved['path'], resolved['mime_type'])
-        base_name = f'{seq}_{title_seg}_{id_tag}'
+        numbering = {'shot_no': idx}
+        shot_seg = ''
+        if shot_positions is not None:
+            shot_no = shot_positions[node['id']][0] if node['id'] in shot_positions else None
+            numbering = {'shot_no': shot_no, 'item_no': idx}
+            shot_seg = f'镜{shot_no}_' if shot_no is not None else ''
+        base_name = f'{seq}_{shot_seg}{title_seg}_{id_tag}'
         candidate = f'{base_name}{ext}'
         suffix_num = 1
         while candidate.casefold() in used_names:
@@ -632,7 +672,7 @@ def _build_pack_plan(workflow_id, data):
         size_bytes = int(resolved['size_bytes'])
         total_bytes += size_bytes
         items.append({
-            'shot_no': idx,
+            **numbering,
             'node_id': node['id'],
             'title': safe_title,
             'media_type': resolved['kind'],
@@ -654,6 +694,7 @@ def _build_pack_plan(workflow_id, data):
         'workflow_id': wf['id'],
         'workflow_title': sanitize_text(wf.get('title') or '未命名画布', max_len=120, collapse_whitespace=True) or '未命名画布',
         'scope': scope,
+        'has_shots': shot_positions is not None,
         'items': items,
         'skipped': skipped,
         'total_bytes': total_bytes,
@@ -663,9 +704,14 @@ def _build_pack_plan(workflow_id, data):
     }
 
 
+def _numbering(item):
+    """``shot_no`` plus, for a canvas with shots, ``item_no``."""
+    return {key: item[key] for key in ('shot_no', 'item_no') if key in item}
+
+
 def _public_preview_item(item):
     return {
-        'shot_no': item['shot_no'],
+        **_numbering(item),
         'node_id': item['node_id'],
         'title': item['title'],
         'media_type': item['media_type'],
@@ -723,11 +769,12 @@ def _csv_cell(value):
     return text
 
 
-def _build_shotlist_csv(items):
+def _build_shotlist_csv(items, has_shots=False):
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator='\r\n')
     writer.writerow([
         'shot_no',
+        *(['item_no'] if has_shots else []),
         'filename',
         'node_id',
         'node_title',
@@ -741,7 +788,8 @@ def _build_shotlist_csv(items):
     ])
     for item in items:
         writer.writerow([
-            item['shot_no'],
+            '' if item['shot_no'] is None else item['shot_no'],
+            *([item['item_no']] if has_shots else []),
             _csv_cell(item['filename']),
             _csv_cell(item['node_id']),
             _csv_cell(item['title']),
@@ -758,7 +806,7 @@ def _build_shotlist_csv(items):
 
 def _build_shotlist_json(plan, written_items, skipped_items, total_bytes, cost_min, cost_max, unknown_count):
     payload = {
-        'schema_version': 1,
+        'schema_version': 2 if plan['has_shots'] else 1,
         'workflow_id': plan['workflow_id'],
         'workflow_title': plan['workflow_title'],
         'exported_at': datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z'),
@@ -773,7 +821,7 @@ def _build_shotlist_json(plan, written_items, skipped_items, total_bytes, cost_m
         },
         'items': [
             {
-                'shot_no': item['shot_no'],
+                **_numbering(item),
                 'filename': item['filename'],
                 'node_id': item['node_id'],
                 'node_title': item['title'],
@@ -868,7 +916,7 @@ def export_pack_response(workflow_id, data):
             if not written_items:
                 raise store.CanvasError('当前筛选范围内没有可导出的素材文件', 409)
 
-            csv_bytes = _build_shotlist_csv(written_items)
+            csv_bytes = _build_shotlist_csv(written_items, plan['has_shots'])
             json_bytes = _build_shotlist_json(
                 plan, written_items, skipped_items, written_bytes, cost_min, cost_max, unknown_count
             )

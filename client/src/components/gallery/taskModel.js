@@ -120,11 +120,11 @@ export function formatTime(value) {
 }
 
 export function providerLabel(provider) {
-  return ({ ark: 'BytePlus Ark', cupsy: 'Cupsy' })[provider] || provider
+  return ({ ark: 'BytePlus Ark', cupsy: 'Cupsy', kling: 'Kling' })[provider] || provider
 }
 
 export function shortProviderLabel(provider) {
-  return ({ ark: 'Ark', cupsy: 'Cupsy' })[provider] || providerLabel(provider)
+  return ({ ark: 'Ark', cupsy: 'Cupsy', kling: 'Kling' })[provider] || providerLabel(provider)
 }
 
 export function createdAfterForRange(value) {

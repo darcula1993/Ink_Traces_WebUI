@@ -35,13 +35,16 @@ CREATE TABLE IF NOT EXISTS canvas_project_budgets (
 ADAPTER_LABELS = {
     'ark': 'BytePlus Ark',
     'cupsy': 'Cupsy',
+    'kling': 'Kling',
     'google': 'Google',
 }
 VIDEO_MODEL_LABELS = {
     'seedance-2.0': 'Seedance 2.0',
     'seedance-2.5': 'Seedance 2.5',
     'seedance-2.5-moderated': 'Seedance 2.5 · 加强审核',
+    'seedance-2.6': 'Seedance 2.6',
     'dreamina-seedance-2.5': 'Seedance 2.5',
+    'kling-4.5-preview': 'Kling 4.5 Preview',
 }
 AUDIO_MODEL_LABELS = {
     'seed-audio-1.0': 'Seed Audio 1.0',
@@ -201,8 +204,8 @@ def _model_label(task, params, estimate, db):
             return 'Seedance 2.0 Fast'
         if raw_model in VIDEO_MODEL_LABELS:
             return VIDEO_MODEL_LABELS[raw_model]
-        if est_model == 'seedance-2.5':
-            return 'Seedance 2.5'
+        if est_model in ('seedance-2.5', 'seedance-2.6'):
+            return VIDEO_MODEL_LABELS[est_model]
         if est_model == 'seedance-2.0':
             return 'Seedance 2.0 Fast' if params.get('fast') else 'Seedance 2.0'
         safe = _safe_ledger_model(raw_model)

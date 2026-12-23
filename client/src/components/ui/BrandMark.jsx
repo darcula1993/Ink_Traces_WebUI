@@ -109,6 +109,7 @@ export default function BrandMark({
 
       {/* Primary fluid platinum-white ink trace path */}
       <path
+        className="brand-mark-trace"
         d="M5.6 24.2C9.4 23.8 11.6 19.8 15.2 15.6C18.6 11.6 21.4 8.5 26.2 7.2"
         stroke="#f4f4f6"
         strokeWidth={opt.traceStroke}

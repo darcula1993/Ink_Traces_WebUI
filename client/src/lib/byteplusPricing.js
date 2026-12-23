@@ -1,4 +1,5 @@
 import { imageCapabilities, imageEffectiveParams, imageParameterIssues, isSeedream55 } from './imageGenerationRules.js'
+import { KLING_45, SEEDANCE_26 } from './generationSettings.js'
 
 const FPS = 24
 const UNKNOWN_REFERENCE_VIDEO_SECONDS = 5
@@ -66,6 +67,11 @@ const OUTPUT_DIMENSIONS = {
   },
 }
 
+// Cupsy publishes 2.6 rates but no exact token formula. Keep the estimate
+// consistent with the server, using the same pixel and frame assumptions.
+OUTPUT_DIMENSIONS[SEEDANCE_26] = Object.fromEntries(
+  ['720p', '1080p', '4k'].map(size => [size, OUTPUT_DIMENSIONS['seedance-2.5'][size]]),
+)
 const STANDARD_UNIT_PRICE_USD = {
   '480p': { withoutVideo: 7.0, withVideo: 4.3 },
   '720p': { withoutVideo: 7.0, withVideo: 4.3 },
@@ -75,7 +81,6 @@ const STANDARD_UNIT_PRICE_USD = {
 const FAST_UNIT_PRICE_USD = {
   '480p': { withoutVideo: 5.6, withVideo: 3.3 },
   '720p': { withoutVideo: 5.6, withVideo: 3.3 },
-  '1080p': { withoutVideo: 5.6, withVideo: 3.3 },
 }
 
 const SEEDANCE_25_UNIT_PRICE_USD = {
@@ -83,6 +88,11 @@ const SEEDANCE_25_UNIT_PRICE_USD = {
   '720p': { withoutVideo: 10.70, withVideo: 6.40 },
   '1080p': { withoutVideo: 11.70, withVideo: 7.00 },
   '4k': { withoutVideo: 4.70, withVideo: 2.90 },
+}
+const SEEDANCE_26_UNIT_PRICE_USD = {
+  '720p': { withoutVideo: 11.70, withVideo: 7.00 },
+  '1080p': { withoutVideo: 12.80, withVideo: 7.70 },
+  '4k': { withoutVideo: 5.20, withVideo: 3.20 },
 }
 const SEEDANCE_25_1080P_PROMOTION_FACTOR = 0.72
 const SEEDANCE_25_1080P_PROMOTION_START = Date.parse('2026-08-14T06:00:00Z')
@@ -93,7 +103,7 @@ function outputDurationRange(model, duration) {
     const seconds = Number(duration)
     return [seconds, seconds]
   }
-  return model === 'seedance-2.5' ? [4, 30] : [4, 15]
+  return model === 'seedance-2.0' ? [4, 15] : [4, 30]
 }
 
 function referenceVideoSeconds(model, videos) {
@@ -101,12 +111,12 @@ function referenceVideoSeconds(model, videos) {
 
   let assumed = false
   const total = videos.reduce((sum, video) => {
-    const duration = Number(video?.duration)
+    const duration = Number(video?.duration_seconds ?? video?.duration)
     if (Number.isFinite(duration) && duration > 0) return sum + duration
     assumed = true
     return sum + UNKNOWN_REFERENCE_VIDEO_SECONDS
   }, 0)
-  const maxSeconds = model === 'seedance-2.5' ? 30 : 15
+  const maxSeconds = model === 'seedance-2.0' ? 15 : 30
 
   // Seedance 2.0 bills video-input jobs against a minimum usage equivalent
   // to four input seconds. Apply the same baseline to the requested 2.5 rule.
@@ -120,26 +130,76 @@ function tokensForSeconds(seconds, width, height) {
   return seconds * width * height * FPS / 1024
 }
 
+// Kling official price list, read 2026-12-23: USD per second of output video. Mirrors server/kling_video.py.
+const KLING_45_SECOND_PRICE_USD = { '480p': 0.066, '1080p': 0.246 }
+
+function estimateKlingVideoCost(model, provider, resolution, duration) {
+  const price = model === KLING_45 && provider === 'kling' ? KLING_45_SECOND_PRICE_USD[resolution] : undefined
+  if (!price) return { known: false, reason: 'no_price_data', model, resolution, currency: 'USD', minimumCost: null, maximumCost: null }
+  const [low, high] = Number(duration) === -1 ? [3, 45] : [Number(duration), Number(duration)]
+  return {
+    known: true, model, resolution, billingUnit: 'second', currency: 'USD',
+    hasVideo: false, referenceVideoCount: 0, inputVideoSeconds: 0, inputDurationAssumed: false, ratioAssumed: false,
+    minimumOutputSeconds: low, maximumOutputSeconds: high,
+    listUnitPrice: price, unitPrice: price, discountFactor: 1, promotionActive: false,
+    minimumCost: low * price, maximumCost: high * price, minimumListCost: low * price, maximumListCost: high * price,
+  }
+}
+
+// Seed Audio 1.5, USD per minute of output, read from the BytePlus price list 2026-12-23. Cupsy is estimated at the
+// same rate (user 2026-12-23). Seed Audio 1.0 has no published price. Mirrors server/cost_estimate.py.
+const AUDIO_MINUTE_PRICE_USD = { 'seed-audio-1.5': { withoutVideo: 0.15, withVideo: 0.9 } }
+const AUDIO_SECONDS = [1, 360]
+
+// The output length is only known after the run; with a video reference it follows the video.
+export function estimateSeedAudioCost({ model, referenceVideos = [] } = {}) {
+  const price = AUDIO_MINUTE_PRICE_USD[model]
+  if (!price) return { known: false, reason: 'no_price_data', model, currency: 'USD', minimumCost: null, maximumCost: null }
+  const video = (referenceVideos || [])[0], seconds = Number(video?.duration)
+  const lengthKnown = Boolean(video) && seconds > 0
+  const [low, high] = lengthKnown ? Array(2).fill(Math.min(Math.max(seconds, AUDIO_SECONDS[0]), AUDIO_SECONDS[1])) : AUDIO_SECONDS
+  const unitPrice = video ? price.withVideo : price.withoutVideo
+  return {
+    known: true, model, billingUnit: 'minute', currency: 'USD', hasVideo: Boolean(video), lengthKnown, unitPrice,
+    minimumOutputSeconds: low, maximumOutputSeconds: high,
+    minimumCost: unitPrice * low / 60, maximumCost: unitPrice * high / 60,
+  }
+}
+
+// Labels shared by the canvas and the audio tool. An unknown price is never shown as zero.
+export function describeAudioEstimate(estimate) {
+  if (!estimate?.known) return { amount: '未知', detail: 'Seed Audio 1.0 没有公开价格，不计作 $0' }
+  const maximum = `$${estimate.maximumCost.toFixed(3)}`, rate = `$${estimate.unitPrice.toFixed(2)}/分钟`
+  return {
+    amount: estimate.lengthKnown ? maximum : `最多 ${maximum}`,
+    detail: `${rate}${estimate.hasVideo ? '（含视频参考）' : ''} · ${estimate.lengthKnown ? `按参考视频 ${Math.round(estimate.maximumOutputSeconds * 10) / 10} 秒估算` : '按实际输出时长计，最长 6 分钟'}；按 BytePlus 价格估算，非实际扣费`,
+  }
+}
+
+// What the estimate is based on, for display next to the price.
+export const videoEstimateBasis = estimate => (estimate?.billingUnit === 'second'
+  ? `$${estimate.unitPrice}/秒 · ${estimate.minimumOutputSeconds === estimate.maximumOutputSeconds ? estimate.minimumOutputSeconds : `${estimate.minimumOutputSeconds}–${estimate.maximumOutputSeconds}`} 秒`
+  : formatWanTokens(estimate?.minimumTokens, estimate?.maximumTokens))
+
 export function estimateBytePlusVideoCost({
   model = 'seedance-2.0',
   provider = 'ark',
   resolution = '720p',
   ratio = 'adaptive',
-  duration = 5,
+  duration = model === SEEDANCE_26 ? -1 : 5,
   fast = false,
   referenceVideos = [],
   now = Date.now(),
 } = {}) {
-  const normalizedModel = ['seedance-2.5', 'seedance-2.5-moderated'].includes(model)
-    ? 'seedance-2.5'
-    : 'seedance-2.0'
+  if (model === KLING_45 || provider === 'kling') return estimateKlingVideoCost(model, provider, resolution, duration)
+  const normalizedModel = model === 'seedance-2.5-moderated' ? 'seedance-2.5' : model
   const dimensionsByRatio = OUTPUT_DIMENSIONS[normalizedModel]?.[resolution]
   const useFastPrice = normalizedModel === 'seedance-2.0' && Boolean(fast)
-  const priceTable = normalizedModel === 'seedance-2.5'
-    ? SEEDANCE_25_UNIT_PRICE_USD
-    : useFastPrice
-      ? FAST_UNIT_PRICE_USD
-      : STANDARD_UNIT_PRICE_USD
+  const priceTable = {
+    'seedance-2.0': useFastPrice ? FAST_UNIT_PRICE_USD : STANDARD_UNIT_PRICE_USD,
+    'seedance-2.5': SEEDANCE_25_UNIT_PRICE_USD,
+    [SEEDANCE_26]: provider === 'cupsy' && !fast ? SEEDANCE_26_UNIT_PRICE_USD : null,
+  }[normalizedModel]
   const priceRow = priceTable?.[resolution]
   if (!dimensionsByRatio || !priceRow) {
     return {
@@ -233,7 +293,8 @@ export const IMAGE_PRICING = {
     label: 'Seedream 5.5',
     inputUnitPrice: 0.008,
     freeInputImages: 0,
-    single: [[921_600, 2_601_123.84, 0.020], [2_601_123.84, 4_624_220.16, 0.035]],
+    // Third tier read 2026-12-23; layers stay within 2K, so their table keeps two.
+    single: [[921_600, 2_601_123.84, 0.020], [2_601_123.84, 4_624_220.16, 0.035], [4_624_220.16, 8_294_400, 0.079]],
     // No separate 5.5 layer row: each layer is billed by its actual output tier.
     layer: [[921_600, 2_601_123.84, 0.020], [2_601_123.84, 4_624_220.16, 0.035]],
   },

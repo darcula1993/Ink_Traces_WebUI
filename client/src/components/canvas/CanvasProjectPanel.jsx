@@ -62,7 +62,7 @@ export function CanvasProjectHeader({projects=[],projectId,workflow,disabled,onP
 
 // LEFT-CANVAS-PANEL-20261120: ImagineArt-inspired left panel with Linear dark palette:
 // compact project row + collapsible "画布" list (flat pill rows) + 1px divider + collapsible "节点" section.
-export default function CanvasProjectPanel({edges=[],groups=[],nodes=[],selected,selectedIds,disabled,onLocateGroup,onRenameGroup,onUngroup,onLocate,onSelect,onCopy,onDelete,onRenameNode,onRating,onToggleFinalized,workflows=[],workflow,onWorkflow,onNewWorkflow,onRenameWorkflow,onDuplicateWorkflow,onDeleteWorkflow,...header}) {
+export default function CanvasProjectPanel({edges=[],groups=[],shots,nodes=[],selected,selectedIds,disabled,onLocateGroup,onRenameGroup,onUngroup,onLocate,onSelect,onCopy,onDelete,onRenameNode,onRating,onToggleFinalized,workflows=[],workflow,onWorkflow,onNewWorkflow,onRenameWorkflow,onDuplicateWorkflow,onDeleteWorkflow,...header}) {
  const [pagesOpen,setPagesOpen]=useState(true)
  const [nodesOpen,setNodesOpen]=useState(true)
  const [onlyFinalized,setOnlyFinalized]=useState(false)
@@ -124,7 +124,7 @@ export default function CanvasProjectPanel({edges=[],groups=[],nodes=[],selected
     </div>
    </div>
    {nodesOpen&&<div id="cv-nodes-section-body" className="cv-nodes-section-body">
-    <SidebarNodeList edges={edges} groups={groups} onLocateGroup={onLocateGroup} onRenameGroup={onRenameGroup} onUngroup={onUngroup} nodes={nodes} selected={selected} selectedIds={selectedIds} disabled={disabled} onLocate={onLocate} onSelect={onSelect} onCopy={onCopy} onDelete={onDelete} onRename={onRenameNode} onRating={onRating} onToggleFinalized={onToggleFinalized} onlyFinalized={onlyFinalized} onOnlyFinalizedChange={setOnlyFinalized}/>
+    <SidebarNodeList edges={edges} groups={groups} shots={shots} onLocateGroup={onLocateGroup} onRenameGroup={onRenameGroup} onUngroup={onUngroup} nodes={nodes} selected={selected} selectedIds={selectedIds} disabled={disabled} onLocate={onLocate} onSelect={onSelect} onCopy={onCopy} onDelete={onDelete} onRename={onRenameNode} onRating={onRating} onToggleFinalized={onToggleFinalized} onlyFinalized={onlyFinalized} onOnlyFinalizedChange={setOnlyFinalized}/>
    </div>}
   </section>
 

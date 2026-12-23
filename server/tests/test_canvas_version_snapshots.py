@@ -219,14 +219,20 @@ def test_validation_rejects_invalid_version_snapshots(env):
         with pytest.raises(store.CanvasError):
             _save_nodes(wf_id, {'id': 'n1', 'type': 'image', 'title': 'img', 'x': 0, 'y': 0, 'versionSnapshots': bad})
 
-    # Video snapshot rejects image-only params (e.g. watermark=False) and invalid video output_format
-    for bad_video_params in ({'watermark': False}, {'output_format': 'png'}, {'output_format': 'avi'}):
+    # Only an explicit Seedance 2.6 video accepts a boolean watermark switch.
+    for bad_video_params in ({'watermark': False}, {'model': 'seedance-2.5', 'watermark': True},
+                             {'model': 'seedance-2.6', 'watermark': 'false'},
+                             {'output_format': 'png'}, {'output_format': 'avi'}):
         with pytest.raises(store.CanvasError):
             _save_nodes(wf_id, {
                 'id': 'v1', 'type': 'video', 'title': 'vid', 'x': 0, 'y': 0,
                 'versionSnapshots': {valid_id: {'params': bad_video_params}},
             })
     # Video snapshot accepts valid video output_format ('mp4' / 'mov')
+    _save_nodes(wf_id, {
+        'id': 'v1', 'type': 'video', 'title': 'vid', 'x': 0, 'y': 0,
+        'versionSnapshots': {valid_id: {'params': {'model': 'seedance-2.6', 'watermark': False}}},
+    })
     _save_nodes(wf_id, {
         'id': 'v1', 'type': 'video', 'title': 'vid', 'x': 0, 'y': 0,
         'versionSnapshots': {valid_id: {'params': {'output_format': 'mov', 'resolution': '4k'}}},

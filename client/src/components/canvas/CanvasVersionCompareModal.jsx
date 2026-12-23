@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useKeepFocusInside } from '../ui/useModalFocus'
 import { Check, CheckCircle2, Minus, Music, Pause, Play, RotateCcw, Volume2, VolumeX, X, Plus } from 'lucide-react'
 import { versionTime } from './CanvasVersionPopover'
 import { GENERATION_TYPES, formatVersionParamChips, formatVersionPromptPreview } from '../../lib/canvasVersionSnapshots'
@@ -247,6 +248,7 @@ export default function CanvasVersionCompareModal({
   useEffect(() => {
     dialogRef.current?.focus({ preventScroll: true })
   }, [])
+  useKeepFocusInside(dialogRef)
 
   // Pause all media cleanly if modal unmounts.
   useEffect(() => () => {

@@ -1,4 +1,5 @@
 """Shared request value normalization."""
+import json
 
 
 def positive_id(value):
@@ -31,3 +32,26 @@ def normalize_newlines(value):
     if not isinstance(value, str):
         return value
     return value.replace('\r\n', '\n').replace('\r', '\n')
+
+
+BROKEN_TEXT = '含有无法保存的字符（通常是只剩一半的表情符号），请删除后重试'
+_TEXT_FIELDS = {'title': '标题', 'name': '名称', 'description': '描述', 'text': '文本', 'payload': '模板内容'}
+
+
+def encodable(value):
+    """JSON 可以带单个 UTF-16 代理字符，UTF-8 和 SQLite 都无法保存。value 可以是任意 JSON 值。"""
+    try:
+        (value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)).encode('utf-8')
+    except UnicodeEncodeError:
+        return False
+    except RecursionError:
+        return True  # 嵌套过深由各接口自己的校验拒绝
+    return True
+
+
+def broken_text_error(data, skip=()):
+    """返回请求中第一个无法保存的字段的提示，没有则返回 None。"""
+    for key, value in data.items():
+        if key not in skip and not encodable(value):
+            return f'{_TEXT_FIELDS.get(key, "内容")}{BROKEN_TEXT}'
+    return None

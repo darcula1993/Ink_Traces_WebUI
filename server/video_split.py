@@ -265,6 +265,8 @@ def _encode_segment(ffmpeg_bin, src_path, out_path, start, end, media_id, index)
         '-i', str(src_path),
         '-map', '0:v:0',
         '-map', '0:a?',
+        # A copied chapter track keeps the source length; providers then reject the clip as too long.
+        '-map_chapters', '-1',
         '-c:v', 'libx264',
         '-preset', 'veryfast',
         '-crf', '18',

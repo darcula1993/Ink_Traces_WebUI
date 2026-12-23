@@ -1,6 +1,8 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react'
-import {FolderKanban,Images,Users,Library,ListChecks,CircleHelp,Pin,PinOff,X} from 'lucide-react'
+import {Clapperboard,FolderKanban,Images,Users,Library,ListChecks,Pin,PinOff,X} from 'lucide-react'
 import ResizableSidebar from './ResizableSidebar'
+import useSlidingIndicator from '../ui/slidingIndicator.js'
+import {useEnterOnChange} from '../../lib/useArrivals.js'
 import {RAIL_ITEMS,RAIL_PANEL_IDS,RAIL_PANEL_MAX,RAIL_PANEL_MIN,railFocusIndex,railPanelDefaultWidth,readRailPreference,writeRailPreference} from './canvasChrome'
 import './canvasChrome.css'
 import {classifyViewport} from '../../lib/viewportMode.js'
@@ -10,18 +12,19 @@ function isTabletViewportNow(){
  return classifyViewport(window.innerWidth,Boolean(window.matchMedia?.('(pointer: coarse)')?.matches)).isTablet
 }
 
-const ICONS={project:FolderKanban,assets:Images,characters:Users,prompts:Library,tasks:ListChecks}
-const SHORT_LABELS={project:'画布',assets:'素材',characters:'角色',prompts:'提示词',tasks:'任务'}
+const ICONS={project:FolderKanban,assets:Images,characters:Users,prompts:Library,shots:Clapperboard,tasks:ListChecks}
+const SHORT_LABELS={project:'项目',assets:'素材',characters:'角色',prompts:'提示词',shots:'镜头',tasks:'任务'}
 export const RAIL_PANEL_TITLES=Object.fromEntries(RAIL_ITEMS.map(item=>[item.id,item.label]))
 const panelDomId=id=>`cv-rail-panel-${id}`
 
 // CANVAS-LAYOUT-2-20261118: rail state. One panel at a time; pinned + panel persist in localStorage
 // (never an unpinned one). `open(id,{focus})` from the rail moves focus into the panel; restoring a pinned
 // panel after reload does not. `canPin()` may return a refusal message (spec 1.5: canvas would be < 640).
-export function useCanvasRail({canPin}={}) {
+export function useCanvasRail({canPin,restorePinned=true}={}) {
  // UI-W1-MOBILE-20261203 (#20): on the tablet form a restored (desktop-pinned) panel would float over a third
- // of the canvas, so tablets start with it closed. The stored preference is only rewritten once the user acts.
- const [state,setState]=useState(()=>{const saved=readRailPreference();return {panel:isTabletViewportNow()?null:saved.panel,pinned:saved.pinned,focus:false}})
+ // of the canvas, so tablets start with it closed; likewise a window too narrow to pin it (restorePinned false).
+ // The stored preference is only rewritten once the user acts.
+ const [state,setState]=useState(()=>{const saved=readRailPreference();return {panel:isTabletViewportNow()||!restorePinned?null:saved.panel,pinned:saved.pinned,focus:false}})
  const iconRefs=useRef({})
  const initialRef=useRef(state)
  useEffect(()=>{const initial=initialRef.current;if(initial&&state.panel===initial.panel&&state.pinned===initial.pinned)return;initialRef.current=null;writeRailPreference(state)},[state.panel,state.pinned])
@@ -39,14 +42,14 @@ export function useCanvasRail({canPin}={}) {
 }
 
 // Vertical icon rail (48px). Props: active (panel id|null), onToggle(id), onCharacters(),
-// onShortcuts(), iconRefs (from useCanvasRail), badges {tasks: n} (optional).
+// iconRefs (from useCanvasRail), badges {tasks: n} (optional). Shortcut help lives in the viewport bar only.
 // P1-CANVAS-WORKFLOW-20261120 (P2): pin/unpin button lives only in CanvasRailPanel's header (no duplicate rail entry).
 // MOB-M3-TABLET-CANVAS-20261203: orientation="horizontal" renders the same entries as a tab strip at the top of
 // the tablet floating panel (the shell rail already occupies the left edge, so the canvas rail is not shown there).
-export default function CanvasRail({active=null,onToggle,onCharacters,onShortcuts,iconRefs,badges={},disabled={},orientation='vertical'}) {
+export default function CanvasRail({active=null,onToggle,onCharacters,iconRefs,badges={},disabled={},orientation='vertical'}) {
  const horizontal=orientation==='horizontal'
- const [focusIndex,setFocusIndex]=useState(0),bar=useRef(null)
- const entries=[...RAIL_ITEMS.map(item=>({...item,Icon:ICONS[item.id]})),{id:'shortcuts',label:'快捷键帮助',kind:'action',Icon:CircleHelp,bottom:true}]
+ const [focusIndex,setFocusIndex]=useState(0),bar=useRef(null),slide=useSlidingIndicator()
+ const entries=RAIL_ITEMS.map(item=>({...item,Icon:ICONS[item.id]}))
  const onKeyDown=event=>{
   const key=horizontal?({ArrowRight:'ArrowDown',ArrowLeft:'ArrowUp',ArrowDown:'',ArrowUp:''}[event.key]??event.key):event.key
   const all=[...bar.current.querySelectorAll('button[data-rail-item]')],buttons=all.filter(button=>!button.disabled),index=buttons.indexOf(document.activeElement),next=railFocusIndex(index<0?Math.max(0,buttons.indexOf(all[focusIndex])):index,buttons.length,key)
@@ -56,7 +59,6 @@ export default function CanvasRail({active=null,onToggle,onCharacters,onShortcut
  const run=entry=>{
   if(entry.kind==='panel')onToggle?.(entry.id)
   else if(entry.id==='characters')onCharacters?.()
-  else if(entry.id==='shortcuts')onShortcuts?.()
  }
  const button=(entry,index)=>{
   const isPanel=entry.kind==='panel',isActive=isPanel&&active===entry.id,shortLabel=SHORT_LABELS[entry.id]
@@ -71,8 +73,7 @@ export default function CanvasRail({active=null,onToggle,onCharacters,onShortcut
   </button>
  }
  return <nav ref={bar} className={horizontal?'cv-rail is-horizontal':'cv-rail'} role="toolbar" aria-orientation={horizontal?'horizontal':'vertical'} aria-label="画布导航" data-testid={horizontal?'tablet-canvas-panel-tabs':undefined} onKeyDown={onKeyDown}>
-  <div className="cv-rail-group">{entries.filter(e=>!e.bottom).map((entry)=>button(entry,entries.indexOf(entry)))}</div>
-  <div className="cv-rail-group is-bottom">{entries.filter(e=>e.bottom).map(entry=>button(entry,entries.indexOf(entry)))}</div>
+  <div ref={slide} className="cv-rail-group">{entries.map(button)}</div>
  </nav>
 }
 
@@ -82,8 +83,9 @@ const PORTAL_SELECTOR='.cv-sidebar-menu-portal,[role=dialog],[role=alertdialog],
 // panel is in progress. Pinned: docked, squeezes the canvas, does not steal focus. Width via ResizableSidebar
 // (240–360, key ink-traces.canvas.sidebar-width.v1). Canvas shortcuts do not fire from inside (stopPropagation,
 // Ctrl/⌘+S still saves).
-export function CanvasRailPanel({id,title=RAIL_PANEL_TITLES[id],pinned=false,autoFocus=false,onFocused,onClose,onTogglePin,pinDisabledReason='',onWidth,tabs=null,hidePin=false,children}) {
- const root=useRef(null),dragging=useRef(false)
+export function CanvasRailPanel({id,title=RAIL_PANEL_TITLES[id],pinned=false,autoFocus=false,onFocused,onClose,onTogglePin,pinDisabledReason='',onWidth,maxWidth=RAIL_PANEL_MAX,tabs=null,hidePin=false,children}) {
+ const root=useRef(null),dragging=useRef(false),body=useRef(null)
+ useEnterOnChange(body,id)
  const viewport=typeof window!=='undefined'?window.innerWidth:1440
  // Spec 1.5 widths are on-screen px across all desktop viewports (no per-region zoom).
  useEffect(()=>{
@@ -110,14 +112,14 @@ export function CanvasRailPanel({id,title=RAIL_PANEL_TITLES[id],pinned=false,aut
   if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();onClose?.({returnFocus:true,reason:'escape'})}
   event.stopPropagation()
  }
- return <ResizableSidebar className={`cv-rail-panel-shell ${pinned?'is-pinned':'is-floating'}`} minWidth={RAIL_PANEL_MIN} maxWidth={RAIL_PANEL_MAX} defaultWidth={railPanelDefaultWidth(viewport)} reserve={pinned?640:240} label={`调整${title}面板宽度`} onWidth={onWidth}>
+ return <ResizableSidebar className={`cv-rail-panel-shell ${pinned?'is-pinned':'is-floating'}`} minWidth={RAIL_PANEL_MIN} maxWidth={maxWidth} defaultWidth={railPanelDefaultWidth(viewport)} reserve={pinned?640:240} label={`调整${title}面板宽度`} onWidth={onWidth}>
   <section ref={root} id={panelDomId(id)} className="cv-rail-panel" data-panel={id} data-panel-bounds="" aria-label={title} onKeyDown={onKeyDown}>
    <header className="cv-rail-panel-head"><h2>{title}</h2>
     {!hidePin&&<button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label={pinned?'取消钉住面板':'钉住面板'} aria-pressed={pinned} title={pinDisabledReason||(pinned?'取消钉住（改为浮层）':'钉住（停靠在左侧，挤压画布）')} disabled={!!pinDisabledReason&&!pinned} onClick={onTogglePin}>{pinned?<PinOff size={14} aria-hidden="true"/>:<Pin size={14} aria-hidden="true"/>}</button>}
     <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label={`关闭${title}`} title="关闭 (Esc)" onClick={()=>onClose?.({returnFocus:true,reason:'button'})}><X size={14} aria-hidden="true"/></button>
    </header>
    {tabs}
-   <div className="cv-rail-panel-body cv-sidebar">{children}</div>
+   <div ref={body} className="cv-rail-panel-body cv-sidebar">{children}</div>
   </section>
  </ResizableSidebar>
 }

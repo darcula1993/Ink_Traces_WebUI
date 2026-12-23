@@ -247,7 +247,8 @@ def test_provider_profiles_duration_stats_and_cost_ledger_support_15():
     ledger = application.app.test_client().get('/api/cost-ledger').get_json()
     entry = next(item for item in ledger['tasks'] if item['id'] == task_id)
     assert entry['model_label'] == 'Seed Audio 1.5'
-    assert entry['estimate_usd'] is None
+    assert entry['estimate_usd'] is None  # no output length: unknown, never $0
+    assert entry['unknown_reason'] == 'audio_duration_unknown'
 
 
 def test_live_capabilities_include_audio_models(monkeypatch):

@@ -7,9 +7,11 @@ import uuid
 from urllib.parse import urlsplit
 
 import config_v2
+import cupsy_video
+import kling_video
 import tasks as task_db
 
-KINDS = {'image': {'ark', 'cupsy'}, 'video': {'ark', 'cupsy'}, 'audio': {'cupsy'}}
+KINDS = {'image': {'ark', 'cupsy'}, 'video': {'ark', 'cupsy', 'kling'}, 'audio': {'cupsy'}}
 CONFIG_PROFILES = (
     ('config:image:ark', 'image', 'ark', 'BytePlus 图像'),
     ('config:image:cupsy', 'image', 'cupsy', 'Cupsy 图像'),
@@ -282,7 +284,7 @@ def _config_profile_data(config, kind, adapter):
         poll = config_v2.polling(config, 'video')
         default_endpoint = config_v2.DEFAULTS['providers']['cupsy']['endpoint']
         model = str(view.get('model') or '').strip()
-        if model not in {'', 'seedance-2.5', 'seedance-2.5-moderated', 'dreamina-seedance-2.5'}:
+        if model and model not in cupsy_video.PROFILE_MODELS:
             model = 'seedance-2.5'
         raw = {
             'endpoint': (view.get('endpoint') or default_endpoint).strip(),
@@ -438,7 +440,7 @@ def _settings(data, kind, adapter):
         supported = {
             'image': {'seedream-5.0-pro'},
             'audio': {'seed-audio-1.0', 'seed-audio-1.5'},
-            'video': {'seedance-2.5', 'seedance-2.5-moderated', 'dreamina-seedance-2.5'},
+            'video': cupsy_video.PROFILE_MODELS,
         }[kind]
         model = result.get('model', '')
         if model and model not in supported:
@@ -447,6 +449,8 @@ def _settings(data, kind, adapter):
             raise ProfileError(f'Cupsy {label}适配器仅支持 {choices}；留空使用默认模型')
         if kind == 'video' and model == 'dreamina-seedance-2.5':
             result['model'] = 'seedance-2.5'
+    if adapter == kling_video.PROVIDER and result.get('model') and result['model'] not in kling_video.MODELS:
+        raise ProfileError(f"Kling 视频适配器仅支持 {'、'.join(kling_video.MODELS)}；留空使用默认模型")
     return result
 
 
@@ -612,11 +616,11 @@ def delete_profile(profile_id, revision):
 
 
 _KIND_LABELS = {'image': '图像生成', 'video': '视频生成', 'audio': '音频生成'}
-_ADAPTER_LABELS = {'ark': 'BytePlus Ark', 'cupsy': 'Cupsy'}
+_ADAPTER_LABELS = {'ark': 'BytePlus Ark', 'cupsy': 'Cupsy', 'kling': 'Kling'}
 _CUPSY_MODELS = {
     'image': {'seedream-5.0-pro'},
     'audio': {'seed-audio-1.0', 'seed-audio-1.5'},
-    'video': {'seedance-2.5', 'seedance-2.5-moderated', 'dreamina-seedance-2.5'},
+    'video': cupsy_video.PROFILE_MODELS,
 }
 _CUPSY_DEFAULT_MODELS = {'image': 'seedream-5.0-pro', 'audio': 'seed-audio-1.0', 'video': 'seedance-2.5'}
 _KEY_PLACEHOLDER_PATTERNS = ('your-', 'your_', 'replace', 'changeme', 'placeholder', 'example', '<', '>', 'sk-xxx')
@@ -796,7 +800,7 @@ def check_profile(profile_id=None, overrides=None):
         model_pattern = re.compile(r'^[A-Za-z0-9_.:/-]{1,240}$')
         if adapter == 'ark' and kind == 'image':
             if not model_val:
-                add('model', '模型 / 接入点', 'warn', '未填写默认模型，将按运行时默认 Seedream 模型回退；建议显式填写模型标识或推理接入点 ID。')
+                add('model', '模型 / 接入点', 'warn', '未填写默认模型，将使用 Seedream 5.0 Pro（dola-seedream-5-0-pro-260628）；建议显式填写模型标识或推理接入点 ID。')
             elif _is_placeholder_value(model_val):
                 add('model', '模型 / 接入点', 'error', '默认模型仍是示例占位文本，请填写有效模型名称或真实接入点 ID。')
             elif not model_pattern.fullmatch(model_val):
@@ -814,13 +818,13 @@ def check_profile(profile_id=None, overrides=None):
                 effective_cap = seedream55.capability_model(model_val or 'seedream-5-0-pro', declared=declared_cap)
                 is_55 = effective_cap.lower() in seedream55.ALIASES
                 if declared_cap == seedream55.MODEL:
-                    add('capability_model', '模型能力与估价', 'ok', '已显式声明为 Seedream 5.5（开放 1.5K 与原生透明背景；按 5.5 费率估算：1K–1.5K 约 $0.020/张、2K 约 $0.035/张）。')
+                    add('capability_model', '模型能力与估价', 'ok', '已显式声明为 Seedream 5.5（开放 1.5K、4K 与原生透明背景；按 5.5 费率估算：1K–1.5K 约 $0.020/张、2K 约 $0.035/张、4K 约 $0.079/张）。')
                 elif declared_cap == seedream55.MODEL_50_PRO:
                     add('capability_model', '模型能力与估价', 'ok', '已显式声明为 Seedream 5.0 Pro（按 5.0 Pro 费率估算：1K 约 $0.045/张、2K 约 $0.090/张）。')
                 elif is_55:
-                    add('capability_model', '模型能力与估价', 'ok', '自动识别为 Seedream 5.5（开放 1.5K 与原生透明背景；按 5.5 费率估算：1K–1.5K 约 $0.020/张、2K 约 $0.035/张）。')
+                    add('capability_model', '模型能力与估价', 'ok', '自动识别为 Seedream 5.5（开放 1.5K、4K 与原生透明背景；按 5.5 费率估算：1K–1.5K 约 $0.020/张、2K 约 $0.035/张、4K 约 $0.079/张）。')
                 elif model_val.lower().startswith('ep-'):
-                    add('capability_model', '模型能力与估价', 'warn', '推理接入点未声明底层模型版本，当前将回退按 Seedream 5.0 Pro 能力与兜底费率估算（1K 约 $0.045/张、2K 约 $0.090/张，且不开放 1.5K）；若实际为 Seedream 5.5，请在「底层模型能力版本」中显式选择 Seedream 5.5。')
+                    add('capability_model', '模型能力与估价', 'warn', '推理接入点未声明底层模型版本，当前将回退按 Seedream 5.0 Pro 能力与兜底费率估算（1K 约 $0.045/张、2K 约 $0.090/张，且不开放 1.5K 与 4K）；若实际为 Seedream 5.5，请在「底层模型能力版本」中显式选择 Seedream 5.5。')
                 else:
                     add('capability_model', '模型能力与估价', 'ok', '自动识别为 Seedream 5.0 Pro（按 5.0 Pro 费率估算：1K 约 $0.045/张、2K 约 $0.090/张）。')
         elif adapter == 'ark' and kind == 'video':
@@ -848,6 +852,11 @@ def check_profile(profile_id=None, overrides=None):
             else:
                 effective = _CUPSY_DEFAULT_MODELS[kind] if not model_val else ('seedance-2.5' if model_val == 'dreamina-seedance-2.5' else model_val)
                 add('model', '模型 / 接入点', 'ok', f'模型与 Cupsy {label}适配器匹配（{effective}）。')
+        elif adapter == kling_video.PROVIDER:
+            if model_val and model_val not in kling_video.MODELS:
+                add('model', '模型 / 接入点', 'error', f"Kling 视频适配器仅支持 {'、'.join(kling_video.MODELS)}，请修正或留空使用默认模型。")
+            else:
+                add('model', '模型 / 接入点', 'ok', f'模型与 Kling 视频适配器匹配（{model_val or kling_video.KLING_45}）。')
 
     # 6. Cupsy public media source & token TTL
     if adapter == 'cupsy':

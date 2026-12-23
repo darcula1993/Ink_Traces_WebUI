@@ -184,6 +184,7 @@ def test_canvas_accepts_only_public_profile_references(client):
     ('audio', '', ''), ('audio', 'seed-audio-1.0', 'seed-audio-1.0'), ('audio', 'seed-audio-1.5', 'seed-audio-1.5'),
     ('video', '', ''), ('video', 'seedance-2.5', 'seedance-2.5'),
     ('video', 'seedance-2.5-moderated', 'seedance-2.5-moderated'),
+    ('video', 'seedance-2.6', 'seedance-2.6'),
     ('video', 'dreamina-seedance-2.5', 'seedance-2.5'),
 ])
 def test_cupsy_profile_models_match_adapter_capabilities(client, kind, model, stored):

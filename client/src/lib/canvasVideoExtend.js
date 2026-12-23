@@ -1,7 +1,7 @@
 import { nodeGeometry } from '../components/canvas/canvasGeometry.js'
 import { freeNodePosition } from './canvasPlacement.js'
 import { defaultProviderSelection, selectedProvider, toSelection } from './canvasProviderSelection.js'
-import { VIDEO_AUTO_DURATION, VIDEO_RATIOS, defaultVideoResolution, isSeedance25Model, videoCapabilities } from './videoGenerationRules.js'
+import { VIDEO_AUTO_DURATION, VIDEO_RATIOS, defaultVideoResolution, usesAdaptiveVideoFrames, videoCapabilities, videoDefaults } from './videoGenerationRules.js'
 
 export const VIDEO_FOLLOW_UP_MODES = Object.freeze(['extend', 'edit'])
 export const VIDEO_FOLLOW_UP_GAP = 120
@@ -32,7 +32,7 @@ function buildFollowUpTitle(sourceTitle, mode) {
 
 function resolveValidDuration(model, rawDuration) {
   const numeric = Number(rawDuration)
-  if (!Number.isInteger(numeric)) return 5
+  if (!Number.isInteger(numeric)) return videoDefaults(model).duration
   if (numeric === VIDEO_AUTO_DURATION) return VIDEO_AUTO_DURATION
   const spec = videoCapabilities(model)
   if (!spec) return numeric > 0 ? numeric : 5
@@ -47,7 +47,7 @@ function resolveValidDuration(model, rawDuration) {
 export function buildVideoFollowUpNode(
   sourceNode,
   mode,
-  capabilities = null,
+  allCapabilities = null,
   preferences = null,
   { newId, existingNodes = [] } = {},
 ) {
@@ -58,6 +58,10 @@ export function buildVideoFollowUpNode(
     throw new Error('源节点没有可用的视频结果，请先生成或绑定有效视频后再操作')
   }
 
+  // Kling takes no reference video, so it cannot extend or edit one.
+  const capabilities = allCapabilities?.video
+    ? { ...allCapabilities, video: allCapabilities.video.filter(option => option.provider !== 'kling') }
+    : allCapabilities
   const makeId = typeof newId === 'function' ? newId : fallbackId
   const isVideoGenSource = sourceNode.type === 'video'
 
@@ -75,7 +79,9 @@ export function buildVideoFollowUpNode(
       sourceProviderUnavailable = true
       providerSelection = defaultProviderSelection(capabilities, 'video', preferences)
       provider = selectedProvider(capabilities, providerSelection, 'video')
-      warning = providerSelection
+      warning = sourceNode.providerSelection.provider === 'kling'
+        ? `Kling 4.5 不支持参考视频，${providerSelection ? '新节点已改用其他视频接口，请确认后再生成。' : '且当前没有其他可用的视频接口，请先配置。'}`
+        : providerSelection
         ? '源视频节点所选接口已停用或不可用，新节点已按当前默认视频接口预选，请确认后再生成。'
         : '源视频节点所选接口已停用或不可用，且当前无可用视频接口，请先配置或手动选择。'
     }
@@ -104,10 +110,10 @@ export function buildVideoFollowUpNode(
       ? sourceParams.resolution
       : ''
   const resolution = inheritedResolution || defaultVideoResolution(model, supportedModels, adapter)
-  const is25Edit = mode === 'edit' && isSeedance25Model(model)
-  const duration = is25Edit
+  const adaptiveEdit = mode === 'edit' && usesAdaptiveVideoFrames(model)
+  const duration = adaptiveEdit
     ? VIDEO_AUTO_DURATION
-    : (isVideoGenSource ? resolveValidDuration(model, sourceParams.duration) : 5)
+    : (isVideoGenSource ? resolveValidDuration(model, sourceParams.duration) : videoDefaults(model).duration)
   const allowedFormats = modelSpec?.outputFormats || ['mp4']
   const inheritedOutputFormat =
     isVideoGenSource && typeof sourceParams.output_format === 'string' && allowedFormats.includes(sourceParams.output_format)
@@ -115,7 +121,7 @@ export function buildVideoFollowUpNode(
       : ''
 
   const ratio =
-    mode === 'extend' || is25Edit
+    mode === 'extend' || adaptiveEdit
       ? 'adaptive'
       : (isVideoGenSource && VIDEO_RATIOS.includes(sourceParams.ratio) ? sourceParams.ratio : '16:9')
 

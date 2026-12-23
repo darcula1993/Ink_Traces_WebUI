@@ -162,7 +162,7 @@
   gap: 10px 14px;
   padding: 8px 16px;
   border-bottom: 1px solid var(--cv-border, var(--border));
-  background: rgba(10, 10, 14, .32);
+  background: rgba(10, 10, 11, .32);
   font-size: var(--fs-caption);
 }
 
@@ -220,7 +220,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: rgba(10, 10, 14, .34);
+  background: rgba(10, 10, 11, .34);
   border: 1px solid var(--cv-border, var(--border));
   border-radius: var(--r-lg);
   overflow: hidden;
@@ -408,7 +408,7 @@
   height: 36px;
   padding: 0 8px;
   border-top: 1px solid var(--cv-border, var(--border));
-  background: rgba(10, 10, 14, .88);
+  background: rgba(10, 10, 11, .88);
 }
 
 .canvas-studio .cv-compare-icon-btn {
@@ -485,7 +485,7 @@
   gap: 5px;
   padding: 7px 10px;
   border-top: 1px solid var(--cv-border, var(--border));
-  background: rgba(14, 14, 19, .78);
+  background: rgba(14, 14, 15, .78);
   min-width: 0;
   max-height: 92px;
   overflow-y: auto;
@@ -537,7 +537,7 @@
   gap: 6px;
   padding: 8px 10px;
   border-top: 1px solid var(--cv-border, var(--border));
-  background: rgba(10, 10, 14, .34);
+  background: rgba(10, 10, 11, .34);
   flex-wrap: wrap;
 }
 

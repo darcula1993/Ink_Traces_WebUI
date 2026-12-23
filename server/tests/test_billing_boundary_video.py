@@ -217,9 +217,12 @@ def test_cancel_during_activation_failure_does_not_revive(billing_env, posts, mo
             raise sqlite3.OperationalError('database is locked')
         return real(task_id, external_id)
     monkeypatch.setattr(task_db, 'activate_video_task', cancel_then_fail)
+    queries = []
+    monkeypatch.setattr(application.HTTP_ONCE, 'get', lambda url, **_: queries.append(url) or Response(payload={'status': 'running'}))
 
     response = submit_video()
     assert response.status_code == 409
+    assert len(queries) == 1 and queries[0].endswith(ACCEPTED_ID)
     assert posts.count == 1
     assert task_db.get_task(response.get_json()['db_task_id'])['status'] == 'cancelled'
     assert nothing_claimable()

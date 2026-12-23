@@ -13,7 +13,7 @@ import { Plus, MousePointer2, Hand, Image, Film, Music, Upload, X, Trash2, MoreH
 import useViewportMode from '../../lib/useViewportMode'
 import BottomSheet from '../ui/BottomSheet'
 import MobileHeaderSlot, { MOBILE_HEADER_SLOT_EVENT, MOBILE_HEADER_SLOT_ID } from '../mobile/MobileHeaderSlot'
-import { activeProviderShortLabel, MobileParamForm, MobileParamSection, MobileDurationStrip, MobileImageParams, MobileOptionPills, MobileProviderChips, MobileRatioGrid, MobileSwitchGrid } from '../mobile/MobileParamControls'
+import { activeProviderShortLabel, getVideoProviderSubtitle, MobileParamForm, MobileParamSection, MobileDurationStrip, MobileImageParams, MobileOptionPills, MobileProviderChips, MobileRatioGrid, MobileSwitchGrid } from '../mobile/MobileParamControls'
 import { VIDEO_TASK_TYPE_LABELS, formatAudioSampleRateShort, formatRatioShortLabel } from '../mobile/mobileShellHelpers'
 import PromptMentionTextarea from '../PromptMentionTextarea'
 import ReferenceThumbnails from './ReferenceThumbnails'
@@ -38,14 +38,19 @@ import CanvasProjectPanel from './CanvasProjectPanel'
 import CanvasAssetPanel from './CanvasAssetPanel'
 import CanvasPromptPanel from './CanvasPromptPanel'
 import CanvasTaskPanel from './CanvasTaskPanel'
+import CanvasShotPanel from './CanvasShotPanel'
+import {ShotPickDialog,ShotProposalDialog} from './CanvasShotDialogs'
+import {applyProposal,canJoinShot,cleanShots,createShot,dissolveShot,joinSourceShot,moveNodesToShot,removeNodesFromShots,renameShot,reorderShots,shotLabel,shotNumbers,shotOfNode} from '../../lib/canvasShots'
+import {cutText} from '../../lib/text'
 import CanvasNodeToolbar from './CanvasNodeToolbar'
 import CanvasVersionPopover from './CanvasVersionPopover'
 import CanvasVersionCompareModal from './CanvasVersionCompareModal'
-import {defaultVideoResolution,VIDEO_AUTO_DURATION,VIDEO_RATIOS,normalizeVideoTaskType,videoDurations,videoResolutionLabel,videoOutputFormatLabel,videoAdaptiveRatioGuardrail,videoTaskTypeChangePatch} from '../../lib/videoGenerationRules'
-import {AUDIO_OUTPUT_FORMATS,AUDIO_SPEAKERS,AUDIO_SUBTITLE_FORMATS,CUPSY_AUDIO_MODELS,SEED_AUDIO_15,audioFormatOptions,audioModelLabel,audioSampleRateOptions} from '../../lib/generationSettings'
+import {canvasVideoModelParams,isKlingModel,KLING_NOTE,videoProviderSwitchParams,videoDefaults,defaultVideoResolution,VIDEO_AUTO_DURATION,VIDEO_RATIOS,normalizeVideoTaskType,videoDurations,videoResolutionLabel,videoOutputFormatLabel,videoAdaptiveRatioGuardrail,videoTaskTypeChangePatch} from '../../lib/videoGenerationRules'
+import {SEEDANCE_26,SEEDANCE_25_MODERATED,videoModelLabel,AUDIO_OUTPUT_FORMATS,AUDIO_SPEAKERS,AUDIO_SUBTITLE_FORMATS,CUPSY_AUDIO_MODELS,SEED_AUDIO_15,audioFormatOptions,audioModelLabel,audioSampleRateOptions} from '../../lib/generationSettings'
 import CanvasMinimap,{CanvasViewportTools} from './CanvasMinimap'
+import CanvasEdges from './CanvasEdges'
 import CanvasTabletDock from './CanvasTabletDock'
-import {nodeToolbarVisible,nodeToolbarKind,nodeScreenRect,groupHeaderScreenRect,pinAllowed,PIN_REFUSED_MESSAGE,readMinimapPreference,writeMinimapPreference,summarizeCanvasTasks,railPanelDefaultWidth,RIGHT_PANEL_MIN,PIN_MIN_CANVAS,RAIL_WIDTH} from './canvasChrome'
+import {nodeToolbarVisible,nodeToolbarKind,nodeScreenRect,groupHeaderScreenRect,pinAllowed,PIN_REFUSED_MESSAGE,readMinimapPreference,writeMinimapPreference,summarizeCanvasTasks,railPanelDefaultWidth,pinnedPanelMax,RIGHT_PANEL_MIN,RIGHT_PANEL_COLLAPSED,PIN_MIN_CANVAS,PIN_GAPS,RAIL_WIDTH} from './canvasChrome'
 import {insertPromptText} from './PromptLibraryPicker'
 import SidebarNameDialog from './SidebarNameDialog'
 import CanvasShortcutHelp,{canvasModifier} from './CanvasShortcutHelp'
@@ -76,7 +81,7 @@ import {reorderNodeReferences,reconcileReferenceMentions,insertNodeReferenceAt,r
 import {deriveNodePorts,portAddError,pendingReferenceEdges,removeOverLimitReferences,PORT_KINDS} from '../../lib/canvasPorts'
 import {portLayout,tabletPortGap,overLimitMessages,overLimitBlock,portDropAnnouncement} from '../../lib/canvasPortLayout'
 import { canConnect, resolveNodeInputs, mediaKind, referenceTokenState, positionalMentionRebinds } from '../../lib/canvasReferences'
-import { NODE_WIDTH, NODE_HEIGHT, nodeGeometry, nodeMediaKind, overlapsNode, fitViewport, LOD_ZOOM, COMPACT_ZOOM, resizableNode, clampNodeScale, sameViewport } from './canvasGeometry'
+import { NODE_WIDTH, NODE_HEIGHT, nodeGeometry, overlapsNode, fitViewport, centerBounds, nodesBounds, LOD_ZOOM, COMPACT_ZOOM, OVERVIEW_ZOOM, resizableNode, clampNodeScale, sameViewport } from './canvasGeometry'
 import CanvasPropertiesPanel,{PANEL_MAX,usePropertiesPanelPrefs,canvasContent,multiContent,groupContent,textContent,assetContent,generationContent} from './CanvasPropertiesPanel'
 import CanvasNodePrompt,{CanvasPromptDialog,promptPlaceholder} from './CanvasNodePrompt'
 import useNodeCharacters from './useNodeCharacters'
@@ -98,7 +103,8 @@ import './canvasNodeMedia.css'
 import './canvasMobile.css'
 import {collectTaskUpdates,applyTaskUpdates,taskSyncPatches,mergeSavedDocument,sameServerDocument} from '../../lib/canvasTaskPolling'
 import {isActiveTaskStatus,isBusyTaskStatus,isCancellableTask,isFailureTaskStatus,isGeneratingTaskStatus,isServerTaskStatus,taskStatusLabel,documentTask,sanitizeDocumentTasks,INVALID_STATUS_LABEL} from '../../lib/taskStatus'
-import {batchRunPlan,formatCostRange} from '../../lib/canvasBatchRun'
+import {batchRunPlan,batchReferenceVideos,formatCostRange} from '../../lib/canvasBatchRun'
+import useReferenceVideoDurations from './useReferenceVideoDurations'
 import {referenceDropError,referenceLimits} from '../../lib/canvasReferenceDrop'
 import {PROJECT_ASSET_DRAG} from './AssetTree'
 import {EmptyCanvasFlowArt,CanvasFileDropOverlay,isExternalFileDrag} from '../art/CanvasLibraryArt'
@@ -106,6 +112,9 @@ import {clipboardFiles} from '../../lib/canvasClipboard'
 import {captureVideoFrame,frameFileName,formatFrameTime} from '../../lib/videoFrameCapture'
 import {markStaleDownstream,clearStale,serializableDocument} from '../../lib/canvasStaleness'
 import TaskDoneNotices from './TaskDoneNotices'
+import {arrival,play} from '../../lib/motion.js'
+import {useArrivals} from '../../lib/useArrivals.js'
+import useCameraGlide from './useCameraGlide'
 import {requestTaskCenter} from '../../lib/taskCenterLink'
 import {CANVAS_APPLY_PNG_INFO_EVENT,CANVAS_LOCATE_NODE_EVENT,CANVAS_TOGGLE_PROMPTS_EVENT,announceCanvasRailPanel,buildCanvasPngInfoPatch,buildLayerSourceRequest,queueCanvasLocateNode,queueCanvasPngInfo,requestLayerSource,takePendingCanvasLocateNode,takePendingCanvasPngInfo} from '../../lib/canvasBridge'
 import {shouldHideTaskEcho,FAILURE_ACTION_LABELS,formatTaskError} from '../../lib/canvasTaskEcho'
@@ -323,7 +332,9 @@ function MobileCanvasGenerationBody({
   const setParam = (key, value) => onChange({ params: { ...params, [key]: value } })
   const handleProviderChange = nextId => {
     const chosen = providerOptions.find(option => option.id === nextId)
-    if (chosen) onChange({ providerSelection: toSelection(chosen) })
+    if (!chosen) return
+    const next = node.type === 'video' ? videoProviderSwitchParams(chosen, params) : null
+    onChange({ providerSelection: toSelection(chosen), ...(next ? { params: next } : {}) })
   }
 
   const focusFieldSection = targetField => {
@@ -616,7 +627,7 @@ function MobileCanvasGenerationBody({
                 ready
                 staleLabel={providerSelectionState.staleOptionLabel}
                 unavailableReason={providerSelectionState.unavailableReason}
-                getSubtitle={option => (option.provider === 'cupsy' ? 'Seedance 2.5 · Cupsy' : 'Seedance 2.0 / 2.5 · Ark')}
+                getSubtitle={getVideoProviderSubtitle}
                 onChange={handleProviderChange}
               />
             </MobileParamSection>
@@ -630,10 +641,10 @@ function MobileCanvasGenerationBody({
               >
                 <MobileOptionPills
                   ariaLabel="视频模型"
-                  options={provider.models.map(m => ({ value: m.id, label: m.name }))}
+                  options={provider.models.map(m => ({ value: m.id, label: m.id === SEEDANCE_25_MODERATED ? '2.5 · 加强审核' : m.name }))}
                   value={model}
-                  layout={provider.models.length > 2 ? 'scrollable' : 'equal'}
-                  onChange={value => setParam('model', value)}
+                  layout="equal"
+                  onChange={value => onChange({ params: canvasVideoModelParams(value, params) })}
                 />
                 {unsupported && (
                   <div className="mp-inline-alert" role="status">
@@ -652,8 +663,9 @@ function MobileCanvasGenerationBody({
             >
               <MobileOptionPills
                 ariaLabel="视频生成模式"
+                note={isKlingModel(model) ? KLING_NOTE : ''}
                 options={[
-                  { value: 'reference', label: '全能参考' },
+                  ...(isKlingModel(model) ? [] : [{ value: 'reference', label: '全能参考' }]),
                   { value: 'keyframe', label: '首尾帧' },
                 ]}
                 value={videoMode}
@@ -699,7 +711,7 @@ function MobileCanvasGenerationBody({
                 ratios={VIDEO_RATIOS}
                 value={ratio.value}
                 disabled={ratio.locked}
-                lockedHint={ratio.locked ? 'Seedance 2.5 首尾帧模式自动保持首帧比例' : ''}
+                lockedHint={ratio.locked ? `${videoModelLabel(model)} 首尾帧模式自动保持首帧比例` : ''}
                 ariaLabel="视频画幅"
                 onChange={value => setParam('ratio', value)}
               />
@@ -775,7 +787,7 @@ function MobileCanvasGenerationBody({
               </MobileParamSection>
             )}
 
-            <MobileParamSection sectionKey="options" title="附加选项" valueSummary={params.generate_audio === false ? '静音' : '有声'} highlighted={activeSection === 'options'}>
+            {!isKlingModel(model) && <MobileParamSection sectionKey="options" title="附加选项" valueSummary={params.generate_audio === false ? '静音' : '有声'} highlighted={activeSection === 'options'}>
               <MobileSwitchGrid
                 items={[
                   {
@@ -785,9 +797,15 @@ function MobileCanvasGenerationBody({
                     checked: params.generate_audio === undefined || params.generate_audio === true,
                     onChange: checked => setParam('generate_audio', checked),
                   },
+                  ...(model === SEEDANCE_26 ? [{
+                    id: `cv-mobile-video-watermark-${node.id}`,
+                    label: '视频水印',
+                    checked: params.watermark === true,
+                    onChange: checked => setParam('watermark', checked),
+                  }] : []),
                 ]}
               />
-            </MobileParamSection>
+            </MobileParamSection>}
 
             {videoParamError && (
               <div className="mp-inline-alert" role="status" data-testid="video-param-issue">
@@ -1042,6 +1060,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   const [audioSubtitleCache, setAudioSubtitleCache] = useState({})
   const audioSubtitleCacheRef = useRef({}), audioSubtitleInflightRef = useRef(new Map())
   const [ledgerOpen,setLedgerOpen]=useState(false),[sequencePreviewOpen,setSequencePreviewOpen]=useState(false),[exportPackOpen,setExportPackOpen]=useState(false)
+  const [shotProposal,setShotProposal]=useState(null),[shotPick,setShotPick]=useState(null)
   const [saveTemplateState,setSaveTemplateState]=useState(null),[saveTemplateBusy,setSaveTemplateBusy]=useState(false),[saveTemplateError,setSaveTemplateError]=useState('')
   const [applyTemplateAnchor,setApplyTemplateAnchor]=useState(undefined),[templatesList,setTemplatesList]=useState([]),[templatesLoading,setTemplatesLoading]=useState(false),[templateBusyId,setTemplateBusyId]=useState(null),[templateError,setTemplateError]=useState(''),[templateWarning,setTemplateWarning]=useState(null)
   const annotationOwner=useRef(null),replacementOwner=useRef(null),replacementInput=useRef(null),historyReturn=useRef(null),compareReturn=useRef(null)
@@ -1069,7 +1088,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   const [overlapCount, setOverlapCount] = useState(0)
   const [pollWarning,setPollWarning]=useState(null),[alertDismissed,setAlertDismissed]=useState(null),[statusAnomalies,setStatusAnomalies]=useState(null)
   const [unknownTasks,setUnknownTasks]=useState(()=>new Set()),[generateConfirm,setGenerateConfirm]=useState(null),[batchPlan,setBatchPlan]=useState(null)
-  const [conflict, setConflict] = useState(false)
+  const [conflict, setConflict] = useState(null) // null, or whether the unsaved edits are backed up in this browser: 'backed' | 'unbacked'
   // FIX-B2 rework: unsaved local draft found when opening a canvas ({draft, newer}); offered, never applied automatically.
   const [draftOffer, setDraftOffer] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -1103,6 +1122,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   }, [])
   const worldId = React.useId()
   const docRef = useRef(doc), workflowRef = useRef(null), titleRef = useRef(title)
+  const camera = useCameraGlide(rootRef, docRef)
   const mediaStatus = useCanvasMediaStatus(doc)
   const version = useRef(0), savedVersion = useRef(0), contentVersion = useRef(0), savedContentVersion = useRef(0), queue = useRef(Promise.resolve()), drag = useRef(null), space = useRef(false)
   const creatingWorkflow = useRef(null), staleBaselines = useRef(new Map())
@@ -1110,6 +1130,9 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   const pollTasksNowRef = useRef(null), repollTasksRef = useRef(false)
   const cancellingTasksRef = useRef(new Set()), [cancellingTasks, setCancellingTasks] = useState(() => new Set())
   // CANVAS-WRITEBACK-20261114: last document this window knows the server holds, and task-sync retry throttle (taskId -> time).
+  // The document of a save that was sent and not answered (null: none). The server may hold it, so equality with
+  // serverDocRef proves nothing then: the next save must not be skipped and the local draft must not be dropped.
+  const unconfirmedSave = useRef(null)
   const serverDocRef = useRef(null), serverTitleRef = useRef(''), syncRetry = useRef(new Map())
   // TASK-DONE-NOTIFY-20261114: completion reminders (runtime only, never saved).
   const [doneNotices,setDoneNotices]=useState([]),notifiedTasks=useRef(new Set()),watchedTasks=useRef(new Set()),unreadDone=useRef(0),titleBase=useRef(null)
@@ -1125,7 +1148,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     if(viewOnly&&sameViewport(before.viewport,raw.viewport))return
     // UI-W1-CANVAS-20261203 #5 (user 12-03): keyframe mode no longer builds or updates node groups automatically; it only
     // marks first/last frame by reference order. Existing groups are left as they are; 整理首尾帧节点组 stays a manual action.
-    const transformed=cleanGroups(raw);const staleAware=options.history!==false||options.runtime;let next = (staleAware?markStaleDownstream:(_,value)=>value)(before,reconcileReferenceMentions(before,options.history!==false?keyframeSlotSync(before,releaseKeyframeGroups(transformed)):transformed),staleBaselines.current)
+    const transformed=cleanShots(cleanGroups(raw));const staleAware=options.history!==false||options.runtime;let next = (staleAware?markStaleDownstream:(_,value)=>value)(before,reconcileReferenceMentions(before,options.history!==false?keyframeSlotSync(before,releaseKeyframeGroups(transformed)):transformed),staleBaselines.current)
     const created=next.groups?.find(group=>group.keyframeNodeId&&!before.groups?.some(old=>old.id===group.id));if(created&&options.history!==false&&rootRef.current){const bounds=groupBounds(created,next.nodes),rect=rootRef.current.getBoundingClientRect(),zoom=Math.min(next.viewport.zoom,(rect.width-80)/bounds.width,(rect.height-120)/bounds.height);next={...next,viewport:{x:rect.width/2-(bounds.x+bounds.width/2)*zoom,y:(rect.height-60)/2-(bounds.y+bounds.height/2)*zoom,zoom:Math.max(.15,zoom)}}}
     if(options.runtime)editHistory.current.rebaseReferenceAssets(before,next)
     // CANVAS-INPUT-20261114 #6: report mentions that followed a reference position (non-blocking panel notice).
@@ -1184,6 +1207,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   }, [isTablet])
 
   const interaction = useCanvasInteractions({rootRef,docRef,edit,drag,space,tool,touchMarquee:isTablet,blocked:ioCount>0 || busy,minZoom:.2,maxZoom:MAX_ZOOM,onGestureStart:()=>editHistory.current.begin(docRef.current),onGestureEnd:()=>{editHistory.current.finish(docRef.current);refreshHistory()},onGestureCancel:()=>{const before=editHistory.current.transaction;editHistory.current.transaction=null;if(before)edit(current=>({...current,nodes:current.nodes.map(node=>{const old=before.nodes.find(n=>n.id===node.id);return old?{...node,x:old.x,y:old.y}:node})}),{history:false})},onContextMenu:openContextMenu,onNodeMenu:openNodeMenu,onNodeDouble:id=>{if(isMobileRef.current){setFocusedGroup(null);setSelectedEdge(null);interaction.selectSingle(id);setMobileSheetOpen(true);return}focusZoom(id)}})
+  const batchVideos = useReferenceVideoDurations(batchReferenceVideos(doc,interaction.selectedIds))
   // CARD-PROMPT-RESIZE-20261118 (user 11-18): manual node size (node.size = {scale}; absent = automatic). A pointer
   // gesture previews with transient edits (no save, no history) and commits once on release as one undoable edit;
   // double-click / Home restores the automatic size; keyboard steps coalesce into one history entry per node.
@@ -1202,8 +1226,35 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     edit(current=>withNodeSize(current,id,target),{description:phase==='reset'?`恢复节点“${node.title}”自动大小`:`调整节点“${node.title}”大小`,key:phase==='key'?`size:${id}`:undefined})
   }
   function organizeKeyframes(id){edit(current=>syncKeyframeGroups({...current,nodes:current.nodes.map(node=>node.id===id?{...node,params:{...node.params,video_mode:'reference'}}:node)},current,uid),{description:'整理首尾帧节点组'})}
+  // CANVAS-SHOTS-20261223: the shot list. Each action is one undoable edit of document.shots and never touches the
+  // nodes, their links or results, and never starts a generation.
+  function editShots(transform,description,message){
+    if(conflictRef.current){showError('画布有版本冲突，请先处理冲突提示，镜头未改动');return false}
+    if(ioRef.current){showError('正在处理素材，请稍后再调整镜头');return false}
+    const before=docRef.current
+    try{edit(transform,{description})}catch(failure){showError(failure);return false}
+    if(docRef.current!==before&&message)notify?.(message(docRef.current),'success')
+    return docRef.current!==before
+  }
+  // The dialog's opener may be gone by now; never leave the keyboard without a place to continue from.
+  function focusIfLost(selector){requestAnimationFrame(()=>{if(document.activeElement===document.body)(document.querySelector(selector)||rootRef.current)?.focus({preventScroll:true})})}
+  function numberProposal(proposal){const start=docRef.current.shots?.length||0;editShots(current=>applyProposal(current,proposal,uid),`编号 ${proposal.shots.length} 个镜头`,()=>`已编号 ${proposal.shots.length} 个镜头（${canvasModifier()}+Z 可撤销）`);setShotProposal(null);focusIfLost(`.cv-panel-shots [data-shot-id]:nth-child(${start+1}) .cv-shot-main`)}
+  function makeShot(ids){editShots(current=>createShot(current,ids,uid()),'创建镜头',current=>`已创建镜头 ${current.shots.length}`)}
+  function moveToShot(ids,shotId){editShots(current=>moveNodesToShot(current,ids,shotId),'移入镜头',current=>`已移入镜头 ${current.shots.findIndex(shot=>shot.id===shotId)+1}`);setShotPick(null);focusIfLost('.cv-surface')}
+  function leaveShot(ids){editShots(current=>removeNodesFromShots(current,ids),'移出镜头',()=>'已移出镜头，节点保留在画布上')}
+  // Selects the shot's nodes and frames them at a readable size (100%, or less when they do not fit), beside an open floating panel.
+  function locateShot(shot){
+    const nodes=docRef.current.nodes.filter(node=>shot.nodeIds.includes(node.id)),bounds=nodesBounds(nodes),rect=rootRef.current?.getBoundingClientRect()
+    if(!bounds||!rect)return
+    setFocusedGroup(null);setSelectedEdge(null);interaction.choose(nodes.map(node=>node.id))
+    const panel=document.querySelector('.canvas-studio .cv-rail-panel-shell.is-floating')?.getBoundingClientRect()
+    const pad={left:40+Math.max(0,(panel?.right??rect.left)-rect.left),right:40,top:40,bottom:96}
+    const viewport=centerBounds(bounds,rect,Math.min(1,fitViewport(bounds,rect,pad).zoom),pad)
+    camera.glide()
+    if(!sameViewport(docRef.current.viewport,viewport))edit(current=>({...current,viewport}),{history:false,transient:true})
+  }
   function makeGroup(){try{edit(current=>createNodeGroup(current,interaction.selectedIds,uid()),{description:'将选区创建为节点组'})}catch(error){showError(error)}}
-  function locateGroup(group){setFocusedGroup(group.id);const bounds=groupBounds(group,docRef.current.nodes),rect=rootRef.current.getBoundingClientRect();if(!bounds)return;interaction.choose(group.nodeIds);edit(current=>({...current,viewport:{...current.viewport,x:rect.width/2-(bounds.x+bounds.width/2)*current.viewport.zoom,y:rect.height/2-(bounds.y+bounds.height/2)*current.viewport.zoom}}),{history:false})}
+  function locateGroup(group){setFocusedGroup(group.id);const bounds=groupBounds(group,docRef.current.nodes),rect=rootRef.current.getBoundingClientRect();if(!bounds)return;interaction.choose(group.nodeIds);camera.glide();edit(current=>({...current,viewport:{...current.viewport,x:rect.width/2-(bounds.x+bounds.width/2)*current.viewport.zoom,y:rect.height/2-(bounds.y+bounds.height/2)*current.viewport.zoom}}),{history:false})}
   function ungroup(group){edit(current=>({...current,groups:(current.groups||[]).filter(item=>item.id!==group.id)}),{description:`解组“${group.title}”（保留节点）`})}
   function renameGroup(group){setGroupDraft({id:group.id,title:group.title})}
   function copyGroup(group){try{const result=pasteCanvasSelection(docRef.current,copyCanvasSelection(docRef.current,group.nodeIds,workflowRef.current.id),workflowRef.current.id,uid);edit(()=>result.document);interaction.choose(result.ids)}catch(error){showError(error)}}
@@ -1397,17 +1448,11 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   const [imageEditing,setImageEditing]=useState(null),[videoSplitting,setVideoSplitting]=useState(null),[railPanelPx,setRailPanelPx]=useState(0)
   const [cardGenerate,setCardGenerate]=useState(null)
   const panelPrefs=usePropertiesPanelPrefs(),[promptDialog,setPromptDialog]=useState(null),[promptFocus,setPromptFocus]=useState({id:null,n:0})
-  // CANVAS-LAYOUT-2-WIRE-20261118: left icon rail + pop-out panel (spec 2.2). Pinning keeps the canvas >= 640 wide
-  // (spec 1.5): the right panel is first pressed back towards its minimum 288, otherwise pinning is refused.
-  const railPanelWidth=()=>{const shell=typeof document!=='undefined'&&document.querySelector('.canvas-studio .cv-rail-panel-shell');return shell?shell.getBoundingClientRect().width:railPanelDefaultWidth(window.innerWidth)}
-  const rightPanelWidth=()=>panelPrefs.collapsed?24:panelPrefs.width
-  const pinRefusal=()=>!rail?.pinned&&!pinAllowed({viewport:window.innerWidth,panel:railPanelWidth(),rightPanel:panelPrefs.collapsed?24:RIGHT_PANEL_MIN})?PIN_REFUSED_MESSAGE:''
-  const rail=useCanvasRail({canPin:()=>{
-    const viewport=window.innerWidth,panel=railPanelWidth()
-    if(pinAllowed({viewport,panel,rightPanel:rightPanelWidth()}))return null
-    if(panelPrefs.collapsed||!pinAllowed({viewport,panel,rightPanel:RIGHT_PANEL_MIN}))return PIN_REFUSED_MESSAGE
-    panelPrefs.setWidth(Math.max(RIGHT_PANEL_MIN,viewport-RAIL_WIDTH-panel-PIN_MIN_CANVAS));return null
-  }})
+  // CANVAS-LAYOUT-2-WIRE-20261118: left icon rail + pop-out panel (spec 2.2). A pinned panel keeps the canvas >= 640
+  // wide (spec 1.5): both side panels are narrowed first; where that is not enough the panel floats, and it docks
+  // again once the window has room. The stored preference stays as the user set it.
+  const pinLayout={viewport:panelPrefs.viewportWidth,rightPanel:panelPrefs.collapsed?RIGHT_PANEL_COLLAPSED:RIGHT_PANEL_MIN},pinFits=pinAllowed(pinLayout),pinRefusal=pinFits?'':PIN_REFUSED_MESSAGE
+  const rail=useCanvasRail({canPin:()=>pinRefusal||null,restorePinned:pinFits})
   railRef.current=rail
   useEffect(()=>{announceCanvasRailPanel(rail.panel);return()=>announceCanvasRailPanel(null)},[rail.panel])
   const applyPngInfoRef=useRef(null),locateCanvasTargetRef=useRef(null),applyLayerReturnRef=useRef(null),pendingLayerReturnRef=useRef(null),handlePopStateRouteRef=useRef(null),loadingRef=useRef(true),highlightTimerRef=useRef(null)
@@ -1490,9 +1535,15 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   const lastSaveFailed = useRef(false)
   const backupDraft = useCallback(() => {
     const current = workflowRef.current
-    if (!current || contentVersion.current === savedContentVersion.current) return
-    writeDraft({ workflowId: current.id, baseRevision: current.revision, title: titleRef.current || '未命名画布', document: docRef.current, known: serverDocRef.current })
+    if (!current || contentVersion.current === savedContentVersion.current) return true
+    return writeDraft({ workflowId: current.id, baseRevision: current.revision, title: titleRef.current || '未命名画布', document: docRef.current, known: serverDocRef.current, unconfirmed: unconfirmedSave.current })
   }, [])
+  // The dialog promises that a reload can bring the edits back only when the backup was really written.
+  const enterConflict = useCallback(() => {
+    conflictRef.current = true
+    const backedUp = backupDraft()
+    if (mounted.current) setConflict(backedUp ? 'backed' : 'unbacked')
+  }, [backupDraft])
   // UI-W1 #8: while the phone auto-fit view is untouched, saves carry the stored viewport instead of the fitted one.
   const withStoredViewport = document => {
     const fitState = displayFit.current
@@ -1507,7 +1558,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
       if (conflictRef.current) throw new Error('画布有版本冲突，请先保留本地内容并重新载入。')
       const savingVersion = version.current, savingContent = contentVersion.current, silent = savingContent === savedContentVersion.current
       const payload = { title: titleRef.current || '未命名画布', document: sanitizeDocumentTasks(serializableDocument(withStoredViewport(docRef.current))), revision: currentWorkflow.revision }
-      if (serverDocRef.current && payload.title === serverTitleRef.current && sameServerDocument(payload.document, serverDocRef.current)) {
+      if (!unconfirmedSave.current && serverDocRef.current && payload.title === serverTitleRef.current && sameServerDocument(payload.document, serverDocRef.current)) {
         savedVersion.current = savingVersion; savedContentVersion.current = savingContent; lastSaveFailed.current = false
         if (contentVersion.current === savingContent) clearDraft(currentWorkflow.id)
         if (mounted.current && !silent) setSaveState(contentVersion.current === savingContent ? '已保存' : '未保存')
@@ -1516,6 +1567,8 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
       const body = options.keepalive ? JSON.stringify(payload) : null, keepalive = !!body && keepaliveBodyFits(body)
       if (mounted.current && !silent) setSaveState('保存中…')
       if (keepalive) keepaliveVersion.current = savingVersion
+      const unansweredBefore = unconfirmedSave.current
+      unconfirmedSave.current = unansweredBefore?.shots?.length ? unansweredBefore : payload.document
       try {
         const result = keepalive ? await saveCanvasWorkflowKeepalive(currentWorkflow.id, body) : await saveCanvasWorkflow(currentWorkflow.id, payload)
         if (workflowRef.current?.id === currentWorkflow.id) {
@@ -1525,7 +1578,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
             const merged = mergeSavedDocument({ sent: payload.document, returned: result.document, local: docRef.current })
             if (merged !== docRef.current) edit(() => merged, { history: false, runtime: true, transient: true })
           }
-          serverDocRef.current = result.merged && result.document ? result.document : payload.document
+          serverDocRef.current = result.merged && result.document ? result.document : payload.document; unconfirmedSave.current = null
           serverTitleRef.current = result.title || payload.title
           const { merged: _merged, ...stored } = result
           workflowRef.current = { ...currentWorkflow, ...stored, document: docRef.current }
@@ -1539,8 +1592,13 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
         }
         return result
       } catch (failure) {
-        if (failure?.status === 409 || failure?.response?.status === 409) { conflictRef.current = true; if (mounted.current) setConflict(true) }
-        if (workflowRef.current?.id === currentWorkflow.id) { lastSaveFailed.current = true; backupDraft() }
+        if (workflowRef.current?.id === currentWorkflow.id) {
+          // A 4xx answer is a definite refusal of this save; an earlier unanswered one stays open.
+          const status = failure?.status ?? failure?.response?.status
+          if (status >= 400 && status < 500) unconfirmedSave.current = unansweredBefore
+          lastSaveFailed.current = true; backupDraft()
+        }
+        if (failure?.status === 409 || failure?.response?.status === 409) enterConflict()
         if (mounted.current) setSaveState('保存失败')
         throw failure
       } finally { if (keepaliveVersion.current === savingVersion) keepaliveVersion.current = -1 }
@@ -1549,7 +1607,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     queuedSaves.current += 1; const settle = () => { queuedSaves.current -= 1 }; operation.then(settle, settle)
     queue.current = operation
     return operation
-  }, [backupDraft])
+  }, [backupDraft, enterConflict])
   // Page exit (pagehide / tab hidden / beforeunload): back up and send unsaved edits now. Returns true when the
   // current version is saved or carried by a keepalive request in flight; false when it could not be guaranteed
   // (conflict, body too large, a save in flight, or the last save failed — then the leave prompt stays).
@@ -1593,7 +1651,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     const hadSubmitting = document.nodes?.some(node => node.task?.status === 'submitting')
     const normalized = { ...fresh(), ...document, nodes: (document.nodes || []).map(node => node.task?.status === 'submitting' ? { ...node, task: { ...node.task, status: 'unknown', error: '上次提交被中断，请到任务记录核查。' } } : node), viewport: { ...fresh().viewport, ...document.viewport } }
     autoFitPending.current = value.id; displayFit.current = null
-    workflowRef.current = value; docRef.current = normalized; titleRef.current = value.title; staleBaselines.current = new Map(); serverDocRef.current = document; serverTitleRef.current = value.title || '未命名画布'; syncRetry.current = new Map()
+    workflowRef.current = value; docRef.current = normalized; titleRef.current = value.title; staleBaselines.current = new Map(); serverDocRef.current = document; unconfirmedSave.current = null; serverTitleRef.current = value.title || '未命名画布'; syncRetry.current = new Map()
     const nextProjectId = value.project_id ?? projectIdRef.current
     writeLastLocation({ projectId: nextProjectId, workflowId: value.id })
     syncCanvasUrlRoute({ projectId: nextProjectId, workflowId: value.id })
@@ -1866,6 +1924,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     // Like the double-click locate, but the zoom level is kept: only pan the node to the centre and select it.
     stopViewAnimation();setFocusedGroup(null);interaction.selectSingle(node.id);rootRef.current.focus({preventScroll:true})
     const {width,height}=nodeGeometry(node)
+    camera.glide()
     edit(current=>({...current,viewport:{...current.viewport,x:rect.width/2-(node.x+width/2)*current.viewport.zoom,y:rect.height/2-(node.y+height/2)*current.viewport.zoom}}),{history:false})
   }
   function showTitleCount(){if(titleBase.current===null)titleBase.current=baseTitle(document.title);document.title=titleWithCount(titleBase.current,unreadDone.current)}
@@ -1974,7 +2033,14 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   }
   function generationNode(type, position, asset = null) {
     const providerSelection = defaultProviderSelection(capabilities, type, canvasPreferences()), provider = selectedProvider(capabilities, providerSelection, type)
-    return { id: uid(), type, title: asset?.name || nextGenerationNodeTitle(docRef.current.nodes, type), x: position.x, y: position.y, text: '', providerSelection, params: { model: provider?.model || provider?.models?.[0]?.id || '', ratio: type === 'image' ? '1:1' : '16:9', resolution: type === 'image' ? '1K' : type === 'video' ? defaultVideoResolution(provider?.model || provider?.models?.[0]?.id, provider?.models, provider?.provider) : '720p', duration: 5 }, asset, candidates: asset ? [asset] : [], selectedCandidateId: asset?.id || null, task: null }
+    const model = provider?.model || provider?.models?.[0]?.id || ''
+    const params = {
+      model, ratio: type === 'image' ? '1:1' : '16:9', duration: 5,
+      resolution: type === 'image' ? '1K' : type === 'video' ? defaultVideoResolution(model, provider?.models, provider?.provider) : '720p',
+      ...(type === 'video' && model === SEEDANCE_26 ? videoDefaults(model) : {}),
+      ...(type === 'video' && isKlingModel(model) ? { video_mode: 'keyframe' } : {}),
+    }
+    return { id: uid(), type, title: asset?.name || nextGenerationNodeTitle(docRef.current.nodes, type), x: position.x, y: position.y, text: '', providerSelection, params, asset, candidates: asset ? [asset] : [], selectedCandidateId: asset?.id || null, task: null }
   }
   // UI-W1-CANVAS-20261203 #3 (user 12-03, I-10): chained creation. With one node selected that has a result, adding a
   // node from the bottom bar / add sheet / node menu places it to the right and connects that result as reference 1;
@@ -1999,7 +2065,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     const node = generationNode(type, position)
     const refusal = connectionRefusal(sourceId, node.id, { ...current, nodes: [...current.nodes, node] })
     try {
-      edit(doc => ({ ...doc, nodes: [...doc.nodes, node], edges: refusal ? doc.edges : [...doc.edges, { id: uid(), source: sourceId, target: node.id }] }), { description: refusal ? `添加${DOWNSTREAM_LABEL[type]}` : `添加下游${DOWNSTREAM_LABEL[type]}并接入参考 1` })
+      edit(doc => { const added = { ...doc, nodes: [...doc.nodes, node], edges: refusal ? doc.edges : [...doc.edges, { id: uid(), source: sourceId, target: node.id }] }; return refusal ? added : joinSourceShot(added, sourceId, node.id) }, { description: refusal ? `添加${DOWNSTREAM_LABEL[type]}` : `添加下游${DOWNSTREAM_LABEL[type]}并接入参考 1` })
     } catch (failure) { showError(failure); return null }
     setFocusedGroup(null); setSelected(node.id); setSelectedEdge(null)
     requestAnimationFrame(() => {
@@ -2010,7 +2076,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
       if (!sameViewport(doc.viewport, next)) edit(value => ({ ...value, viewport: next }), { history: false, transient: true })
     })
     if (refusal) { const reason = refusal.replace(/；未接入参考$/, ''); setError(`${reason}；新节点未接线`); notify?.(`${reason}；已新建节点但未接线`, 'warning') }
-    else { setError(''); notify?.(`已新建“${node.title}”并接入“${source.title}”为参考 1（不会自动生成，${canvasModifier()}+Z 可撤销）`, 'success') }
+    else { const shotNumber = shotNumbers(docRef.current.shots).get(node.id); setError(''); notify?.(`已新建“${node.title}”并接入“${source.title}”为参考 1${shotNumber ? `，归入镜头 ${shotNumber}` : ''}（不会自动生成，${canvasModifier()}+Z 可撤销）`, 'success') }
     return node
   }
   // Bottom bar / add sheet: chain from the single selected node with a result when its output fits the new type.
@@ -2330,7 +2396,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   }
   // #7a: animated camera move; any wheel/drag/zoom input stops it immediately.
   const viewAnimation = useRef(null)
-  function stopViewAnimation() { if (viewAnimation.current) { cancelAnimationFrame(viewAnimation.current.frame); const last = viewAnimation.current.last; viewAnimation.current = null; if (last) edit(current => ({ ...current, viewport: last }), { history: false }) } }
+  function stopViewAnimation() { camera.stop(); if (viewAnimation.current) { cancelAnimationFrame(viewAnimation.current.frame); const last = viewAnimation.current.last; viewAnimation.current = null; if (last) edit(current => ({ ...current, viewport: last }), { history: false }) } }
   function focusZoom(id) {
     const node = docRef.current.nodes.find(item => item.id === id), rect = rootRef.current?.getBoundingClientRect()
     if (!node || !rect) return
@@ -2363,6 +2429,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     const rect = rootRef.current.getBoundingClientRect(), cx = x ?? rect.width / 2, cy = y ?? rect.height / 2
     edit(current => { const view = current.viewport, zoom = Math.min(MAX_ZOOM, Math.max(.2, view.zoom * factor)); const scale = zoom / view.zoom; return { ...current, viewport: { x: cx - (cx - view.x) * scale, y: cy - (cy - view.y) * scale, zoom } } })
   }
+  const stepZoom = factor => { camera.glide(180); zoomAt(factor) }
   const zoomRef = useRef(zoomAt); zoomRef.current = zoomAt
   useEffect(() => {
     const surface = rootRef.current
@@ -2382,7 +2449,27 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   }
   function fit() {
     const viewport = fitView()
+    camera.glide()
     if (viewport) edit(current => ({ ...current, viewport }))
+  }
+  // CANVAS-OVERVIEW-20261222: zoom presets keep the selection in the middle; without one they keep the canvas centre.
+  const selectionBounds = () => nodesBounds(docRef.current.nodes.filter(node => interaction.selectedIds.includes(node.id)))
+  const surfaceInnerSize = () => ({ width: rootRef.current.clientWidth, height: rootRef.current.clientHeight })
+  function zoomTo(zoom) {
+    const bounds = selectionBounds()
+    camera.glide()
+    if (!bounds) { zoomAt(zoom / docRef.current.viewport.zoom); return }
+    stopViewAnimation()
+    const viewport = centerBounds(bounds, surfaceInnerSize(), zoom)
+    edit(current => ({ ...current, viewport }))
+  }
+  function fitSelection() {
+    const bounds = selectionBounds()
+    if (!bounds) return
+    stopViewAnimation()
+    const viewport = fitViewport(bounds, surfaceInnerSize())
+    camera.glide()
+    edit(current => ({ ...current, viewport }))
   }
   // UI-W1-CANVAS-20261203 #8 (mobile #16): on a phone, entering a canvas fits all nodes on screen for display only.
   // The fitted viewport is not saved: saves keep the stored viewport until the user pans/zooms on their own.
@@ -2459,7 +2546,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
         })
         if (saved.folderFallback) { folderFallback = true; setUploadFolder(null) }
         if (workflowRef.current?.id !== owner) { problems.push('素材已保存到素材库；当前画布已切换，未添加节点，可从素材库拖入。'); uploaded.length = 0; break }
-        uploaded.push(saved.asset); if (file.name) titles.set(saved.asset.id, String(file.name).slice(0, 240))
+        uploaded.push(saved.asset); if (file.name) titles.set(saved.asset.id, cutText(file.name, 240))
       } catch (failure) { const status = failure?.response?.status; problems.push(`${file.name || '文件'}：${status === 413 ? '文件过大，超过服务器上传上限' : messageOf(failure)}`) }
       completedBytes += fileSize
     }
@@ -2608,14 +2695,14 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
       setError('')
       if (result.status === 'cancelled') {
         notifiedTasks.current.add(taskId)
-        notify?.(`已取消任务 #${taskId}`, 'success')
+        notify?.(`已取消任务 #${taskId}${result.providerNotice ? `。${result.providerNotice}` : ''}`, result.providerNotice ? 'info' : 'success')
         syncCanvasTasks(owner, [taskId]).then(synced => {
           if (mounted.current && workflowRef.current?.id === owner && Number.isInteger(synced?.revision) && synced.revision > (workflowRef.current?.revision || 0)) {
             adoptServerRevision(owner, synced.revision)
           }
         }).catch(() => {})
       } else if (result.status === 'cancel_requested') {
-        notify?.(`已请求取消任务 #${taskId}，等待执行器停止`, 'info')
+        notify?.(`已请求取消任务 #${taskId}，${result.providerNotice || '等待执行器停止'}`, 'info')
       }
       if (inGroupRun || groupRun.owningRun(nodeId)) groupRun.refresh?.()
     } catch (failure) {
@@ -2631,7 +2718,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   }
   // Regenerating after an unknown result may bill twice: require explicit confirmation.
   function requestGenerate(id){const node=docRef.current.nodes.find(item=>item.id===id);if(isUnknownResult(node)){setGenerateConfirm(id);return}generate(id)}
-  function planSelection(){return batchRunPlan(docRef.current,interaction.selectedIds,{providerFor:node=>nodeProvider(capabilities,node),isUnknownResult,isLocked:id=>generationLocks.current.has(id)})}
+  function planSelection(){return batchRunPlan(docRef.current,interaction.selectedIds,{videoSeconds:Object.fromEntries(batchVideos.map(video=>[video.url,video.duration])),providerFor:node=>nodeProvider(capabilities,node),isUnknownResult,isLocked:id=>generationLocks.current.has(id)})}
   // Each ready node is submitted as its own task, one after another; a rejected
   // node does not stop the rest and no downstream node is started automatically.
   async function runBatch(ids){let submitted=0,failed=0;const owner=workflowRef.current?.id;for(const id of ids){if(workflowRef.current?.id!==owner||!mounted.current)break;const node=docRef.current.nodes.find(item=>item.id===id);if(!node||isUnknownResult(node)||isBusyTaskStatus(node.task?.status))continue;await generate(id);const after=docRef.current.nodes.find(item=>item.id===id)?.task;if(after?.id&&!isFailureTaskStatus(after.status))submitted++;else failed++}if(mounted.current)notify?.(`已提交 ${submitted} 个节点任务${failed?`，${failed} 个未提交或结果未知，请查看节点状态`:''}`,failed?'error':'success')}
@@ -2944,8 +3031,8 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     mediaStatus.recheck()
     const current=workflowRef.current
     if(!current||!(result.workflow_ids||[]).includes(current.id))return
-    if(version.current!==savedVersion.current||conflictRef.current){conflictRef.current=true;setConflict(true);return}
-    try{const fresh=await getCanvasWorkflow(current.id);if(workflowRef.current?.id===current.id&&version.current===savedVersion.current)installWorkflow(fresh);else{conflictRef.current=true;setConflict(true)}}catch(failure){showError(failure)}
+    if(version.current!==savedVersion.current||conflictRef.current){enterConflict();return}
+    try{const fresh=await getCanvasWorkflow(current.id);if(workflowRef.current?.id===current.id&&version.current===savedVersion.current)installWorkflow(fresh);else enterConflict()}catch(failure){showError(failure)}
   }
   // Library dialog selection → direct references. Old catalog items the library does not know yet
   // (before migration) keep the previous import route; deleted media are refused.
@@ -3051,6 +3138,14 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = 'canvas-local-recovery.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   const view = doc.viewport
+  // UI-MOTION-20261223: what is added to an open canvas pops in; opening a canvas fades it in as a whole.
+  const motionScope = loading ? null : workflow?.id ?? null
+  const nodeIds = useMemo(() => doc.nodes.map(node => node.id), [doc.nodes])
+  const nodeElement = id => rootRef.current?.querySelector(`.cv-world > [data-node-id="${CSS.escape(id)}"]`)
+  useArrivals(motionScope, nodeIds, (id, index) => play(nodeElement(id), arrival('out'),
+    { duration: 360, delay: Math.min(index, 8) * 30 }))
+  useLayoutEffect(() => { if (motionScope) play(rootRef.current?.querySelector('.cv-world'), [{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: 'ease-out' }) }, [motionScope])
+  const isOverview = isDesktop && view.zoom < OVERVIEW_ZOOM
   const selectedNode = doc.nodes.find(node => node.id === selected)
   // FIX-B2-20261114 #3: when the selected node grows (the status footer appears once a task exists), re-reveal
   // it so the editor panel below never covers the node or its status line. Only on growth, never on pan.
@@ -3072,6 +3167,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   })) inputNodesRef.current = doc.nodes
   const inputNodes = inputNodesRef.current
   // Deletion status lives outside the document; delayed lookup results must invalidate inputs too.
+  const numberByNode = useMemo(() => shotNumbers(doc.shots), [doc.shots])
   const inputMap = useMemo(() => new Map(inputNodes.map(node => [node.id, resolveNodeInputs(node,inputNodes,doc.edges)])), [inputNodes, doc.edges, mediaStatus.deletedKey])
   // CANVAS-PORTS-UI-20261118: dynamic reference ports, derived only from resolveNodeInputs (never written back).
   const dragSourceId = portDrag?.source || connection, dragSource = dragSourceId && doc.nodes.find(node => node.id === dragSourceId)
@@ -3115,7 +3211,22 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     }
     return merged
   },[fetchedVersionSnapshots])
-  const contextDeleteBlocked=generationLocks.current.has(nodeMenu?.id)||isBusyTaskStatus(contextNode?.task?.status)
+  // Phones show the numbers but do not edit shots (light editing only), so the menu entries are desktop / tablet.
+  function shotMenuActions(){
+    if(isMobile||!nodeMenu)return {}
+    const ids=(interaction.selectedIds.includes(nodeMenu.id)?interaction.selectedIds:[nodeMenu.id]).filter(id=>canJoinShot(doc.nodes.find(node=>node.id===id)))
+    if(!ids.length)return {}
+    const run=fn=>()=>{setNodeMenu(null);fn(ids)},own=ids.map(id=>shotOfNode(doc,id)),numbered=own.some(Boolean)
+    const sameShot=numbered&&own.every(shot=>shot===own[0])
+    return {shotNodeCount:ids.length,
+      // Already exactly one shot: making it again would only move it to the end.
+      ...(sameShot&&own[0].nodeIds.length===ids.length?{}:{onCreateShot:run(makeShot)}),
+      ...(doc.shots?.some(shot=>!sameShot||shot!==own[0])?{onMoveToShot:run(setShotPick)}:{}),
+      ...(numbered?{onLeaveShot:run(leaveShot)}:{})}
+  }
+  // Right-clicking inside a multi-selection deletes the whole selection, like Delete does; busy nodes stay and are reported.
+  const contextDeleteIds=nodeMenu&&interaction.selectedIds.length>1&&interaction.selectedIds.includes(nodeMenu.id)?interaction.selectedIds:nodeMenu?[nodeMenu.id]:[]
+  const contextDeleteBlocked=contextDeleteIds.length>0&&contextDeleteIds.every(id=>generationLocks.current.has(id)||isBusyTaskStatus(doc.nodes.find(node=>node.id===id)?.task?.status))
   const undoDescription=editHistory.current.past.at(-1)?.description,redoDescription=editHistory.current.future.at(-1)?.description
   // CANVAS-LAYOUT-1-20261117: editing state of the single selected node, shared by its card prompt and the panel.
   const selectedInputs=selectedNode?inputMap.get(selectedNode.id):null,selectedAssets=selectedInputs?.assets||[]
@@ -3201,8 +3312,8 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     if (change.providerOption) rememberProvider(kind, toSelection(change.providerOption))
   }
   const panelContent=panelGroup?groupContent({group:panelGroup,nodes:doc.nodes,run:groupRun.runFor(panelGroup.id),titleOf:id=>doc.nodes.find(node=>node.id===id)?.title||id,disabled:busy||ioCount>0,onRename:renameGroup,onUngroup:ungroup,onColor:(group,color,label)=>edit(current=>({...current,groups:current.groups.map(item=>item.id===group.id?{...item,color}:item)}),{description:`节点组底色改为${label}`}),onRun:group=>groupRun.start(group),onCancelRun:groupRun.requestCancel,readOnly:isMobile})
-    :selectionNodes.length>1?multiContent({nodes:selectionNodes,plan:selectionNodes.some(node=>['image','video','audio'].includes(node.type))?planSelection():null,capabilities,onBatchChange:applyBatchParams,onLocate:locateNode,onMakeGroup:makeGroup,onRun:()=>setBatchPlan(planSelection()),groupDisabled:busy||ioCount>0,runDisabledReason:busy||ioCount>0?'请等待当前操作完成':conflict?'画布版本冲突，请先处理冲突提示':'',readOnly:isMobile})
-    :!selectedNode?canvasContent({nodes:doc.nodes})
+    :selectionNodes.length>1?multiContent({nodes:selectionNodes,plan:selectionNodes.some(node=>['image','video','audio'].includes(node.type))?planSelection():null,capabilities,onBatchChange:applyBatchParams,onDelete:()=>deleteNodes(interaction.selectedIds),onLocate:locateNode,onMakeGroup:makeGroup,onRun:()=>setBatchPlan(planSelection()),groupDisabled:busy||ioCount>0,runDisabledReason:busy||ioCount>0?'请等待当前操作完成':conflict?'画布版本冲突，请先处理冲突提示':'',readOnly:isMobile})
+    :!selectedNode?canvasContent({nodes:doc.nodes,shotNumbers:numberByNode,workflowId:workflow?.id||null,isUnknownResult,onLocate:locateNode})
     :selectedNode.type==='text'?textContent({node:selectedNode,usedBy:doc.edges.filter(edge=>edge.source===selectedNode.id).length,onChange:patch=>nodePatch(selectedNode.id,patch),onEditPrompt:()=>setPromptDialog(selectedNode.id)})
     :selectedNode.type==='asset'?(()=>{const asset=selectedNode.asset,deleted=isMediaAsset(asset)&&isDeletedMedia(asset?.id),usable=asset?.id&&['image','video','audio'].includes(asset?.kind)&&!deleted;return assetContent({node:selectedNode,dimensions:mediaSize(asset?.id),deleted,onChange:patch=>nodePatch(selectedNode.id,patch),onCopy:()=>copyNode(selectedNode),onRevealInLibrary:usable?()=>revealInLibrary(asset):null,onMoveToFolder:usable?()=>openMovingAssets([asset],{nodeId:selectedNode.id,element:document.activeElement}):null,onAddToCharacter:usable&&asset.kind==='image'&&asset.url&&workflow?.id?()=>setCharacterTarget({workflowId:workflow.id,asset}):null,onReplace:!ioCount?()=>replaceNodeAsset(selectedNode.id):null,onReplaceFromLibrary:!ioCount?()=>replaceNodeFromLibrary(selectedNode.id):null,onRemove:()=>removeDeletedResult(selectedNode.id)})})()
     :generationContent({node:selectedNode,provider:selectedNodeProvider,providerOptions:capabilities[selectedNode.type]||[],gen:selectedGen,editor:promptEditor,estimate:selectedEstimate,inputAssets:selectedAssets,errorMessage:error,resultUnknown:isUnknownResult(selectedNode),mentionNotice:mentionNotice?.nodeId===selectedNode.id&&mentionNotice.key===JSON.stringify(selectedNode.referenceMentions||{})?mentionNotice.text:'',subtitleMeta:selectedHasAudioSubtitle?selectedAudioSubtitleMeta:null,onDownloadSubtitle:selectedHasAudioSubtitle?()=>downloadAudioSubtitle(selectedAudioSubtitleMeta):null,
@@ -3360,17 +3471,17 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
   chromeKeys.current={cycle:cycleRegion,toolbar:()=>{if(!toolbarRef.current)return false;toolbarRef.current.focus();return true},
     // UI-W1 #2: same as Enter on a focused node card (CanvasNode onPromptKey), for a single mouse-selected node.
     promptKey:shift=>{const node=interaction.selectedIds.length===1&&selectedNode?.id===interaction.selectedIds[0]?selectedNode:null;if(!node||!['image','video','audio','text'].includes(node.type)||ioRef.current)return false;if(shift)focusPanel();else{if(panelPrefs.collapsed)panelPrefs.setCollapsed(false);activatePrompt(node.id)}return true}}
-  const effectiveRailPinned = !isTablet && rail.pinned
+  const effectiveRailPinned = !isTablet && rail.pinned && pinFits
   // MOB-M3-TABLET-CANVAS-20261203: tablet floating panel is opened from the topbar button (last panel remembered
   // for this session); closing it returns focus to that button instead of a (hidden) rail icon.
   if (rail.panel) lastTabletPanel.current = rail.panel
   const closeTabletPanel = ({returnFocus=false}={}) => { rail.close(); if (returnFocus) requestAnimationFrame(() => tabletPanelsBtnRef.current?.focus({preventScroll:true})) }
   const toggleTabletPanel = () => { if (rail.panel) rail.close(); else rail.open(lastTabletPanel.current || 'project') }
   const pinnedLeftWidth = !isMobile && rail.panel && effectiveRailPinned ? (railPanelPx || railPanelDefaultWidth(panelPrefs.viewportWidth)) : 0
-  const rightPanelMaxWidth = Math.max(260, Math.min(PANEL_MAX, panelPrefs.viewportWidth - RAIL_WIDTH - pinnedLeftWidth - (pinnedLeftWidth > 0 ? 40 : 32) - 540))
+  const rightPanelMaxWidth = Math.max(260, Math.min(PANEL_MAX, panelPrefs.viewportWidth - RAIL_WIDTH - (pinnedLeftWidth > 0 ? pinnedLeftWidth + PIN_GAPS + PIN_MIN_CANVAS : 32 + 540)))
   const modalOverlayOpen = Boolean(
     libraryTarget || replaceOwner || characterTarget || movingAssets || promptDialog || preview ||
-    compareNodeData || sequencePreviewOpen || exportPackOpen || ledgerOpen || imageEditing ||
+    compareNodeData || shotProposal || shotPick || sequencePreviewOpen || exportPackOpen || ledgerOpen || imageEditing ||
     videoSplitting || annotation || deletion || pendingDeletions || generateConfirm || batchPlan ||
     saveTemplateState || applyTemplateAnchor !== undefined || templateWarning || renameOpen ||
     sidebarRename || groupDraft || (isMobile && (historyNodeData || nodeMenu))
@@ -3522,8 +3633,8 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     <div className="cv-layout">
     {/* MOB-M3-TABLET-CANVAS-20261203: on tablets the shell rail owns the left edge — the canvas rail moves into the
         floating panel as a tab strip, opened from the topbar 「项目与画布」 button (no double side rail). */}
-    {isDesktop && <CanvasRail active={rail.panel} iconRefs={rail.iconRefs} onToggle={rail.toggle} onCharacters={()=>openLibrary('__browse__','characters')} onShortcuts={()=>setShortcutsOpen(true)} badges={{tasks:taskBadge}}/>}
-     {!isMobile && rail.panel && <CanvasRailPanel id={rail.panel} pinned={effectiveRailPinned} autoFocus={rail.autoFocus} onFocused={rail.consumeFocus} onClose={isTablet?closeTabletPanel:rail.close} onTogglePin={togglePin} pinDisabledReason={isTablet?'平板视图下弹出面板以浮层显示':pinRefusal()} onWidth={setRailPanelPx} hidePin={isTablet} tabs={isTablet?<CanvasRail orientation="horizontal" active={rail.panel} onToggle={id=>rail.open(id)} onCharacters={()=>{rail.close();openLibrary('__browse__','characters')}} onShortcuts={()=>{rail.close();setShortcutsOpen(true)}} badges={{tasks:taskBadge}}/>:null}>{rail.panel==='project'?<CanvasProjectPanel edges={doc.edges} groups={doc.groups||[]} onLocateGroup={locateGroup} onRenameGroup={renameGroup} onUngroup={ungroup} navigationError={error} projects={projects} projectId={projectId} workflows={workflows} workflow={workflow} nodes={doc.nodes} selected={selected} selectedIds={interaction.selectedIds} disabled={loading||busy||ioCount>0||generationCount>0} onProject={chooseProject} onWorkflow={chooseWorkflow} onNewProject={requestNewProject} onNewWorkflow={()=>newWorkflow({focusTitle:true})} onDuplicateWorkflow={duplicateWorkflow} onRenameProject={()=>{setError('');setRenameMode('rename');setRenameDraft(projects.find(item=>String(item.id)===String(projectId))?.title || '')}} onRenameProjectDirect={renameSidebarProject} onRenameWorkflow={renameSidebarWorkflow} onLibrary={()=>openLibrary('__browse__')} onCharacters={()=>openLibrary('__browse__','characters')} onLocate={locateNode} onSelect={locateNode} onCopy={copyNode} onDelete={deleteNode} onRating={(id,rating)=>patchNode(id,{rating})} onToggleFinalized={toggleNodeFinalized} onAddAssets={addProjectAssets} ioBusy={ioCount>0} onRenameNode={node=>{setSelected(node.id);setSidebarRename({id:node.id,title:node.title})}} onDeleteProject={()=>setDeletion({kind:'project',id:projectId,title:projects.find(p=>p.id===projectId)?.title || '当前项目'})} onBulkDeleteProjects={handleBulkDeleteProjects} onDeleteWorkflow={(target=workflow)=>target&&setDeletion({kind:'workflow',id:target.id,title:String(target.id)===String(workflow?.id)?title:target.title})} onPendingDeletions={()=>save().then(()=>setPendingDeletions(true)).catch(showError)} assetRefresh={assetRefresh} mediaRefresh={mediaRefresh} referenceTarget={interaction.selectedIds.length===1&&['image','video','audio'].includes(selectedNode?.type)?{id:selectedNode.id,title:selectedNode.title}:null} onAddReference={(assets,kinds)=>{const target=interaction.selectedIds.length===1?interaction.selectedIds[0]:null;if(!target)throw new Error('请先选择一个生成节点');return addProjectReferences(assets,kinds,target)}} revealMedia={revealMedia} uploadFolder={uploadFolder} onUploadFolder={setUploadFolder}/>:rail.panel==='assets'?<CanvasAssetPanel edges={doc.edges} groups={doc.groups||[]} onLocateGroup={locateGroup} onRenameGroup={renameGroup} onUngroup={ungroup} navigationError={error} projects={projects} projectId={projectId} workflows={workflows} workflow={workflow} nodes={doc.nodes} selected={selected} selectedIds={interaction.selectedIds} disabled={loading||busy||ioCount>0||generationCount>0} onProject={chooseProject} onWorkflow={chooseWorkflow} onNewProject={requestNewProject} onNewWorkflow={()=>newWorkflow({focusTitle:true})} onRenameProject={()=>{setError('');setRenameMode('rename');setRenameDraft(projects.find(item=>String(item.id)===String(projectId))?.title || '')}} onRenameProjectDirect={renameSidebarProject} onRenameWorkflow={renameSidebarWorkflow} onLibrary={()=>openLibrary('__browse__')} onCharacters={()=>openLibrary('__browse__','characters')} onLocate={locateNode} onSelect={locateNode} onCopy={copyNode} onDelete={deleteNode} onRating={(id,rating)=>patchNode(id,{rating})} onAddAssets={addProjectAssets} ioBusy={ioCount>0} onRenameNode={node=>{setSelected(node.id);setSidebarRename({id:node.id,title:node.title})}} onDeleteProject={()=>setDeletion({kind:'project',id:projectId,title:projects.find(p=>p.id===projectId)?.title || '当前项目'})} onBulkDeleteProjects={handleBulkDeleteProjects} onDeleteWorkflow={(target=workflow)=>target&&setDeletion({kind:'workflow',id:target.id,title:String(target.id)===String(workflow?.id)?title:target.title})} onPendingDeletions={()=>save().then(()=>setPendingDeletions(true)).catch(showError)} assetRefresh={assetRefresh} mediaRefresh={mediaRefresh} referenceTarget={interaction.selectedIds.length===1&&['image','video','audio'].includes(selectedNode?.type)?{id:selectedNode.id,title:selectedNode.title}:null} onAddReference={(assets,kinds)=>{const target=interaction.selectedIds.length===1?interaction.selectedIds[0]:null;if(!target)throw new Error('请先选择一个生成节点');return addProjectReferences(assets,kinds,target)}} revealMedia={revealMedia} uploadFolder={uploadFolder} onUploadFolder={setUploadFolder} onBeforeDelete={flushBeforeLibraryDelete} onDeleted={afterLibraryDelete}/>:rail.panel==='prompts'?<CanvasPromptPanel onInsert={insertLibraryPrompt} insertDisabledReason={promptTarget?'':'请先选中一个生成节点'} targetLabel={promptTarget?.title||''} selectedPromptText={promptTarget?.text||''}/>:<CanvasTaskPanel nodes={doc.nodes} onLocate={id=>locateNode(id)} onCancelTask={cancelNodeTask} cancellingTaskIds={cancellingTasks} onUnhandled={message=>notify?.(message,'info')}/>}</CanvasRailPanel>}
+    {isDesktop && <CanvasRail active={rail.panel} iconRefs={rail.iconRefs} onToggle={rail.toggle} onCharacters={()=>openLibrary('__browse__','characters')} badges={{tasks:taskBadge}}/>}
+     {!isMobile && rail.panel && <CanvasRailPanel id={rail.panel} pinned={effectiveRailPinned} maxWidth={effectiveRailPinned?pinnedPanelMax(pinLayout):undefined} autoFocus={rail.autoFocus} onFocused={rail.consumeFocus} onClose={isTablet?closeTabletPanel:rail.close} onTogglePin={togglePin} pinDisabledReason={isTablet?'平板视图下弹出面板以浮层显示':pinRefusal} onWidth={setRailPanelPx} hidePin={isTablet} tabs={isTablet?<CanvasRail orientation="horizontal" active={rail.panel} onToggle={id=>rail.open(id)} onCharacters={()=>{rail.close();openLibrary('__browse__','characters')}} badges={{tasks:taskBadge}}/>:null}>{rail.panel==='shots'?<CanvasShotPanel document={doc} selectedIds={interaction.selectedIds} disabled={loading||busy||ioCount>0||!workflow} isGone={asset=>isMediaAsset(asset)&&isDeletedMedia(asset.id)} onPropose={setShotProposal} onCreate={makeShot} onReorder={(id,index)=>editShots(current=>reorderShots(current,id,index),'调整镜头顺序')} onRename={(id,name)=>editShots(current=>renameShot(current,id,name),'重命名镜头')} onDissolve={shot=>editShots(current=>dissolveShot(current,shot.id),`取消镜头“${shotLabel(shot,new Map(doc.nodes.map(node=>[node.id,node])))}”`)} onLocate={locateShot} onUndo={()=>{travelHistory();focusIfLost('.cv-panel-shots .cv-shot-footer button:not(:disabled)')}} onRedo={()=>{travelHistory(true);focusIfLost('.cv-panel-shots .cv-shot-main')}}/>:rail.panel==='project'?<CanvasProjectPanel shots={doc.shots} edges={doc.edges} groups={doc.groups||[]} onLocateGroup={locateGroup} onRenameGroup={renameGroup} onUngroup={ungroup} navigationError={error} projects={projects} projectId={projectId} workflows={workflows} workflow={workflow} nodes={doc.nodes} selected={selected} selectedIds={interaction.selectedIds} disabled={loading||busy||ioCount>0||generationCount>0} onProject={chooseProject} onWorkflow={chooseWorkflow} onNewProject={requestNewProject} onNewWorkflow={()=>newWorkflow({focusTitle:true})} onDuplicateWorkflow={duplicateWorkflow} onRenameProject={()=>{setError('');setRenameMode('rename');setRenameDraft(projects.find(item=>String(item.id)===String(projectId))?.title || '')}} onRenameProjectDirect={renameSidebarProject} onRenameWorkflow={renameSidebarWorkflow} onLibrary={()=>openLibrary('__browse__')} onCharacters={()=>openLibrary('__browse__','characters')} onLocate={locateNode} onSelect={locateNode} onCopy={copyNode} onDelete={deleteNode} onRating={(id,rating)=>patchNode(id,{rating})} onToggleFinalized={toggleNodeFinalized} onAddAssets={addProjectAssets} ioBusy={ioCount>0} onRenameNode={node=>{setSelected(node.id);setSidebarRename({id:node.id,title:node.title})}} onDeleteProject={()=>setDeletion({kind:'project',id:projectId,title:projects.find(p=>p.id===projectId)?.title || '当前项目'})} onBulkDeleteProjects={handleBulkDeleteProjects} onDeleteWorkflow={(target=workflow)=>target&&setDeletion({kind:'workflow',id:target.id,title:String(target.id)===String(workflow?.id)?title:target.title})} onPendingDeletions={()=>save().then(()=>setPendingDeletions(true)).catch(showError)} assetRefresh={assetRefresh} mediaRefresh={mediaRefresh} referenceTarget={interaction.selectedIds.length===1&&['image','video','audio'].includes(selectedNode?.type)?{id:selectedNode.id,title:selectedNode.title}:null} onAddReference={(assets,kinds)=>{const target=interaction.selectedIds.length===1?interaction.selectedIds[0]:null;if(!target)throw new Error('请先选择一个生成节点');return addProjectReferences(assets,kinds,target)}} revealMedia={revealMedia} uploadFolder={uploadFolder} onUploadFolder={setUploadFolder}/>:rail.panel==='assets'?<CanvasAssetPanel edges={doc.edges} groups={doc.groups||[]} onLocateGroup={locateGroup} onRenameGroup={renameGroup} onUngroup={ungroup} navigationError={error} projects={projects} projectId={projectId} workflows={workflows} workflow={workflow} nodes={doc.nodes} selected={selected} selectedIds={interaction.selectedIds} disabled={loading||busy||ioCount>0||generationCount>0} onProject={chooseProject} onWorkflow={chooseWorkflow} onNewProject={requestNewProject} onNewWorkflow={()=>newWorkflow({focusTitle:true})} onRenameProject={()=>{setError('');setRenameMode('rename');setRenameDraft(projects.find(item=>String(item.id)===String(projectId))?.title || '')}} onRenameProjectDirect={renameSidebarProject} onRenameWorkflow={renameSidebarWorkflow} onLibrary={()=>openLibrary('__browse__')} onCharacters={()=>openLibrary('__browse__','characters')} onLocate={locateNode} onSelect={locateNode} onCopy={copyNode} onDelete={deleteNode} onRating={(id,rating)=>patchNode(id,{rating})} onAddAssets={addProjectAssets} ioBusy={ioCount>0} onRenameNode={node=>{setSelected(node.id);setSidebarRename({id:node.id,title:node.title})}} onDeleteProject={()=>setDeletion({kind:'project',id:projectId,title:projects.find(p=>p.id===projectId)?.title || '当前项目'})} onBulkDeleteProjects={handleBulkDeleteProjects} onDeleteWorkflow={(target=workflow)=>target&&setDeletion({kind:'workflow',id:target.id,title:String(target.id)===String(workflow?.id)?title:target.title})} onPendingDeletions={()=>save().then(()=>setPendingDeletions(true)).catch(showError)} assetRefresh={assetRefresh} mediaRefresh={mediaRefresh} referenceTarget={interaction.selectedIds.length===1&&['image','video','audio'].includes(selectedNode?.type)?{id:selectedNode.id,title:selectedNode.title}:null} onAddReference={(assets,kinds)=>{const target=interaction.selectedIds.length===1?interaction.selectedIds[0]:null;if(!target)throw new Error('请先选择一个生成节点');return addProjectReferences(assets,kinds,target)}} revealMedia={revealMedia} uploadFolder={uploadFolder} onUploadFolder={setUploadFolder} onBeforeDelete={flushBeforeLibraryDelete} onDeleted={afterLibraryDelete}/>:rail.panel==='prompts'?<CanvasPromptPanel onInsert={insertLibraryPrompt} insertDisabledReason={promptTarget?'':'请先选中一个生成节点'} targetLabel={promptTarget?.title||''} selectedPromptText={promptTarget?.text||''}/>:<CanvasTaskPanel nodes={doc.nodes} onLocate={id=>locateNode(id)} onCancelTask={cancelNodeTask} cancellingTaskIds={cancellingTasks} onUnhandled={message=>notify?.(message,'info')}/>}</CanvasRailPanel>}
      <div className={isTablet && tabletPropsOpen ? 'cv-main is-tablet-props-open' : 'cv-main'} style={isMobile?{'--cv-mobile-cover':`${mobileCardHeight}px`}:rail.panel&&!effectiveRailPinned?{'--cv-float-panel':`${Math.round(railPanelPx||railPanelDefaultWidth(panelPrefs.viewportWidth))}px`}:undefined}>
     {isMobile ? (
       hasMobileHeaderSlot ? (
@@ -3546,10 +3657,10 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     )}
     {!isMobile && moreMenu && <SidebarMenu label="更多画布操作" position={moreMenu} onClose={()=>setMoreMenu(null)} className="cv-more-menu"><button role="menuitem" aria-label="复制画布选区" title={`复制画布选区 (${canvasModifier()}+C)`} disabled={!interaction.selectedIds.length||ioCount>0||busy} onClick={()=>{copySelection();setMoreMenu(null);rootRef.current?.focus()}}><Copy size={14}/>复制选区<kbd>{canvasModifier()}+C</kbd></button><button role="menuitem" aria-label="粘贴画布选区" title={`粘贴画布选区 (${canvasModifier()}+V)`} disabled={!hasClipboard||ioCount>0||busy||conflict} onClick={()=>{pasteSelection();setMoreMenu(null);rootRef.current?.focus()}}><ClipboardPaste size={14}/>粘贴<kbd>{canvasModifier()}+V</kbd></button><button role="menuitemcheckbox" aria-checked={systemOn} disabled={permission==='unsupported'} title={permission==='unsupported'?'当前浏览器不支持系统通知':permission==='denied'?'浏览器已阻止本站通知，需在浏览器网站设置中允许':'页面在后台时用系统通知提醒任务完成'} onClick={()=>{setMoreMenu(null);if(systemOn)chooseSystem('off');else enableSystem()}}><Bell size={14}/>系统完成通知<kbd>{systemOn?'开':'关'}</kbd></button><button role="menuitem" onClick={()=>{setMoreMenu(null);setShortcutsOpen(true)}}><Keyboard size={14}/>快捷键帮助<kbd>?</kbd></button></SidebarMenu>}
     <div ref={rootRef} className={`cv-surface ${tool === 'pan' ? 'is-pan' : ''} ${fileDragging ? 'is-file-dragging' : ''} ${isMobile && mobileView === 'list' ? 'is-covered-by-list' : ''}`} aria-hidden={isMobile && mobileView === 'list' ? true : undefined} tabIndex={0} aria-label="无限画布工作区" style={{ backgroundSize: `${24 * view.zoom}px ${24 * view.zoom}px`, backgroundPosition: `${view.x}px ${view.y}px` }} onContextMenu={e=>e.preventDefault()} onKeyDown={e=>{if(e.target===e.currentTarget && (e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')))openContextMenu(e)}} onPointerDownCapture={captureSurfacePointer} onPointerDown={startSurface} onPointerMove={event=>{lastPointer.current={x:event.clientX,y:event.clientY};movePointer(event)}} onPointerLeave={()=>{lastPointer.current=null}} onPointerUp={event=>{interaction.end(event);setGestureTick(value=>value+1)}} onPointerCancel={event=>interaction.cancel(event)} onDragEnter={e => { if (isExternalFileDrag(e.dataTransfer)) { e.preventDefault(); fileDragDepth.current += 1; if (fileDragDepth.current === 1) setFileDragging(true) } }} onDragOver={e => { e.preventDefault(); if (isExternalFileDrag(e.dataTransfer)) { e.dataTransfer.dropEffect = 'copy'; if (fileDragDepth.current === 0) fileDragDepth.current = 1; if (!fileDragging) setFileDragging(true) } }} onDragLeave={e => { if (fileDragDepth.current <= 0) return; fileDragDepth.current -= 1; if (fileDragDepth.current <= 0 || (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget))) { fileDragDepth.current = 0; setFileDragging(false) } }} onDrop={e => { e.preventDefault(); fileDragDepth.current = 0; setFileDragging(false); if ([...e.dataTransfer.types].includes(PROJECT_ASSET_DRAG)) { dropProjectAssets(e); return } const type = e.dataTransfer.getData('application/x-ink-node'); if (['image','video','audio'].includes(type)) addNode(type, worldPoint(e.clientX, e.clientY)); else importFiles(e.dataTransfer.files, worldPoint(e.clientX, e.clientY)) }}>
-      <style>{`#${CSS.escape(worldId)} :is(.cv-node-title, .cv-port, .cv-edge-hit, .cv-node-group header, .cv-node-run-mark, .cv-node-prompt-tools, .cv-mobile-prompt-preview) { --cv-zoom: ${Number(view.zoom)}; }${isTablet ? ` #${CSS.escape(worldId)} :is(.cv-port-out, .cv-port-in)::before { --cv-zoom: ${Number(view.zoom)}; }` : ''}`}</style>
-      <div id={worldId} className={`cv-world ${view.zoom < LOD_ZOOM ? 'is-lod-low' : ''} ${view.zoom < COMPACT_ZOOM ? 'is-zoom-compact' : ''} ${shouldHideTaskEcho(view.zoom) ? 'is-echo-hidden' : ''}`} style={{ transform: `translate(${view.x}px,${view.y}px) scale(${view.zoom})`, '--cv-zoom': view.zoom }}>
-        <CanvasGroups groups={doc.groups} nodes={doc.nodes} edges={doc.edges} onLocateSource={locateNode} onUpload={id=>{keyframeSlot.current=id;pickFile(id)}} onLibrary={id=>{keyframeSlot.current=id;setSelected(id);openLibrary(id)}} disabled={busy||ioCount>0} onLocate={locateGroup} onRename={renameGroup} onColor={(group,color,label)=>edit(current=>({...current,groups:current.groups.map(item=>item.id===group.id?{...item,color}:item)}),{description:`节点组底色改为${label}`})} onUngroup={ungroup} onCopy={copyGroup} onSaveTemplate={openSaveTemplate} runFor={groupRun.runFor} onRun={isMobile?undefined:group=>groupRun.start(group)} onCancelRun={groupRun.requestCancel} onDismissRun={groupRun.dismiss} onDrag={(event,group)=>{if(isMobileRef.current){event.stopPropagation();setFocusedGroup(group.id);setSelectedEdge(null);interaction.choose(group.nodeIds);return}if(event.button===0){setFocusedGroup(group.id);interaction.choose(group.nodeIds);}const node=docRef.current.nodes.find(n=>group.nodeIds.includes(n.id));if(node)interaction.startNode(event,node)}}/><svg className="cv-connections">{doc.edges.map(edge => { const source = doc.nodes.find(n => n.id === edge.source), target = doc.nodes.find(n => n.id === edge.target); if (!source || !target) return null; const x1 = source.x + nodeGeometry(source).width, y1 = source.y + nodeGeometry(source).portY, x2 = target.x, y2 = target.y + (portMap.get(target.id)?.layout.edgeY.get(edge.id) ?? nodeGeometry(target).portY), bend = Math.max(80, Math.abs(x2 - x1) / 2), path = `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`; return <g key={edge.id} data-kind={nodeMediaKind(source)||undefined}><path className={`cv-edge ${selectedEdge === edge.id ? 'selected' : ''}`} d={path} /><path className="cv-edge-flow" d={path} pathLength="100" aria-hidden="true"/><path className="cv-edge-hit" d={path} onPointerDown={e => {if(e.button===2){interaction.startSurface(e);return} e.stopPropagation(); setSelectedEdge(edge.id); setSelected(null) }} /></g> })}{portDrag && (() => { const source = doc.nodes.find(n => n.id === portDrag.source); if (!source) return null; const x1 = source.x + nodeGeometry(source).width, y1 = source.y + nodeGeometry(source).portY, {x:x2,y:y2} = portDrag.point, bend = Math.max(60, Math.abs(x2 - x1) / 2); return <path className="cv-edge cv-edge-preview" data-testid="connection-preview" data-kind={nodeMediaKind(source)||undefined} d={`M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`} aria-hidden="true"/> })()}</svg>
-        {doc.nodes.map(node => <CanvasNodeBoundary key={node.id} mediaStatusKey={mediaStatus.deletedKey} mediaSizeRevision={mediaSizeRevision} node={node} provider={nodeProvider(capabilities,node)} references={inputMap.get(node.id)?.assets || []} frames={inputMap.get(node.id)?.frames} selected={interaction.selectedIds.includes(node.id)} highlighted={highlightedNodeId===node.id} pendingConnection={connection} onSelect={event => { if(!ioRef.current)setSelected(node.id,event?.shiftKey); setSelectedEdge(null) }} resultUnknown={isUnknownResult(node)} statusAnomaly={statusAnomalies?.workflowId===workflow?.id?statusAnomalies.nodes.get(node.id):undefined} onSelectComplete={()=>{if(workflowRef.current?.id===workflow?.id&&!isMobile)interaction.reveal(node.id)}} onDrag={(e,options) => startDrag(e, node,options)} onChange={patch => patchNode(node.id, patch)} onPort={(kind,target) => port(node.id, kind, target)} ports={portMap.get(node.id)?.derived} portLayout={portMap.get(node.id)?.layout} portWarnings={portMap.get(node.id)?.warnings} dragKind={portMap.get(node.id)?.dragKind||null} dragReason={portMap.get(node.id)?.dragReason} onPortsHover={portMap.get(node.id)?.layout.overflow?hovering=>setPortHover(current=>hovering?node.id:current===node.id?null:current):undefined} onExpandPorts={()=>{if(connection&&connection!==node.id){port(node.id,'input');return}setFocusedGroup(null);setSelectedEdge(null);interaction.selectSingle(node.id)}} onPortDrag={event => startPortDrag(event, node.id)} dropTarget={portDrag?.target === node.id} onRightDrag={event=>{stopViewAnimation();interaction.startSurface(event,node.id)}} onFocusZoom={()=>{if(isMobile){setFocusedGroup(null);setSelectedEdge(null);interaction.selectSingle(node.id);setMobileSheetOpen(true);return}focusZoom(node.id)}} onMenu={event=>openNodeMenu(node.id,event)} onPreview={()=>openPreview(node.id)} onHistory={()=>openNodeHistory(node.id,'node')} onAddReference={()=>{if(!ioRef.current)openLibrary(node.id)}} onLocate={()=>locateNode(node.id)} onOpenTask={task=>openTaskCenter(task,node.type)} runMark={groupRun.marks.get(node.id)} assetDeleted={isMediaAsset(node.asset)&&isDeletedMedia(node.asset.id)} onMediaError={()=>{if(isMediaAsset(node.asset))mediaStatus.recheck([node.asset.id])}} onReplaceDeleted={node.type==='asset'&&!ioCount?()=>replaceNodeAsset(node.id):null} onReplaceDeletedFromLibrary={node.type==='asset'&&!ioCount?()=>replaceNodeFromLibrary(node.id):null} onRemoveDeleted={()=>removeDeletedResult(node.id)} onResize={(scale,phase)=>resizeNode(node.id,scale,phase)} onToggleFinalized={()=>toggleNodeFinalized(node.id)} prompt={cardPrompt(node)} onPromptKey={shift=>{if(shift)focusPanel();else{if(panelPrefs.collapsed)panelPrefs.setCollapsed(false);activatePrompt(node.id)}}} />)}
+      <style>{`#${CSS.escape(worldId)} :is(.cv-node-title, .cv-port, .cv-edge-hit, .cv-node-group header, .cv-node-run-mark, .cv-node-prompt-tools, .cv-mobile-prompt-preview) { --cv-zoom: ${Number(view.zoom)}; }${isTablet ? ` #${CSS.escape(worldId)} :is(.cv-port-out, .cv-port-in)::before { --cv-zoom: ${Number(view.zoom)}; }` : ''}${isOverview ? ` #${CSS.escape(worldId)} :is(.cv-node, .cv-node-head, .cv-node-body, .cv-media-state svg, .ila-waiting-glyph) { --cv-zoom: ${Number(view.zoom)}; }` : ''}`}</style>
+      <div id={worldId} className={`cv-world ${view.zoom < LOD_ZOOM ? 'is-lod-low' : ''} ${view.zoom < COMPACT_ZOOM ? 'is-zoom-compact' : ''} ${isOverview ? 'is-overview' : ''} ${shouldHideTaskEcho(view.zoom) ? 'is-echo-hidden' : ''}`} style={{ transform: `translate(${view.x}px,${view.y}px) scale(${view.zoom})`, '--cv-zoom': view.zoom }}>
+        <CanvasGroups groups={doc.groups} nodes={doc.nodes} edges={doc.edges} onLocateSource={locateNode} onUpload={id=>{keyframeSlot.current=id;pickFile(id)}} onLibrary={id=>{keyframeSlot.current=id;setSelected(id);openLibrary(id)}} disabled={busy||ioCount>0} onLocate={locateGroup} onRename={renameGroup} onColor={(group,color,label)=>edit(current=>({...current,groups:current.groups.map(item=>item.id===group.id?{...item,color}:item)}),{description:`节点组底色改为${label}`})} onUngroup={ungroup} onCopy={copyGroup} onSaveTemplate={openSaveTemplate} runFor={groupRun.runFor} onRun={isMobile?undefined:group=>groupRun.start(group)} onCancelRun={groupRun.requestCancel} onDismissRun={groupRun.dismiss} onDrag={(event,group)=>{if(isMobileRef.current){event.stopPropagation();setFocusedGroup(group.id);setSelectedEdge(null);interaction.choose(group.nodeIds);return}if(event.button===0){setFocusedGroup(group.id);interaction.choose(group.nodeIds);}const node=docRef.current.nodes.find(n=>group.nodeIds.includes(n.id));if(node)interaction.startNode(event,node)}}/><CanvasEdges scope={loading?null:workflow?.id??null} nodes={doc.nodes} edges={doc.edges} portMap={portMap} selectedEdge={selectedEdge} selectedIds={interaction.selectedIds} portDrag={portDrag} onEdgePointerDown={(event,id)=>{if(event.button===2){interaction.startSurface(event);return}event.stopPropagation();setSelectedEdge(id);setSelected(null)}}/>
+        {doc.nodes.map(node => <CanvasNodeBoundary key={node.id} shotNumber={numberByNode.get(node.id)||null} mediaStatusKey={mediaStatus.deletedKey} mediaSizeRevision={mediaSizeRevision} node={node} provider={nodeProvider(capabilities,node)} references={inputMap.get(node.id)?.assets || []} frames={inputMap.get(node.id)?.frames} selected={interaction.selectedIds.includes(node.id)} highlighted={highlightedNodeId===node.id} pendingConnection={connection} onSelect={event => { if(!ioRef.current)setSelected(node.id,event?.shiftKey); setSelectedEdge(null) }} resultUnknown={isUnknownResult(node)} statusAnomaly={statusAnomalies?.workflowId===workflow?.id?statusAnomalies.nodes.get(node.id):undefined} onSelectComplete={()=>{if(workflowRef.current?.id===workflow?.id&&!isMobile)interaction.reveal(node.id)}} onDrag={(e,options) => startDrag(e, node,options)} onChange={patch => patchNode(node.id, patch)} onPort={(kind,target) => port(node.id, kind, target)} ports={portMap.get(node.id)?.derived} portLayout={portMap.get(node.id)?.layout} portWarnings={portMap.get(node.id)?.warnings} dragKind={portMap.get(node.id)?.dragKind||null} dragReason={portMap.get(node.id)?.dragReason} onPortsHover={portMap.get(node.id)?.layout.overflow?hovering=>setPortHover(current=>hovering?node.id:current===node.id?null:current):undefined} onExpandPorts={()=>{if(connection&&connection!==node.id){port(node.id,'input');return}setFocusedGroup(null);setSelectedEdge(null);interaction.selectSingle(node.id)}} onPortDrag={event => startPortDrag(event, node.id)} dropTarget={portDrag?.target === node.id} onRightDrag={event=>{stopViewAnimation();interaction.startSurface(event,node.id)}} onFocusZoom={()=>{if(isMobile){setFocusedGroup(null);setSelectedEdge(null);interaction.selectSingle(node.id);setMobileSheetOpen(true);return}focusZoom(node.id)}} onMenu={event=>openNodeMenu(node.id,event)} onPreview={()=>openPreview(node.id)} onHistory={()=>openNodeHistory(node.id,'node')} onAddReference={()=>{if(!ioRef.current)openLibrary(node.id)}} onLocate={()=>locateNode(node.id)} onOpenTask={task=>openTaskCenter(task,node.type)} runMark={groupRun.marks.get(node.id)} assetDeleted={isMediaAsset(node.asset)&&isDeletedMedia(node.asset.id)} onMediaError={()=>{if(isMediaAsset(node.asset))mediaStatus.recheck([node.asset.id])}} onReplaceDeleted={node.type==='asset'&&!ioCount?()=>replaceNodeAsset(node.id):null} onReplaceDeletedFromLibrary={node.type==='asset'&&!ioCount?()=>replaceNodeFromLibrary(node.id):null} onRemoveDeleted={()=>removeDeletedResult(node.id)} onResize={(scale,phase)=>resizeNode(node.id,scale,phase)} onToggleFinalized={()=>toggleNodeFinalized(node.id)} prompt={cardPrompt(node)} onPromptKey={shift=>{if(shift)focusPanel();else{if(panelPrefs.collapsed)panelPrefs.setCollapsed(false);activatePrompt(node.id)}}} />)}
       </div>
       {groupRun.element}
       {interaction.marquee && <div className="cv-selection-box" style={interaction.marquee}/>}
@@ -3560,7 +3671,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
         :nodeToolbarKind(selectedNode)==='audio'
         ?<CanvasNodeToolbar ref={toolbarRef} node={selectedNode} rect={nodeScreenRect(selectedNode,view)} surface={surfaceSize} avoid={toolbarAvoidRects} busy={ioCount>0} label="音频操作" historyOpen={historyNode===selectedNode.id} subtitleFormat={selectedHasAudioSubtitle?selectedAudioSubtitleMeta.subtitle_format:null} onPreview={()=>openPreview(selectedNode.id)} onDownload={()=>downloadAsset(selectedNode.asset).catch(showError)} {...(selectedHasAudioSubtitle?{onDownloadSubtitle:()=>downloadAudioSubtitle(selectedAudioSubtitleMeta)}:{})} {...((selectedNode.candidates?.length||0)>1?{onHistory:()=>openNodeHistory(selectedNode.id)}:{})} onMore={event=>openNodeMenu(selectedNode.id,event)} onEscape={focusSelection}/>
         :<CanvasNodeToolbar ref={toolbarRef} node={selectedNode} rect={nodeScreenRect(selectedNode,view)} surface={surfaceSize} avoid={toolbarAvoidRects} busy={ioCount>0} label="图片操作" historyOpen={historyNode===selectedNode.id} onEdit={()=>editNodeImage(selectedNode.id)} onRotate={()=>rotateNode(selectedNode.id)} onAnnotate={()=>annotateNode(selectedNode.id)} onDecomposeLayer={()=>openNodeInLayerStudio(selectedNode)} onDownload={()=>downloadAsset(selectedNode.asset).catch(showError)} onPreview={()=>openPreview(selectedNode.id)} onHistory={()=>openNodeHistory(selectedNode.id)} onMore={event=>openNodeMenu(selectedNode.id,event)} onEscape={focusSelection}/>)}
-      {nodeMenu && <CanvasNodeMenu asSheet={isMobile} nodeTitle={contextNode?.title||''} onPreview={contextNode?.asset?.url&&!contextDeleted&&['image','video','audio'].includes(mediaKind(contextNode))?()=>{const id=nodeMenu.id;setNodeMenu(null);openPreview(id)}:null} previewReason={contextNode?.type==='text'?'文本节点没有媒体内容':contextDeleted?'素材已在素材库中删除':'节点还没有生成或选择结果，暂无可预览内容'} isAsset={contextNode?.type==='asset'} deleteDisabled={contextDeleteBlocked} position={nodeMenu} bounds={surfaceSize} busy={ioCount>0} onClose={()=>setNodeMenu(null)} onCopyToClipboard={()=>{const ids=interaction.selectedIds.includes(nodeMenu.id)?interaction.selectedIds:[nodeMenu.id];copySelection(ids);setNodeMenu(null)}} onCopy={()=>{const node=docRef.current.nodes.find(n=>n.id===nodeMenu.id);if(node)copyNode(node);setNodeMenu(null)}} onDelete={()=>{deleteNode(nodeMenu.id);setNodeMenu(null)}} onReplace={()=>replaceNodeAsset(nodeMenu.id)} onReplaceFromLibrary={()=>replaceNodeFromLibrary(nodeMenu.id)} {...(contextNode?.type==='asset'&&contextNode.asset?.kind==='video'&&contextNode.asset?.url&&contextNode.asset?.id&&!contextDeleted?{onSplitVideo:()=>openVideoSplit(contextNode.id)}:{})} {...(canFollowUpVideoNode(contextNode)?{onExtendVideo:()=>createVideoFollowUp(contextNode.id,'extend'),onEditVideo:()=>createVideoFollowUp(contextNode.id,'edit')}:{})} {...(contextNode?.asset?.url&&!contextDeleted&&mediaKind(contextNode)==='image'?{onDecomposeLayer:()=>openNodeInLayerStudio(contextNode)}:{})} {...(contextNode?.asset?.url&&!contextDeleted&&contextNode.asset.id&&mediaKind(contextNode)==='image'&&workflow?.id?{onAddToCharacter:()=>{setCharacterTarget({workflowId:workflow.id,asset:contextNode.asset});setNodeMenu(null)}}:{})} {...(contextNode?.asset?.id&&['image','video','audio'].includes(mediaKind(contextNode))&&!(isMediaAsset(contextNode.asset)&&isDeletedMedia(contextNode.asset.id))?{onRevealInLibrary:()=>revealInLibrary(contextNode.asset),onMoveToFolder:()=>{openMovingAssets([contextNode.asset],{nodeId:contextNode.id});setNodeMenu(null)}}:{})} {...((contextNode?.candidates?.length||0)>1?{onHistory:()=>openNodeHistory(nodeMenu.id,'node'),versionCount:contextNode.candidates.length}:{})} {...(contextLiveVersions.length>1?{onMoveAllVersions:()=>{openMovingAssets(contextLiveVersions,{nodeId:contextNode.id});setNodeMenu(null)},liveVersionCount:contextLiveVersions.length}:{})} {...(contextNode?.asset?.url&&!contextDeleted&&mediaKind(contextNode)==='video'?{onCaptureTail:()=>captureFrame(nodeMenu.id,true),onCaptureCurrent:()=>captureFrame(nodeMenu.id,false),captureCurrentNote:currentFrameNote(nodeMenu.id)}:{})} {...(nodeHasResult(contextNode)&&!ioCount?{downstream:['image','video','audio'].filter(type=>canConnect(contextNode,{id:'__new__',type})).map(type=>({type,label:DOWNSTREAM_LABEL[type]})),onAddDownstream:type=>{const id=nodeMenu.id;setNodeMenu(null);addDownstreamNode(id,type)}}:{})}/>}
+      {nodeMenu && <CanvasNodeMenu asSheet={isMobile} nodeTitle={contextNode?.title||''} onPreview={contextNode?.asset?.url&&!contextDeleted&&['image','video','audio'].includes(mediaKind(contextNode))?()=>{const id=nodeMenu.id;setNodeMenu(null);openPreview(id)}:null} previewReason={contextNode?.type==='text'?'文本节点没有媒体内容':contextDeleted?'素材已在素材库中删除':'节点还没有生成或选择结果，暂无可预览内容'} isAsset={contextNode?.type==='asset'} deleteDisabled={contextDeleteBlocked} position={nodeMenu} bounds={surfaceSize} busy={ioCount>0} onClose={()=>setNodeMenu(null)} onCopyToClipboard={()=>{const ids=interaction.selectedIds.includes(nodeMenu.id)?interaction.selectedIds:[nodeMenu.id];copySelection(ids);setNodeMenu(null)}} onCopy={()=>{const node=docRef.current.nodes.find(n=>n.id===nodeMenu.id);if(node)copyNode(node);setNodeMenu(null)}} deleteCount={contextDeleteIds.length} onDelete={()=>{if(contextDeleteIds.length>1)deleteNodes(contextDeleteIds);else deleteNode(nodeMenu.id);setNodeMenu(null)}} onReplace={()=>replaceNodeAsset(nodeMenu.id)} onReplaceFromLibrary={()=>replaceNodeFromLibrary(nodeMenu.id)} {...(contextNode?.type==='asset'&&contextNode.asset?.kind==='video'&&contextNode.asset?.url&&contextNode.asset?.id&&!contextDeleted?{onSplitVideo:()=>openVideoSplit(contextNode.id)}:{})} {...(canFollowUpVideoNode(contextNode)?{onExtendVideo:()=>createVideoFollowUp(contextNode.id,'extend'),onEditVideo:()=>createVideoFollowUp(contextNode.id,'edit')}:{})} {...(contextNode?.asset?.url&&!contextDeleted&&mediaKind(contextNode)==='image'?{onDecomposeLayer:()=>openNodeInLayerStudio(contextNode)}:{})} {...(contextNode?.asset?.url&&!contextDeleted&&contextNode.asset.id&&mediaKind(contextNode)==='image'&&workflow?.id?{onAddToCharacter:()=>{setCharacterTarget({workflowId:workflow.id,asset:contextNode.asset});setNodeMenu(null)}}:{})} {...(contextNode?.asset?.id&&['image','video','audio'].includes(mediaKind(contextNode))&&!(isMediaAsset(contextNode.asset)&&isDeletedMedia(contextNode.asset.id))?{onRevealInLibrary:()=>revealInLibrary(contextNode.asset),onMoveToFolder:()=>{openMovingAssets([contextNode.asset],{nodeId:contextNode.id});setNodeMenu(null)}}:{})} {...((contextNode?.candidates?.length||0)>1?{onHistory:()=>openNodeHistory(nodeMenu.id,'node'),versionCount:contextNode.candidates.length}:{})} {...(contextLiveVersions.length>1?{onMoveAllVersions:()=>{openMovingAssets(contextLiveVersions,{nodeId:contextNode.id});setNodeMenu(null)},liveVersionCount:contextLiveVersions.length}:{})} {...(contextNode?.asset?.url&&!contextDeleted&&mediaKind(contextNode)==='video'?{onCaptureTail:()=>captureFrame(nodeMenu.id,true),onCaptureCurrent:()=>captureFrame(nodeMenu.id,false),captureCurrentNote:currentFrameNote(nodeMenu.id)}:{})} {...(nodeHasResult(contextNode)&&!ioCount?{downstream:['image','video','audio'].filter(type=>canConnect(contextNode,{id:'__new__',type})).map(type=>({type,label:DOWNSTREAM_LABEL[type]})),onAddDownstream:type=>{const id=nodeMenu.id;setNodeMenu(null);addDownstreamNode(id,type)}}:{})} {...shotMenuActions()}/>}
       {historyNodeData && <CanvasVersionPopover asSheet={isMobile} node={historyNodeData} snapshots={mergedNodeSnapshots(historyNodeData)} rect={nodeScreenRect(historyNodeData,view)} surface={surfaceSize} busy={ioCount>0} isGone={asset=>isMediaAsset(asset)&&isDeletedMedia(asset.id)} onChoose={asset=>chooseVersion(historyNodeData.id,asset)} onCompare={openCompareModal} onToggleFinalized={toggleNodeFinalized} onClose={closeHistory}/>}
       {imageEditing && createPortal(<React.Suspense fallback={<div className="cv-studio-overlay" role="status"><div>正在加载编辑器…</div></div>}><ImageAssetEditor asset={imageEditing.asset} onSave={file=>saveImageResult(imageEditing.owner,file)} onClose={closeImageEditor}/></React.Suspense>,document.body)}
       {videoSplitting && createPortal(<CanvasVideoSplitDialog asset={videoSplitting.asset} title={videoSplitting.title} onConfirm={payload=>confirmVideoSplit(videoSplitting,payload)} onClose={closeVideoSplit}/>,document.body)}
@@ -3615,9 +3726,9 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
       )}
       {portDrag && <div className="cv-connection-note" role="status">{dropAnnouncement ? `${dropAnnouncement} · ` : ''}松开到目标节点上建立连接 · 松在空白处或按 Esc 取消</div>}{connection && !portDrag && <div className="cv-connection-note" onPointerDown={e => e.stopPropagation()}>点击目标节点建立连接<button onClick={() => setConnection(null)}>取消</button></div>}
       {selectedEdge && <div className="cv-connection-note" onPointerDown={e => e.stopPropagation()}><button onClick={() => deleteEdge(selectedEdge)}><Trash2 size={13} />移除连接</button></div>}
-      {isTablet && <CanvasTabletDock tool={tool} onTool={setTool} onAdd={type=>addNodeFromBar(type)} zoom={view.zoom} canUndo={canUndoCanvas} canRedo={canRedoCanvas} undoDescription={undoDescription} redoDescription={redoDescription} onUndo={()=>{travelHistory();rootRef.current?.focus()}} onRedo={()=>{travelHistory(true);rootRef.current?.focus()}} onFit={fit} fitDisabled={!doc.nodes.length} onZoomIn={()=>zoomAt(1.2)} onZoomOut={()=>zoomAt(1/1.2)} onOrganize={organize} organizeDisabled={!doc.nodes.length||busy||ioCount>0||generationCount>0||!!conflict} minimapOpen={minimapOpen} onToggleMinimap={value=>{setMinimapOpen(value);writeMinimapPreference(value)}} onTemplates={()=>openApplyTemplates(null)} templatesDisabled={busy||ioCount>0||!!conflict} onImport={()=>pickFile()} onShortcuts={()=>setShortcutsOpen(true)} minimap={<CanvasMinimap nodes={doc.nodes} groups={doc.groups||[]} view={view} surface={surfaceSize} selectedIds={interaction.selectedIds} onViewChange={next=>{stopViewAnimation();edit(current=>({...current,viewport:{...current.viewport,x:next.x,y:next.y}}),{history:false})}} onFit={fit}/>}/>}
+      {isTablet && <CanvasTabletDock tool={tool} onTool={setTool} onAdd={type=>addNodeFromBar(type)} zoom={view.zoom} canUndo={canUndoCanvas} canRedo={canRedoCanvas} undoDescription={undoDescription} redoDescription={redoDescription} onUndo={()=>{travelHistory();rootRef.current?.focus()}} onRedo={()=>{travelHistory(true);rootRef.current?.focus()}} onFit={fit} fitDisabled={!doc.nodes.length} onZoomIn={()=>stepZoom(1.2)} onZoomOut={()=>stepZoom(1/1.2)} onOrganize={organize} organizeDisabled={!doc.nodes.length||busy||ioCount>0||generationCount>0||!!conflict} minimapOpen={minimapOpen} onToggleMinimap={value=>{setMinimapOpen(value);writeMinimapPreference(value)}} onTemplates={()=>openApplyTemplates(null)} templatesDisabled={busy||ioCount>0||!!conflict} onImport={()=>pickFile()} onShortcuts={()=>setShortcutsOpen(true)} minimap={<CanvasMinimap nodes={doc.nodes} groups={doc.groups||[]} view={view} surface={surfaceSize} selectedIds={interaction.selectedIds} onViewChange={next=>{stopViewAnimation();edit(current=>({...current,viewport:{...current.viewport,x:next.x,y:next.y}}),{history:false})}} onFit={fit}/>}/>}
       {isDesktop && <div className="cv-bottom-dock">
-        <CanvasViewportTools zoom={view.zoom} onZoomIn={()=>zoomAt(1.2)} onZoomOut={()=>zoomAt(1/1.2)} onZoomTo={value=>zoomAt(value/docRef.current.viewport.zoom)} onFit={fit} onOrganize={organize} organizeDisabled={!doc.nodes.length||busy||ioCount>0||generationCount>0||!!conflict} canUndo={canUndoCanvas} canRedo={canRedoCanvas} undoDescription={undoDescription} redoDescription={redoDescription} onUndo={()=>{travelHistory();rootRef.current?.focus()}} onRedo={()=>{travelHistory(true);rootRef.current?.focus()}} onShortcuts={()=>setShortcutsOpen(true)} minimapOpen={minimapOpen} onToggleMinimap={value=>{setMinimapOpen(value);writeMinimapPreference(value)}}><CanvasMinimap nodes={doc.nodes} groups={doc.groups||[]} view={view} surface={surfaceSize} selectedIds={interaction.selectedIds} onViewChange={next=>{stopViewAnimation();edit(current=>({...current,viewport:{...current.viewport,x:next.x,y:next.y}}),{history:false})}} onFit={fit}/></CanvasViewportTools>
+        <CanvasViewportTools zoom={view.zoom} onZoomIn={()=>stepZoom(1.2)} onZoomOut={()=>stepZoom(1/1.2)} onZoomTo={zoomTo} onFit={fit} onFitSelection={fitSelection} hasSelection={interaction.selectedIds.length>0} onOrganize={organize} organizeDisabled={!doc.nodes.length||busy||ioCount>0||generationCount>0||!!conflict} canUndo={canUndoCanvas} canRedo={canRedoCanvas} undoDescription={undoDescription} redoDescription={redoDescription} onUndo={()=>{travelHistory();rootRef.current?.focus()}} onRedo={()=>{travelHistory(true);rootRef.current?.focus()}} onShortcuts={()=>setShortcutsOpen(true)} minimapOpen={minimapOpen} onToggleMinimap={value=>{setMinimapOpen(value);writeMinimapPreference(value)}}><CanvasMinimap nodes={doc.nodes} groups={doc.groups||[]} view={view} surface={surfaceSize} selectedIds={interaction.selectedIds} onViewChange={next=>{stopViewAnimation();edit(current=>({...current,viewport:{...current.viewport,x:next.x,y:next.y}}),{history:false})}} onFit={fit}/></CanvasViewportTools>
         <div className="cv-tools" onPointerDown={e => e.stopPropagation()}><button title="选择节点" aria-label="选择工具" aria-pressed={tool === 'select'} onClick={() => setTool('select')}><MousePointer2 size={18} /></button><button title="平移画布（空格拖动）" aria-label="平移工具" aria-pressed={tool === 'pan'} onClick={() => setTool('pan')}><Hand size={18} /></button><hr />{[['image',Image],['video',Film],['audio',Music]].map(([type, Icon]) => <button key={type} draggable onDragStart={event => { event.dataTransfer.setData("application/x-ink-node", type); event.dataTransfer.effectAllowed = "copy" }} title={`添加${labels[type]}节点（可拖入画布；选中一个有结果的节点时放在其右侧并接为参考 1，不自动生成）`} aria-label={`添加${labels[type]}节点`} onClick={() => addNodeFromBar(type)}><Icon size={18} /></button>)}<hr /><button title="从模板添加节点组" aria-label="从模板添加" disabled={busy||ioCount>0||!!conflict} onClick={() => openApplyTemplates(null)}><Layers size={18} /></button><button title="导入素材" aria-label="导入素材" onClick={() => pickFile()}><Upload size={18} /></button></div>
       </div>}
       {isDesktop && <span className="cv-hint">空格 + 拖动平移 · 滚轮缩放 · 连线不会自动生成</span>}
@@ -3737,6 +3848,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     {isMobile && mobileView === 'list' && (
       <CanvasMobileNodeList
         nodes={doc.nodes}
+        shotNumbers={numberByNode}
         selectedIds={interaction.selectedIds}
         isUnknownResult={isUnknownResult}
         isDeleted={asset => isMediaAsset(asset) && isDeletedMedia(asset.id)}
@@ -4061,6 +4173,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
         bodyClassName="cv-mobile-panel-body"
       >
         <CanvasProjectPanel
+          shots={doc.shots}
           edges={doc.edges}
           groups={doc.groups || []}
           onLocateGroup={group => { setMobileProjectsOpen(false); setMobileView('canvas'); requestAnimationFrame(() => locateGroup(group)) }}
@@ -4300,7 +4413,9 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     <input ref={replacementInput} aria-label="替换节点素材文件" type="file" onChange={e=>{const file=e.target.files[0],owner=replacementOwner.current;e.target.value='';if(file&&owner)saveAssetVersion(owner,file).catch(showError)}}/>
     {shortcutsOpen && <CanvasShortcutHelp onClose={()=>{setShortcutsOpen(false);rootRef.current?.focus()}} onClear={()=>{editHistory.current.clear();refreshHistory();setShortcutsOpen(false);rootRef.current?.focus()}}/>}
     {preview && <MediaPreview key={preview.id} asset={preview} onClose={closePreview}/>}
-    {sequencePreviewOpen && <CanvasSequencePreviewModal nodes={doc.nodes} isGone={asset=>isMediaAsset(asset)&&isDeletedMedia(asset.id)} onClose={()=>setSequencePreviewOpen(false)}/>}
+    {sequencePreviewOpen && <CanvasSequencePreviewModal shots={doc.shots} nodes={doc.nodes} isGone={asset=>isMediaAsset(asset)&&isDeletedMedia(asset.id)} onClose={()=>setSequencePreviewOpen(false)}/>}
+    {shotProposal && <ShotProposalDialog document={doc} proposal={shotProposal} onConfirm={()=>numberProposal(shotProposal)} onClose={()=>setShotProposal(null)}/>}
+    {shotPick && <ShotPickDialog document={doc} nodeIds={shotPick} onPick={id=>moveToShot(shotPick,id)} onClose={()=>setShotPick(null)}/>}
     {exportPackOpen && workflow?.id && <CanvasExportPackDialog open workflowId={workflow.id} workflowTitle={title||workflow?.title||''} selectedNodeIds={interaction.selectedIds} onClose={()=>setExportPackOpen(false)} notify={notify}/>}
     {ledgerOpen && <CostLedgerPanel projectId={projectId} projectTitle={projects.find(item=>String(item.id)===String(projectId))?.title} workflowId={workflow?.id} workflowTitle={title||workflow?.title} onClose={()=>setLedgerOpen(false)}/>}
     {saveTemplateState && <SaveGroupTemplateDialog open defaultName={saveTemplateState.defaultName} nodeCount={saveTemplateState.nodeCount} edgeCount={saveTemplateState.edgeCount} skippedAssetCount={saveTemplateState.skippedAssetCount} busy={saveTemplateBusy} error={saveTemplateError} onSubmit={submitSaveTemplate} onClose={()=>{if(!saveTemplateBusy){setSaveTemplateState(null);setSaveTemplateError('')}}}/>}
@@ -4309,7 +4424,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     {compareNodeData && <CanvasVersionCompareModal key={compareNodeData.id} readOnly={isMobile} node={compareNodeData} snapshots={mergedNodeSnapshots(compareNodeData)} busy={ioCount>0} isGone={asset=>isMediaAsset(asset)&&isDeletedMedia(asset.id)} onChoose={(asset,options)=>adoptComparedVersion(compareNodeData.id,asset,options)} onToggleFinalized={next=>toggleNodeFinalized(compareNodeData.id,next)} onClose={closeCompareModal}/>}
     {pendingDeletions && <PendingDeletions onClose={()=>setPendingDeletions(false)} onChanged={refreshNavigation}/>}
     {deletion && <DeleteCanvasDialog target={deletion} onClose={()=>setDeletion(null)} onConfirm={confirmDeletion}/>}
-    {groupDraft && <SidebarNameDialog kind="节点组" draft={groupDraft} onChange={setGroupDraft} onClose={()=>setGroupDraft(null)} onSave={()=>{const title=groupDraft.title.trim().slice(0,100);if(title)edit(current=>({...current,groups:current.groups.map(group=>group.id===groupDraft.id?{...group,title}:group)}),{description:'重命名节点组'});setGroupDraft(null)}}/>}
+    {groupDraft && <SidebarNameDialog kind="节点组" draft={groupDraft} onChange={setGroupDraft} onClose={()=>setGroupDraft(null)} onSave={()=>{const title=cutText(groupDraft.title.trim(),100);if(title)edit(current=>({...current,groups:current.groups.map(group=>group.id===groupDraft.id?{...group,title}:group)}),{description:'重命名节点组'});setGroupDraft(null)}}/>}
     {sidebarRename && <SidebarNameDialog draft={sidebarRename} onChange={setSidebarRename} onClose={()=>setSidebarRename(null)} onSave={()=>{patchNode(sidebarRename.id,{title:sidebarRename.title.trim()});setSidebarRename(null)}}/>}
     {renameDraft !== null && (() => {
       const creating = renameMode === 'create', close = () => setRenameDraft(null)
@@ -4337,7 +4452,7 @@ export default function CanvasStudio({ notify, providerRevision = 0,  beforeLeav
     {replaceOwner && <CanvasLibrary key="replace-from-library" remote={false} projectId={replaceOwner.projectId} title="从素材库选择替换素材" applyLabel="替换节点素材" selectionLimit={1} allowedKinds={[replaceOwner.kind]} onBeforeDelete={flushBeforeLibraryDelete} onDeleted={afterLibraryDelete} onClose={()=>{setReplaceOwner(null);setAssetRefresh(value=>value+1)}} onApply={items=>applyLibraryReplacement(replaceOwner,items)} />}
     {batchPlan && <ConfirmDialog className="canvas-studio-confirm" title={batchPlan.ready.length?`运行 ${batchPlan.ready.length} 个所选节点？`:'没有可运行的节点'} confirmLabel={batchPlan.ready.length?`提交 ${batchPlan.ready.length} 个任务`:'关闭'} onClose={()=>setBatchPlan(null)} onConfirm={async()=>{const ids=batchPlan.ready.map(item=>item.node.id);setBatchPlan(null);if(ids.length)await runBatch(ids)}}><div data-testid="batch-run-summary"><p>将提交 <strong>{batchPlan.ready.length}</strong> 个节点，每个节点创建一个独立任务；不会自动运行下游节点。</p><p>合计预估：<strong>{batchPlan.ready.length?batchPlan.total.text:'—'}</strong>（按现有费率估算，非实际扣费）</p>{batchPlan.ready.length>0&&<ul>{batchPlan.ready.map(({node,cost})=><li key={node.id}>{node.title}：{cost.known?formatCostRange(cost.min,cost.max):`费用待估（${cost.reason}）`}</li>)}</ul>}{batchPlan.skipped.length>0&&<><p>以下 {batchPlan.skipped.length} 个节点不会提交：</p><ul>{batchPlan.skipped.map(({node,reason})=><li key={node.id}>{node.title}：{reason}</li>)}</ul></>}</div></ConfirmDialog>}
     {generateConfirm && <ConfirmDialog className="canvas-studio-confirm" title="上次结果未知，仍要重新生成？" danger confirmLabel="确认重新生成（可能重复计费）" onClose={()=>setGenerateConfirm(null)} onConfirm={async()=>{const id=generateConfirm;setGenerateConfirm(null);await generate(id)}}><p>该节点上一次任务的请求已发出但未确认结果，<strong>供应商可能已经计费</strong>。</p><p>重新生成会提交新的任务，<strong>可能重复计费</strong>。建议先到任务中心或供应商控制台核查原任务。</p></ConfirmDialog>}
-    {draftOffer && !conflict && <div className="cv-studio-overlay"><div role="alertdialog" aria-modal="true" aria-labelledby="cv-draft-title" data-testid="canvas-draft-offer"><h3 id="cv-draft-title">有未保存的本地修改</h3><p>上次离开前（{new Date(draftOffer.draft.savedAt).toLocaleString()}）的修改未确认保存到服务器。{draftOffer.newer ? '服务器上已有之后保存的版本（可能来自其他窗口）；恢复会用本地修改替换当前内容（任务状态与生成结果保留服务器版本）。' : '恢复后会自动保存。'}</p><button onClick={discardDraft}>丢弃本地修改</button><button className="btn btn-primary" onClick={restoreDraft}>恢复本地修改</button></div></div>}
-    {conflict && <div className="cv-studio-overlay"><div><h3>画布已在其他窗口更新</h3><p>本地编辑已保留，自动保存已停止。先下载本地记录，再载入服务器版本；重新载入会替换当前未保存内容。</p><button onClick={downloadLocal}>下载本地记录</button><button onClick={async () => { try { installWorkflow(await getCanvasWorkflow(workflowRef.current.id)); setError('') } catch (failure) { showError(failure) } }}>重新载入</button></div></div>}
+    {draftOffer && !conflict && <div className="cv-studio-overlay"><div className="cv-save-dialog" role="alertdialog" aria-modal="true" aria-labelledby="cv-draft-title" data-testid="canvas-draft-offer"><h3 id="cv-draft-title">有未保存的本地修改</h3><p>本机在 {new Date(draftOffer.draft.savedAt).toLocaleString()} 备份的修改没有确认保存到服务器。{draftOffer.newer ? '服务器上已有之后保存的版本（可能来自其他窗口，也可能是上次没收到确认的保存）；恢复会用本地修改替换当前内容（任务状态与生成结果保留服务器版本）。' : '恢复后会自动保存。'}</p><button onClick={discardDraft}>丢弃本地修改</button><button className="btn btn-primary" onClick={restoreDraft}>恢复本地修改</button></div></div>}
+    {conflict && <div className="cv-studio-overlay"><div className="cv-save-dialog" role="alertdialog" aria-modal="true" aria-labelledby="cv-conflict-title" data-testid="canvas-conflict"><h3 id="cv-conflict-title">服务器上的画布已有更新</h3><p>可能是其他窗口改过，也可能是上次保存已经成功，但没有收到确认。自动保存已暂停。</p><p>{conflict === 'backed' ? '你的修改已在本机备份。重新载入后，如果和服务器版本不同，会询问是否恢复你的修改。' : '你的修改没能在本机备份（内容过大或浏览器存储不可用）。请先下载本地记录，重新载入会丢弃这些修改。'}</p><button className={conflict === 'backed' ? undefined : 'btn btn-primary'} onClick={downloadLocal}>下载本地记录</button><button className={conflict === 'backed' ? 'btn btn-primary' : undefined} onClick={async () => { try { installWorkflow(await getCanvasWorkflow(workflowRef.current.id)); setError('') } catch (failure) { showError(failure) } }}>重新载入</button></div></div>}
   </section>
 }

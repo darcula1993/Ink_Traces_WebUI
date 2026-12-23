@@ -173,7 +173,8 @@ def test_download_failure_keeps_stage_while_retrying_then_clears_on_failure(bill
     assert task['error'] == '视频下载失败 503'
     assert task['stage'] == 'downloading'
 
-    task_db.get_db().execute('UPDATE tasks SET next_run_at = NULL WHERE id = ?', (task_id,))
+    # Past the query budget an Ark video fails only after BytePlus' own 48 h limit.
+    task_db.get_db().execute("UPDATE tasks SET next_run_at = NULL, created_at = '2026-01-01T00:00:00+00:00' WHERE id = ?", (task_id,))
     task_db.get_db().commit()
     runner.process(_claim(runner.worker_id))
     task = task_db.get_task(task_id)

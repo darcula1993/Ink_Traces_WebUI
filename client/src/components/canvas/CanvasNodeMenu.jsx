@@ -2,7 +2,7 @@ import React,{useEffect,useRef} from 'react'
 import BottomSheet from '../ui/BottomSheet'
 import useViewportMode from '../../lib/useViewportMode'
 
-export default function CanvasNodeMenu({position,bounds,busy,isAsset=false,asSheet:asSheetProp=false,nodeTitle='',deleteDisabled=false,onPreview,previewReason='节点还没有可预览的内容',onSplitVideo,onCopy,onCopyToClipboard,onDelete,onReplace,onReplaceFromLibrary,onExtendVideo,onEditVideo,onCaptureTail,onCaptureCurrent,captureCurrentNote,onDecomposeLayer,onAddToCharacter,onRevealInLibrary,downstream=[],onAddDownstream,onMoveToFolder,onHistory,versionCount=0,liveVersionCount=0,onMoveAllVersions,onClose}) {
+export default function CanvasNodeMenu({position,bounds,busy,isAsset=false,asSheet:asSheetProp=false,nodeTitle='',deleteDisabled=false,deleteCount=1,onPreview,previewReason='节点还没有可预览的内容',onSplitVideo,onCopy,onCopyToClipboard,onDelete,onReplace,onReplaceFromLibrary,onExtendVideo,onEditVideo,onCaptureTail,onCaptureCurrent,captureCurrentNote,onDecomposeLayer,onAddToCharacter,onRevealInLibrary,downstream=[],onAddDownstream,onMoveToFolder,onHistory,versionCount=0,liveVersionCount=0,onMoveAllVersions,onCreateShot,onMoveToShot,onLeaveShot,shotNodeCount=1,onClose}) {
  // NODE-TOOLBAR-VERSIONS-20261118: 历史版本… (any node with >1 version, incl. audio) and 全部 N 个版本移动到文件夹 moved
  // here from the properties panel's removed 版本 section.
  const ref=useRef(null)
@@ -41,9 +41,13 @@ export default function CanvasNodeMenu({position,bounds,busy,isAsset=false,asShe
   {onMoveAllVersions&&<button type="button" role="menuitem" className={itemClass} disabled={busy} aria-haspopup="dialog" title={isAsset?'把全部保留版本移动到同一个文件夹':'把全部保留版本复制到同一个文件夹'} onClick={onMoveAllVersions}>全部 {liveVersionCount} 个版本{isAsset?'移动':'复制'}到文件夹</button>}
   {onCopyToClipboard&&<button type="button" role="menuitem" className={itemClass} disabled={busy} title="复制到剪贴板，可在当前或其他画布粘贴" onClick={onCopyToClipboard}>{asSheet?'复制到剪贴板':'复制'}</button>}
   <button type="button" role="menuitem" className={itemClass} disabled={busy} title={asSheet?'在画布上创建这个节点的副本':undefined} onClick={onCopy}>{asSheet?'创建副本':'复制节点'}</button>
+  {/* CANVAS-SHOTS-20261223: numbering only; the nodes, their links and results stay as they are. */}
+  {onCreateShot&&<button type="button" role="menuitem" className={itemClass} disabled={busy} title="新镜头排在最后，可在左侧「镜头」列表里改顺序" onClick={onCreateShot}>{shotNodeCount>1?`将 ${shotNodeCount} 个节点设为一个镜头`:'设为一个镜头'}</button>}
+  {onMoveToShot&&<button type="button" role="menuitem" className={itemClass} disabled={busy} aria-haspopup="dialog" onClick={onMoveToShot}>移入镜头…</button>}
+  {onLeaveShot&&<button type="button" role="menuitem" className={itemClass} disabled={busy} title="只去掉编号，节点保留在画布上" onClick={onLeaveShot}>移出镜头</button>}
   {isAsset&&<button type="button" role="menuitem" className={itemClass} disabled={busy} title="上传本地文件替换" onClick={onReplace}>替换节点素材</button>}
   {isAsset&&onReplaceFromLibrary&&<button type="button" role="menuitem" className={itemClass} disabled={busy} aria-haspopup="dialog" title="从素材库选择同类型素材替换" onClick={onReplaceFromLibrary}>从素材库替换</button>}
-  <button type="button" role="menuitem" className={dangerClass} disabled={busy||deleteDisabled} title={deleteDisabled?'请先完成或核查生成任务':undefined} onClick={onDelete}>删除节点</button>
+  <button type="button" role="menuitem" className={dangerClass} disabled={busy||deleteDisabled} title={deleteDisabled?'请先完成或核查生成任务':undefined} onClick={onDelete}>{deleteCount>1?`删除所选 ${deleteCount} 个节点`:'删除节点'}</button>
  </>
 
  if(asSheet){
@@ -63,5 +67,5 @@ export default function CanvasNodeMenu({position,bounds,busy,isAsset=false,asShe
   </BottomSheet>
  }
 
- return <div ref={ref} role="menu" aria-label={isAsset?'素材节点操作':'生成节点操作'} className="cv-context-menu" style={{left:Math.max(8,Math.min(position.x,bounds.width-228)),top:Math.max(8,Math.min(position.y,bounds.height-(onCaptureTail?268:172)-(onSplitVideo?36:0)-(onExtendVideo?36:0)-(onEditVideo?36:0)-(onDecomposeLayer?40:0)-(onAddToCharacter?40:0)-(onMoveToFolder?80:0)-(onReplaceFromLibrary?40:0)-(onHistory?40:0)-(onMoveAllVersions?40:0)-(onCopyToClipboard?36:0)))}} onPointerDown={e=>e.stopPropagation()} onContextMenu={e=>e.preventDefault()} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();onClose()}if(['ArrowDown','ArrowUp','Tab'].includes(e.key)){e.preventDefault();const items=[...ref.current.querySelectorAll('button:not(:disabled)')],i=items.indexOf(document.activeElement);items[(i+(e.key==='ArrowUp'||e.shiftKey?-1:1)+items.length)%items.length]?.focus()}}}>{menuItems}</div>
+ return <div ref={ref} role="menu" aria-label={isAsset?'素材节点操作':'生成节点操作'} className="cv-context-menu" style={{left:Math.max(8,Math.min(position.x,bounds.width-228)),top:Math.max(8,Math.min(position.y,bounds.height-(onCaptureTail?268:172)-(onSplitVideo?36:0)-(onExtendVideo?36:0)-(onEditVideo?36:0)-(onDecomposeLayer?40:0)-(onAddToCharacter?40:0)-(onMoveToFolder?80:0)-(onReplaceFromLibrary?40:0)-(onHistory?40:0)-(onMoveAllVersions?40:0)-(onCopyToClipboard?36:0)-[onCreateShot,onMoveToShot,onLeaveShot].filter(Boolean).length*36))}} onPointerDown={e=>e.stopPropagation()} onContextMenu={e=>e.preventDefault()} onKeyDown={e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();onClose()}if(['ArrowDown','ArrowUp','Tab'].includes(e.key)){e.preventDefault();const items=[...ref.current.querySelectorAll('button:not(:disabled)')],i=items.indexOf(document.activeElement);items[(i+(e.key==='ArrowUp'||e.shiftKey?-1:1)+items.length)%items.length]?.focus()}}}>{menuItems}</div>
 }

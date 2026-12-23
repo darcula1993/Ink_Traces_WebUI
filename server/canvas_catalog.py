@@ -91,6 +91,20 @@ def library_media(value):
     return legacy_media(source, ident)
 
 
+def _cupsy_owned(row):
+    """素材属于本软件的 Cupsy 上传，包括各接口配置名下的记录。画布只复制本机文件，不要求配置仍然启用。"""
+    from cupsy_library import is_cupsy_provider
+    from profile_runtime import asset_selection
+    from provider_profiles import ProfileError
+    if not is_cupsy_provider(row.get('provider')):
+        return False
+    try:
+        asset_selection(row)
+    except (ProfileError, ValueError):
+        return False
+    return True
+
+
 def resolve(value, check_file=True):
     source, ident, key = parse_selection(value)
     media_row = library_media(value)
@@ -106,7 +120,7 @@ def resolve(value, check_file=True):
         return dict(row), path_for(row) if check_file else None, []
     if source == 'cupsy':
         row = tasks.get_provider_asset(int(ident))
-        if not row or row.get('deleted_at') or row.get('provider') != 'cupsy':
+        if not row or row.get('deleted_at') or not _cupsy_owned(row):
             raise store.CanvasError('Cupsy素材不存在或不属于当前素材库',404)
         if row.get('status') != 'active' or row.get('kind') not in KINDS:
             raise store.CanvasError('Cupsy素材尚未就绪或媒体类型无效',409)

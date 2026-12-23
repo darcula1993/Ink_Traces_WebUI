@@ -106,8 +106,8 @@
 
   body .global-task-center .global-task-type-tab.is-active {
     border-color: transparent;
-    background: var(--state-selected-bg);
-    box-shadow: var(--state-selected-inset), inset 0 calc(-1 * var(--state-selected-indicator-w)) 0 var(--state-selected-indicator);
+    background:var(--state-selected-tab);
+    box-shadow: var(--state-selected-inset);
     color: var(--state-selected-text);
   }
 
@@ -375,7 +375,7 @@
     gap: 8px;
     padding: 6px 8px;
     border-top: 1px solid var(--border);
-    background: rgba(6, 6, 9, .78);
+    background: rgba(6, 6, 6, .78);
     overflow: hidden;
   }
 
@@ -691,7 +691,7 @@
     padding: 2px;
     border: 1px solid var(--border);
     border-radius: var(--r-md);
-    background: rgba(5, 5, 8, .55);
+    background: rgba(5, 5, 5, .55);
   }
 
   .task-compare-mobile-mode button {
@@ -718,7 +718,7 @@
     gap: 6px;
     padding: 8px 12px;
     border-bottom: 1px solid var(--border);
-    background: rgba(6, 6, 9, .68);
+    background: rgba(6, 6, 6, .68);
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
@@ -748,8 +748,8 @@
 
   .task-compare-mobile-tab.is-active {
     border-color: transparent;
-    background: var(--state-selected-bg);
-    box-shadow: var(--state-selected-inset), inset 0 calc(-1 * var(--state-selected-indicator-w)) 0 var(--state-selected-indicator);
+    background:var(--state-selected-tab);
+    box-shadow: var(--state-selected-inset);
     color: var(--state-selected-text);
   }
 
@@ -807,7 +807,7 @@
     padding: 0 8px;
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
-    background: rgba(8, 8, 12, .74);
+    background: rgba(8, 8, 9, .74);
   }
 
   body .task-gallery.is-compact-mobile .task-compact-views {
@@ -946,7 +946,7 @@
     height: 6px;
     border-radius: 50%;
     background: var(--accent-hover);
-    box-shadow: 0 0 0 2px rgba(8, 8, 12, .94), 0 0 6px var(--white-a60);
+    box-shadow: 0 0 0 2px rgba(8, 8, 9, .94), 0 0 6px var(--white-a60);
     pointer-events: none;
   }
 
@@ -954,7 +954,7 @@
     flex: 0 0 auto;
     padding: 6px 8px;
     border-bottom: 1px solid var(--border);
-    background: rgba(8, 8, 12, .86);
+    background: rgba(8, 8, 9, .86);
   }
 
   body .task-gallery.is-compact-mobile .task-compact-search-box {
@@ -1009,7 +1009,7 @@
     flex: 0 0 auto;
     padding: 5px 8px;
     border-bottom: 1px solid var(--border);
-    background: rgba(8, 8, 12, .62);
+    background: rgba(8, 8, 9, .62);
   }
 
   body .task-gallery.is-compact-mobile .task-compact-group-trigger {
@@ -1130,8 +1130,8 @@ body .task-gallery.is-compact-mobile .task-split-list > .custom-scrollbar {
 }
 
 body .task-gallery[data-tablet-split="true"] .task-gallery-card[data-row-list="true"][data-active="true"] {
-  background: var(--state-selected-bg);
-  box-shadow: inset var(--state-selected-indicator-w) 0 0 var(--state-selected-indicator);
+  background: var(--state-selected-row);
+  box-shadow: none;
 }
 
 .task-split-detail {
@@ -1844,6 +1844,14 @@ body .task-gallery.is-compact-mobile .task-split-list .task-compact-search-input
     box-shadow: var(--state-selected-inset);
     color: var(--state-selected-text);
     font-weight: 600;
+  }
+
+  /* TASK-REFRESH-20261223: on the narrowest phones the row keeps room for the page title (names stay for assistive tech). */
+  @media (max-width: 340px) {
+    .task-header-slot-select > span,
+    .task-header-slot-type > svg:last-child {
+      display: none;
+    }
   }
 
   /* Phone task views stay in one row below the shared header. */

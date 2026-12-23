@@ -342,6 +342,20 @@ def init_db():
     # LIBRARY-GLOBAL-20261116: global media library; Worker and API both create it.
     import media_schema
     media_schema.create(db, _ensure_columns)
+    _init_agent_tables(db)
+
+
+def _init_agent_tables(db):
+    db.execute('''CREATE TABLE IF NOT EXISTS agent_tokens (
+        id TEXT PRIMARY KEY, digest TEXT NOT NULL UNIQUE, name TEXT NOT NULL, scopes TEXT NOT NULL,
+        created_at TEXT NOT NULL, expires_at TEXT, revoked_at TEXT, last_used_at TEXT, max_tasks INTEGER
+    )''')
+    db.execute('''CREATE TABLE IF NOT EXISTS agent_submissions (
+        token_id TEXT NOT NULL REFERENCES agent_tokens(id), key_hash TEXT NOT NULL,
+        body_hash TEXT NOT NULL, task_id INTEGER NOT NULL UNIQUE, created_at TEXT NOT NULL,
+        PRIMARY KEY(token_id, key_hash)
+    )''')
+    db.execute('CREATE INDEX IF NOT EXISTS idx_agent_tasks ON agent_submissions(token_id, task_id)')
 
 
 def _layer_project(row, include_document=True):
@@ -515,17 +529,35 @@ def create_task(task_type, prompt, params, provider=None, external_task_id=None,
                         params['canvas_node_snapshot'] = snap
             except Exception:
                 pass
-    cur = db.execute(
-        '''INSERT INTO tasks
-           (type, status, prompt, params, provider, external_task_id, created_at, updated_at, next_run_at, retry_of)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-        (task_type, status, prompt, _json(params), provider, external_task_id, now, now, now, retry_of)
-    )
+    insert = """INSERT INTO tasks
+        (type, status, prompt, params, provider, external_task_id, created_at, updated_at, next_run_at, retry_of)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
+    from flask import g
+    agent_submit = has_request_context() and getattr(g, 'agent_submission', None)
+    params.pop('agent_name', None)
+    if agent_submit:
+        params['agent_name'] = g.agent['name']
+        # Cupsy audio/video must not be leased until all reference links are durable.
+        if provider == 'cupsy' and task_type in ('audio', 'video'):
+            status = 'preparing'
+    values = (task_type, status, prompt, _json(params), provider, external_task_id, now, now, now, retry_of)
+    if agent_submit:
+        import agent_access
+        return agent_access.create_task(db, insert, values)
+    cur = db.execute(insert, values)
     if params.get('canvas_workflow_id'):
         from canvas_cleanup import record_task_reference
         record_task_reference(params['canvas_workflow_id'],cur.lastrowid)
     db.commit()
     return cur.lastrowid
+
+
+def references_ready(task_id):
+    """Allow a worker to claim a fully linked task, without undoing cancellation."""
+    db = get_db()
+    with db:
+        db.execute("""UPDATE tasks SET status='pending', updated_at=?
+                      WHERE id=? AND status='preparing' AND deleted_at IS NULL""", (utcnow(), task_id))
 
 
 def update_task(task_id, **kwargs):
@@ -1170,6 +1202,10 @@ def finalize_task_cancel(task_id):
     return cursor.rowcount > 0
 
 
+def is_ark_video(task):
+    return task.get('type') == 'video' and (task.get('provider') or 'ark') == 'ark'
+
+
 def activate_video_task(task_id, external_task_id):
     now = utcnow()
     cursor = get_db().execute(
@@ -1579,6 +1615,83 @@ def create_provider_asset(provider, kind, sha256, original_name, mime_type, size
 def get_provider_asset(asset_id):
     row = get_db().execute('SELECT * FROM provider_assets WHERE id = ?', (int(asset_id),)).fetchone()
     return dict(row) if row else None
+
+
+_CUPSY_SCOPE = "(provider = 'cupsy' OR provider LIKE 'cupsy:profile:%')"
+
+
+def list_cupsy_assets(ids=None):
+    """所有接口配置名下未删除的 Cupsy 素材，新记录在前。"""
+    query, params = f'SELECT * FROM provider_assets WHERE {_CUPSY_SCOPE} AND deleted_at IS NULL', []
+    if ids is not None:
+        query += f' AND id IN ({",".join("?" for _ in ids)})'
+        params.extend(ids)
+    return [dict(row) for row in get_db().execute(query + ' ORDER BY id DESC', params).fetchall()]
+
+
+def get_cupsy_asset_by_external_id(external_id):
+    row = get_db().execute(
+        f'SELECT * FROM provider_assets WHERE {_CUPSY_SCOPE} AND deleted_at IS NULL AND external_asset_id = ? ORDER BY id DESC',
+        (external_id,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def restore_cupsy_asset(asset_id, *, asset_uri, local_path=None, size_bytes=None):
+    """远端已确认可用：把失败或缺文件的记录恢复为可用，不排队。正在处理的记录不改动。"""
+    db = get_db()
+    db.execute(
+        '''UPDATE provider_assets SET status = 'active', error = NULL, next_run_at = NULL, attempt_count = 0,
+             lease_owner = NULL, lease_until = NULL, asset_uri = ?, local_path = COALESCE(?, local_path),
+             size_bytes = COALESCE(?, size_bytes), updated_at = ?
+           WHERE id = ? AND deleted_at IS NULL AND status IN ('active', 'failed')''',
+        (asset_uri, local_path and os.path.abspath(local_path), size_bytes, utcnow(), int(asset_id)),
+    )
+    db.commit()
+    return get_provider_asset(asset_id)
+
+
+def cupsy_records_sharing_remote(asset):
+    """指向同一远端素材的全部未删除记录，包括自身。"""
+    if not asset.get('external_asset_id'):
+        return [asset]
+    return [dict(row) for row in get_db().execute(
+        f'SELECT * FROM provider_assets WHERE {_CUPSY_SCOPE} AND deleted_at IS NULL AND external_asset_id = ?',
+        (asset['external_asset_id'],),
+    ).fetchall()] or [asset]
+
+
+def provider_asset_path_in_use(path):
+    return get_db().execute(
+        'SELECT 1 FROM provider_assets WHERE deleted_at IS NULL AND local_path = ? LIMIT 1', (path,),
+    ).fetchone() is not None
+
+
+def register_remote_cupsy_asset(provider, kind, sha256, external_id, asset_uri, name, mime_type, size_bytes, local_path):
+    """登记一个已在 Cupsy 上的素材。
+
+    一条语句写成 active 且不排队，Worker 不会领取并重新上传。同内容的有效记录保持不变，只恢复已删除或失败的记录。
+    """
+    now, db = utcnow(), get_db()
+    db.execute(
+        '''INSERT INTO provider_assets
+           (provider, kind, sha256, external_asset_id, asset_uri, original_name, mime_type, size_bytes, local_path,
+            status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+           ON CONFLICT(provider, kind, sha256) DO UPDATE SET
+             external_asset_id = excluded.external_asset_id, asset_uri = excluded.asset_uri,
+             original_name = excluded.original_name, mime_type = excluded.mime_type, size_bytes = excluded.size_bytes,
+             local_path = excluded.local_path, status = 'active', error = NULL, deleted_at = NULL, next_run_at = NULL,
+             attempt_count = 0, lease_owner = NULL, lease_until = NULL, create_source_url = NULL,
+             updated_at = excluded.updated_at
+           WHERE provider_assets.deleted_at IS NOT NULL OR provider_assets.status = 'failed' ''',
+        (provider, kind, sha256, external_id, asset_uri, name, mime_type, int(size_bytes or 0),
+         os.path.abspath(local_path), now, now),
+    )
+    db.commit()
+    return dict(db.execute(
+        'SELECT * FROM provider_assets WHERE provider = ? AND kind = ? AND sha256 = ?', (provider, kind, sha256),
+    ).fetchone())
 
 
 def list_provider_assets(provider='cupsy', include_deleted=False, limit=None, offset=0, ids=None, kind=None, search=''):

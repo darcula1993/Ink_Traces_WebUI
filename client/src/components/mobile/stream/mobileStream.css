@@ -842,7 +842,7 @@ body.mobile-composing [data-mobile-tabbar] { display: none !important; }
   padding: 0 14px;
   border: 1px solid var(--border-strong);
   border-radius: var(--r-pill);
-  background: rgba(10, 10, 14, .82);
+  background: rgba(10, 10, 11, .82);
   color: var(--text-1);
   font-family: var(--font-mono);
   font-size: var(--fs-caption);

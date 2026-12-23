@@ -8,6 +8,8 @@ export const FIT_MIN_ZOOM = .2
 export const LOD_ZOOM = 10/12
 // V2-REAL-USE D2: below 60% zoom, hide non-essential node bottom-bar controls so titles and previews stay legible.
 export const COMPACT_ZOOM = .6
+// CANVAS-OVERVIEW-20261222: below 40% (desktop) nodes become overview cards: title, picture and state only.
+export const OVERVIEW_ZOOM = .4
 // UI-ITER-R2A #2: image/video nodes take the shape of their media. The media box follows the measured
 // result aspect (runtime cache), else the selected output ratio, within per-kind bounds; text keeps the
 // legacy 290×240 card. Derived only from the node, so old documents need no migration.
@@ -106,7 +108,16 @@ export function overlapsNode(position,node,padding=20) {
 export function fitViewport(bounds,size,pad={left:60,right:60,top:40,bottom:96}) {
  const width=Math.max(1,bounds.maxX-bounds.minX),height=Math.max(1,bounds.maxY-bounds.minY)
  const availW=Math.max(1,size.width-pad.left-pad.right),availH=Math.max(1,size.height-pad.top-pad.bottom)
- const zoom=Math.min(1.3,Math.max(FIT_MIN_ZOOM,Math.min(availW/width,availH/height)))
- const axis=(span,avail,start,min)=>span*zoom<=avail?start+(avail-span*zoom)/2-min*zoom:start-min*zoom
- return {zoom,x:axis(width,availW,pad.left,bounds.minX),y:axis(height,availH,pad.top,bounds.minY)}
+ return centerBounds(bounds,size,Math.min(1.3,Math.max(FIT_MIN_ZOOM,Math.min(availW/width,availH/height))),pad)
+}
+// Centre the bounds at a given zoom; content larger than the visible area keeps its top-left in view.
+export function centerBounds(bounds,size,zoom,pad={left:60,right:60,top:40,bottom:96}) {
+ const availW=Math.max(1,size.width-pad.left-pad.right),availH=Math.max(1,size.height-pad.top-pad.bottom)
+ const axis=(min,max,avail,start)=>{const span=Math.max(1,max-min)*zoom;return (span<=avail?start+(avail-span)/2:start)-min*zoom}
+ return {zoom,x:axis(bounds.minX,bounds.maxX,availW,pad.left),y:axis(bounds.minY,bounds.maxY,availH,pad.top)}
+}
+export function nodesBounds(nodes) {
+ if(!nodes.length)return null
+ const boxes=nodes.map(node=>({x:node.x,y:node.y,...nodeGeometry(node)}))
+ return {minX:Math.min(...boxes.map(b=>b.x)),minY:Math.min(...boxes.map(b=>b.y)),maxX:Math.max(...boxes.map(b=>b.x+b.width)),maxY:Math.max(...boxes.map(b=>b.y+b.height))}
 }

@@ -1,4 +1,4 @@
-import {VIDEO_MODEL_CAPABILITIES,SEEDANCE_25,SEEDANCE_25_MODERATED} from './generationSettings.js'
+import {VIDEO_MODEL_CAPABILITIES,SEEDANCE_25,SEEDANCE_25_MODERATED,SEEDANCE_26,KLING_45} from './generationSettings.js'
 
 export const VIDEO_RATIOS = ['adaptive','16:9','4:3','1:1','3:4','9:16','21:9']
 export const VIDEO_AUTO_DURATION = -1
@@ -17,8 +17,63 @@ export const videoOutputSummary = ({ ratio = '16:9', resolution = '720p', durati
  return parts.join(' · ')
 }
 export const effectiveVideoModel = (model,models=[]) => model || models[0]?.id || ''
+export const videoDefaults = model => model === SEEDANCE_26
+ ? { ratio: 'adaptive', duration: VIDEO_AUTO_DURATION, generate_audio: false }
+ : { ratio: '16:9', duration: 5, generate_audio: true }
+// Only reconcile an incompatible resolution on an explicit switch. Never
+// silently repair a previously saved, invalid node when reading its values.
+export function canvasVideoModelParams(model, params = {}) {
+ const next = { ...params, model }
+ if (model === SEEDANCE_26 && params.resolution === '480p') next.resolution = '720p'
+ if (model !== SEEDANCE_26) delete next.watermark
+ if (isKlingModel(model)) {
+  const spec = VIDEO_MODEL_CAPABILITIES[model]
+  next.video_mode = 'keyframe'
+  if (!spec.resolutions.includes(next.resolution)) next.resolution = fallbackVideoResolution(model)
+  if (next.output_format !== undefined) next.output_format = 'mp4'
+  delete next.omni_reference_task_type
+ }
+ return next
+}
+// Kling only takes a first and last frame (none = text to video) and always returns sound.
+// Resolution to fall back to when an explicit switch leaves an unsupported one.
+export const fallbackVideoResolution = model => isKlingModel(model) ? '1080p' : '720p'
+// BytePlus: Seedance 2.0 Fast has no 1080p.
+export const videoResolutionOptions = (resolutions = [], fast = false) => fast ? resolutions.filter(value => value !== '1080p') : resolutions
+export const isKlingModel = model => model === KLING_45
+export const KLING_NOTE = '不接图片即为文生视频；最多一张首帧、一张尾帧。声音随视频生成，不能关闭。'
+export const KLING_REFERENCE_ERROR = 'Kling 4.5 只支持首帧和尾帧图片，请将生成模式改为首尾帧'
+export const videoModeError = (model, mode, references = []) => (
+ isKlingModel(model) && mode !== 'keyframe' && references.length > 0 ? KLING_REFERENCE_ERROR : ''
+)
+// Same limit as the server: E / 52000 + N / 22000 <= 1 (E ASCII characters, N all others).
+export function videoPromptError(model, prompt = '') {
+ if (!isKlingModel(model)) return ''
+ const chars = [...prompt], english = chars.filter(char => char.codePointAt(0) < 128).length
+ return english / 52000 + (chars.length - english) / 22000 > 1 ? '提示词过长：Kling 4.5 最多 22000 个中文字符或 52000 个英文字符，混合时按比例折算' : ''
+}
+// Params to save together with an explicit interface change, or null when they can stay.
+// Only an interface with a single model is unambiguous; otherwise the user picks the model.
+export function videoProviderSwitchParams(option, params = {}) {
+ const only = option?.models?.length === 1 ? option.models[0].id : ''
+ return only && params.model !== only ? canvasVideoModelParams(only, params) : null
+}
+export function videoReferenceDurationError(model, videos = [], audios = []) {
+ if (model !== SEEDANCE_26) return ''
+ const caps = VIDEO_MODEL_CAPABILITIES[model]
+ for (const [items, label, limit] of [[videos, '视频', caps.maxVideoSeconds], [audios, '音频', caps.maxAudioSeconds]]) {
+  const seconds = items.reduce((sum, item) => {
+   const value = Number(item?.duration_seconds ?? item?.duration)
+   return sum + (Number.isFinite(value) && value > 0 ? value : 0)
+  }, 0)
+  if (seconds > limit + 1e-6) return `Cupsy Seedance 2.6 参考${label}总时长不能超过 ${limit} 秒`
+ }
+ return ''
+}
 const normalizeVideoProvider = provider => typeof provider === 'string' ? provider : (provider?.provider || provider?.id || '')
 export const videoCapabilities = (model, provider) => {
+ if (model === SEEDANCE_26 && provider && normalizeVideoProvider(provider) !== 'cupsy') return undefined
+ if (provider && isKlingModel(model) !== (normalizeVideoProvider(provider) === 'kling')) return undefined
  const base = VIDEO_MODEL_CAPABILITIES[model === SEEDANCE_25_MODERATED ? SEEDANCE_25 : model]
  if (!base) return undefined
  if (normalizeVideoProvider(provider) === 'cupsy' && isSeedance25Model(model)) {
@@ -49,6 +104,7 @@ export function defaultVideoResolution(model,models=[],provider) {
 }
 export const VIDEO_EXTEND_PROMPT_PATTERN = /(续写|延长|接着|延展|继续|续镜|续拍|延接|\bextend(?:ed|ing|s)?\b|\bcontinue(?:d|s|ing)?\b)/i
 export const isSeedance25Model = model => [SEEDANCE_25, SEEDANCE_25_MODERATED].includes(model)
+export const usesAdaptiveVideoFrames = model => isSeedance25Model(model) || model === SEEDANCE_26 || isKlingModel(model)
 export const isExplicitVideoExtendMode = params => {
  const taskType = params?.omni_reference_task_type || params?.video_task_type || ''
  return taskType === 'extend'
@@ -59,13 +115,13 @@ export const isSeedance25EditMode = (model, taskType) => (
 export function videoTaskTypeChangePatch(model, nextType) {
  const normalized = normalizeVideoTaskType(nextType)
  if (normalized === 'extend') return { ratio: 'adaptive' }
- if (normalized === 'edit' && isSeedance25Model(model)) {
+ if (normalized === 'edit' && usesAdaptiveVideoFrames(model)) {
   return { ratio: 'adaptive', duration: VIDEO_AUTO_DURATION }
  }
  return {}
 }
 export function videoRatio(model,mode,hasFrames,ratio='16:9') {
- const locked=isSeedance25Model(model)&&mode==='keyframe'&&hasFrames
+ const locked=usesAdaptiveVideoFrames(model)&&mode==='keyframe'&&hasFrames
  return {locked,value:locked?'adaptive':ratio}
 }
 export function videoAdaptiveRatioGuardrail({model,ratio,duration,videoMode,params,referenceVideos,inputAssets,prompt=''} = {}) {
@@ -85,11 +141,12 @@ export function videoAdaptiveRatioGuardrail({model,ratio,duration,videoMode,para
  const taskType = p.omni_reference_task_type || p.video_task_type || 'auto'
  const isExtend = taskType === 'extend'
  const isEdit = taskType === 'edit'
- const is25Edit = isEdit && isSeedance25Model(effectiveModel)
+ const adaptiveEdit = isEdit && usesAdaptiveVideoFrames(effectiveModel)
+ const editModel = effectiveModel === SEEDANCE_26 ? 'Seedance 2.6' : 'Seedance 2.5'
  const needsRatio = effectiveRatio !== 'adaptive'
- const needsEditDuration = is25Edit && effectiveDuration !== null && effectiveDuration !== VIDEO_AUTO_DURATION
+ const needsEditDuration = adaptiveEdit && effectiveDuration !== null && effectiveDuration !== VIDEO_AUTO_DURATION
 
- if (is25Edit) {
+ if (adaptiveEdit) {
   if (!needsRatio && !needsEditDuration) return null
   if (needsRatio && needsEditDuration) {
    return {
@@ -99,7 +156,7 @@ export function videoAdaptiveRatioGuardrail({model,ratio,duration,videoMode,para
     recommendedRatio: 'adaptive',
     recommendedDuration: VIDEO_AUTO_DURATION,
     patch: { ratio: 'adaptive', duration: VIDEO_AUTO_DURATION },
-    message: '检测到视频参考，Seedance 2.5 视频编辑要求画幅为“自动匹配 (adaptive)”且时长为“Auto”；当前已设为视频编辑模式，请先切换。',
+    message: `检测到视频参考，${editModel} 视频编辑要求画幅为“自动匹配 (adaptive)”且时长为“Auto”，请先切换。`,
     actionLabel: '一键切换为自动画幅与时长',
    }
   }
@@ -110,7 +167,7 @@ export function videoAdaptiveRatioGuardrail({model,ratio,duration,videoMode,para
     reason: 'video_edit',
     recommendedRatio: 'adaptive',
     patch: { ratio: 'adaptive' },
-    message: '检测到视频参考，Seedance 2.5 视频编辑要求画幅为“自动匹配 (adaptive)”；当前已设为视频编辑模式，请先切换画幅。',
+    message: `检测到视频参考，${editModel} 视频编辑要求画幅为“自动匹配 (adaptive)”，请先切换画幅。`,
     actionLabel: '一键切换为自动匹配',
    }
   }
@@ -120,7 +177,7 @@ export function videoAdaptiveRatioGuardrail({model,ratio,duration,videoMode,para
    reason: 'video_edit_duration',
    recommendedDuration: VIDEO_AUTO_DURATION,
    patch: { duration: VIDEO_AUTO_DURATION },
-   message: '检测到视频参考，Seedance 2.5 视频编辑要求时长为“Auto”以跟随输入视频时长；请先切换时长。',
+   message: `检测到视频参考，${editModel} 视频编辑要求时长为“Auto”以跟随输入视频时长，请先切换时长。`,
    actionLabel: '一键切换为自动时长',
   }
  }
@@ -150,11 +207,11 @@ export function videoAdaptiveRatioGuardrail({model,ratio,duration,videoMode,para
    actionLabel: '一键切换为自动匹配',
   }
  }
- if (isEdit || isSeedance25Model(effectiveModel)) {
+ if (isEdit || usesAdaptiveVideoFrames(effectiveModel)) {
   return {
    shouldWarn: true,
    required: false,
-   reason: isEdit ? 'video_edit' : 'seedance25_video_ref',
+   reason: isEdit ? 'video_edit' : effectiveModel === SEEDANCE_26 ? 'seedance26_video_ref' : 'seedance25_video_ref',
    recommendedRatio: 'adaptive',
    patch: { ratio: 'adaptive' },
    message: `${baseMessage}（如用于续镜/延长或视频编辑，建议先切换）。`,

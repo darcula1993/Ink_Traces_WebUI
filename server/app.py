@@ -22,20 +22,26 @@ from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsp
 from PIL import Image, UnidentifiedImageError
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import tasks as task_db
 import storage
 import png_metadata
-from http_client import HTTP
+from http_client import HTTP, HTTP_ONCE
 from logging_config import configure_logging
 from response_compression import install_compression
-from request_utils import as_bool, normalize_newlines
+from request_utils import BROKEN_TEXT, as_bool, encodable, normalize_newlines
 from task_api import task_api
 from task_public import mask_endpoint_ids, mask_layer_fields, public_layer_project, public_task, restore_layer_remote_fields
 from canvas_api import canvas_api
 from canvas_store import init_canvas_db
 import profile_runtime
+import video_tracks
+import agent_access
 import config_v2
+import cupsy_video
+import kling_video
+from cupsy_video import SEEDANCE_25, SEEDANCE_26
 from provider_profiles import init_profiles_db, sync_config_profiles
 from provider_api import provider_api
 
@@ -52,8 +58,14 @@ app.register_blueprint(media_api)
 init_canvas_db()
 init_profiles_db()
 app.register_blueprint(provider_api)
+from agent_api import agent_api
+app.register_blueprint(agent_access.admin)
+app.register_blueprint(agent_api)
+app.register_error_handler(agent_access.AgentError, agent_access.error_response)
+app.after_request(agent_access.finish)
 import cost_ledger
 cost_ledger.register_routes(app)
+import cupsy_library
 import cost_estimate
 # GROUP-RUN B3: group runs submit through the generation routes below and estimate via cost_estimate.
 import canvas_group_submit
@@ -235,6 +247,10 @@ def start_request_timer():
 
 @app.before_request
 def require_login():
+    if (request.blueprint in ('agent_admin', 'agent_api')
+            or (request.path.startswith('/api/') and ('Authorization' in request.headers
+                 or 'X-Ink-Confirm' in request.headers or 'Idempotency-Key' in request.headers))):
+        return agent_access.authorize(bool(AUTH_CONFIG.get('username')))
     # 不需要认证的路径
     open_paths = ['/api/login', '/api/auth/check', '/api/health', '/api/live', '/api/ready']
     if not AUTH_CONFIG.get('username'):
@@ -288,6 +304,8 @@ CURRENT_PROVIDER = 'cupsy' if config['generation']['image']['default'] == 'cupsy
 
 
 def get_session_image_provider():
+    if getattr(g, 'agent', None):
+        return CURRENT_PROVIDER
     selected = profile_runtime.current_profile()
     if selected and selected['kind'] == 'image':
         return selected['adapter']
@@ -388,7 +406,10 @@ def save_temp_file(file_storage, suffix='.mp4'):
     temp_path = f'{filepath}.tmp'
     try:
         file_storage.save(temp_path)
-        os.replace(temp_path, filepath)
+        if video_tracks.write_clean_copy(temp_path, filepath, ext):
+            os.remove(temp_path)
+        else:
+            os.replace(temp_path, filepath)
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
@@ -702,6 +723,8 @@ def create_prompt():
 
         if not text or not text.strip():
             return jsonify({'success': False, 'error': 'Prompt text is required'}), 400
+        if not encodable(text):
+            return jsonify({'success': False, 'error': f'提示词{BROKEN_TEXT}'}), 400
 
         new_prompt = task_db.create_prompt(
             text.strip(),
@@ -720,6 +743,8 @@ def update_prompt(prompt_id):
 
         if not new_text or not new_text.strip():
             return jsonify({'success': False, 'error': 'Prompt text is required'}), 400
+        if not encodable(new_text):
+            return jsonify({'success': False, 'error': f'提示词{BROKEN_TEXT}'}), 400
 
         if not task_db.update_prompt(prompt_id, new_text.strip()):
             return jsonify({'success': False, 'error': 'Prompt not found'}), 404
@@ -741,6 +766,7 @@ def delete_prompt(prompt_id):
 ARK_SEEDREAM_PRO_MAX_REFERENCES = 10
 ARK_SEEDREAM_PRO_MIN_PIXELS = 1280 * 720
 ARK_SEEDREAM_PRO_MAX_PIXELS = 4_624_220
+ARK_SEEDREAM_55_MAX_PIXELS = 2880 * 2880
 ARK_SEEDREAM_PRO_MIN_RATIO = 1 / 16
 ARK_SEEDREAM_PRO_MAX_RATIO = 16
 ARK_SEEDREAM_PRO_SIZE_MAP = {
@@ -766,10 +792,13 @@ def resolve_seedream_pro_size(aspect_ratio, resolution, custom_width=None, custo
     aspect_ratio = str(aspect_ratio or '1:1').strip().lower()
     if aspect_ratio != 'custom':
         resolution = str(resolution or '1K').strip().upper()
-        if seedream55 and resolution == '1.5K':
-            if aspect_ratio == 'auto': return '1.5K'
-            if aspect_ratio not in seedream55_capabilities.SIZES: raise ValueError('Seedream 5.5 不支持当前比例')
-            return seedream55_capabilities.SIZES[aspect_ratio]
+        if seedream55 and resolution in seedream55_capabilities.SIZE_MAP:
+            sizes = seedream55_capabilities.SIZE_MAP[resolution]
+            if aspect_ratio == 'auto':
+                if resolution == '4K': raise ValueError(seedream55_capabilities.AUTO_4K_ERROR)
+                return resolution
+            if aspect_ratio not in sizes: raise ValueError('Seedream 5.5 不支持当前比例')
+            return sizes[aspect_ratio]
         if resolution not in ARK_SEEDREAM_PRO_SIZE_MAP:
             raise ValueError('Seedream 5.0 Pro 仅支持 1K 或 2K')
         if aspect_ratio == 'auto':
@@ -789,8 +818,9 @@ def resolve_seedream_pro_size(aspect_ratio, resolution, custom_width=None, custo
     if width % 16 or height % 16:
         raise ValueError('自定义宽度和高度必须是 16 的倍数')
     pixels = width * height
-    if not ARK_SEEDREAM_PRO_MIN_PIXELS <= pixels <= ARK_SEEDREAM_PRO_MAX_PIXELS:
-        raise ValueError('自定义尺寸总像素必须在 921600 到 4624220 之间')
+    max_pixels = ARK_SEEDREAM_55_MAX_PIXELS if seedream55 else ARK_SEEDREAM_PRO_MAX_PIXELS
+    if not ARK_SEEDREAM_PRO_MIN_PIXELS <= pixels <= max_pixels:
+        raise ValueError(f'自定义尺寸总像素必须在 921600 到 {max_pixels} 之间')
     ratio = width / height
     if not ARK_SEEDREAM_PRO_MIN_RATIO <= ratio <= ARK_SEEDREAM_PRO_MAX_RATIO:
         raise ValueError('自定义尺寸宽高比必须在 1:16 到 16:1 之间')
@@ -806,7 +836,9 @@ def _generate_ark_image(
     ark_cfg = provider_config or API_PROVIDERS.get('ark', {})
     api_key = ark_cfg.get('api_key', '')
     endpoint = ark_cfg.get('endpoint', '').rstrip('/')
-    model = model_id or ark_cfg.get('model') or 'seedream-5-0-pro'
+    model = model_id or ark_cfg.get('model') or seedream55_capabilities.MODEL_50_PRO
+    if model.lower() in seedream55_capabilities.PRO_ALIASES:
+        model = seedream55_capabilities.ARK_MODEL_50_PRO
     upload_timeout, request_timeout = resolve_ark_timeouts(ark_cfg)
     resolution = str(resolution or '1K').upper()
     output_format = str(output_format or 'png').lower()
@@ -1653,7 +1685,7 @@ def generate():
         valid_ratios = {'1:1', '4:3', '3:4', '16:9', '9:16', 'custom'} if provider == 'cupsy' else (set(ARK_SEEDREAM_PRO_SIZE_MAP['1K']) | {'auto', 'custom'})
         seedream55 = provider == 'ark' and seedream55_capabilities.enabled(get_provider_default_model(provider, API_PROVIDERS[provider]))
         valid_resolutions = {'1K', '2K'}
-        if seedream55: valid_resolutions = {'1K', '1.5K', '2K'}
+        if seedream55: valid_resolutions = set(seedream55_capabilities.RESOLUTIONS)
         if aspect_ratio not in valid_ratios:
             return jsonify({'success': False, 'error': f'不支持的图片比例: {aspect_ratio}'}), 400
         if aspect_ratio != 'custom' and str(resolution).upper() not in valid_resolutions:
@@ -1768,6 +1800,8 @@ def generate():
         if db_task_id is not None:
             task_db.fail_task(db_task_id, '上传文件总大小超过100MB限制')
         return jsonify({'success': False, 'error': '上传文件总大小超过100MB限制'}), 413
+    except agent_access.AgentError:
+        raise
     except Exception as e:
         if db_task_id is not None:
             task_db.fail_task(db_task_id, str(e))
@@ -1785,15 +1819,13 @@ def generate():
 
 ARK_VIDEO_CONFIG = profile_runtime.ProfileConfig(config_v2.video_byteplus(config), 'ark', kind='video')
 CUPSY_VIDEO_CONFIG = profile_runtime.ProfileConfig(config_v2.video_cupsy(config), 'cupsy', kind='video')
+# Kling has no config.json entry: accounts are added in 接口管理 only.
+KLING_VIDEO_CONFIG = profile_runtime.ProfileConfig(
+    {'endpoint': kling_video.DEFAULT_ENDPOINT, 'api_key': ''}, kling_video.PROVIDER, kind='video')
 CUPSY_AUDIO_CONFIG = profile_runtime.ProfileConfig(config_v2.audio_cupsy(config), 'cupsy', kind='audio')
 VIDEO_CONFIG = profile_runtime.ProfileConfig(config_v2.polling(config, 'video'), None, kind='video')
 AUDIO_CONFIG = profile_runtime.ProfileConfig(config_v2.polling(config, 'audio'), None, kind='audio')
 SEEDANCE_20 = 'seedance-2.0'
-SEEDANCE_25 = 'seedance-2.5'
-SEEDANCE_25_MODERATED = 'seedance-2.5-moderated'
-CUPSY_SEEDANCE_MODELS = {SEEDANCE_25, SEEDANCE_25_MODERATED}
-CUPSY_SEEDANCE_RESOLUTIONS = {'480p', '720p', '1080p', '4k'}
-CUPSY_SEEDANCE_OUTPUT_FORMATS = {'mp4', 'mov'}
 SEED_AUDIO_10 = 'seed-audio-1.0'
 SEED_AUDIO_15 = 'seed-audio-1.5'
 CUPSY_AUDIO_MODEL = SEED_AUDIO_10
@@ -1885,6 +1917,8 @@ ARK_VIDEO_MAX_AUDIO_BYTES = 15 * 1024 * 1024
 def _resolve_video_model(requested_model, provider_config, fast=False):
     """Resolve a stable UI model alias to the provider's concrete model ID."""
     requested = str(requested_model or SEEDANCE_20).strip().lower()
+    if requested == SEEDANCE_26:
+        raise ValueError('Seedance 2.6 仅支持 Cupsy 端点')
     model_20 = str(provider_config.get('model') or 'dreamina-seedance-2-0-260128').strip()
     # A profile without its own mapping keeps the pre-2026-11-13 behaviour of using the
     # deployment-wide mapping from config.json (previously a hard-coded endpoint ID).
@@ -1919,6 +1953,8 @@ def _resolve_video_model(requested_model, provider_config, fast=False):
             model_id = 'dreamina-seedance-2-0-fast-260128'
         else:
             raise ValueError('Ark 快速模式需要配置 generation.video.byteplus.fast_model')
+    if model_id.strip().lower() == SEEDANCE_26:
+        raise ValueError('Seedance 2.6 仅支持 Cupsy 端点')
     return model_key, model_id, spec
 
 
@@ -1933,6 +1969,9 @@ def _cupsy_settings():
         'api_key': CUPSY_VIDEO_CONFIG.get('api_key', ''),
         'source_base_url': CUPSY_VIDEO_CONFIG.get('source_base_url', '').rstrip('/'),
     }
+
+
+cupsy_library.configure(lambda: _cupsy_settings())
 
 
 def _cupsy_image_settings():
@@ -2077,8 +2116,18 @@ def _cupsy_asset_json(asset):
         'updated_at': asset.get('updated_at'),
         'last_used_at': asset.get('last_used_at'),
         'content_url': f'/api/cupsy/assets/{asset["id"]}/content',
-        'thumbnail_url': f'/api/cupsy/assets/{asset["id"]}/thumbnail' if asset['kind'] == 'image' else None,
+        'thumbnail_url': f'/api/cupsy/assets/{asset["id"]}/thumbnail' if asset['kind'] != 'audio' else None,
     }
+
+
+def _cupsy_reference_issue(asset, settings, explicit_profile):
+    """可以引用时返回 None。不属于当前 Cupsy 账户时返回空说明和 400，暂时无法确认时返回说明和 502。须在创建任务前调用。"""
+    try:
+        if cupsy_library.usable_as_reference(asset, settings, explicit_profile=explicit_profile):
+            return None
+    except cupsy_library.CupsyLibraryError as error:
+        return f'暂时无法确认素材是否属于当前 Cupsy 账户，未创建任务：{error}', 502
+    return '', 400
 
 
 def _cupsy_source_ready(settings=None):
@@ -2121,7 +2170,7 @@ def create_cupsy_asset_from_upload(file_storage, kind=None):
     local_path = storage.resolve_workspace_asset_url('cupsy_assets', persisted['url'])
     if not local_path:
         raise ValueError('保存 Cupsy 素材失败')
-    if profile_runtime.current_profile():
+    if profile_runtime.current_profile() or kind == 'video':
         return create_cupsy_asset_from_path(
             local_path, kind, persisted['name'], mime_type=persisted['mime_type'],
         )
@@ -2139,27 +2188,31 @@ def create_cupsy_asset_from_path(path, kind, original_name=None, mime_type=None)
     if profile_runtime.current_profile():
         directory = os.path.join(directory, profile_runtime.asset_provider().replace(':', '_'))
     os.makedirs(directory, exist_ok=True)
-    staged_oriented_path = None
+    staged_path = None
     try:
         source_path = path
         if kind == 'image' and storage.needs_exif_transpose(path):
-            staged_oriented_path = os.path.join(directory, f'.{uuid.uuid4().hex}.oriented.tmp')
-            mime_type, extension = storage.save_exif_oriented_image(path, staged_oriented_path)
-            source_path = staged_oriented_path
+            staged_path = os.path.join(directory, f'.{uuid.uuid4().hex}.oriented.tmp')
+            mime_type, extension = storage.save_exif_oriented_image(path, staged_path)
+            source_path = staged_path
         elif mime_type:
             extension = os.path.splitext(path)[1].lower() or storage._workspace_asset_extension(mime_type)
         else:
             mime_type = mimetypes.guess_type(original_name or path)[0] or f'{kind}/octet-stream'
             extension = os.path.splitext(original_name or path)[1].lower() or mimetypes.guess_extension(mime_type) or '.bin'
+        if kind == 'video':
+            clean_path = os.path.join(directory, f'.{uuid.uuid4().hex}.clean.tmp')
+            if video_tracks.write_clean_copy(path, clean_path, extension):
+                source_path = staged_path = clean_path
         digest = hashlib.sha256()
         with open(source_path, 'rb') as handle:
             for chunk in iter(lambda: handle.read(1024 * 1024), b''):
                 digest.update(chunk)
         local_path = os.path.join(directory, f'{digest.hexdigest()}{extension}')
         if not os.path.isfile(local_path):
-            if staged_oriented_path is not None:
-                os.replace(staged_oriented_path, local_path)
-                staged_oriented_path = None
+            if staged_path is not None:
+                os.replace(staged_path, local_path)
+                staged_path = None
             else:
                 temp_path = f'{local_path}.{uuid.uuid4().hex}.tmp'
                 try:
@@ -2177,8 +2230,8 @@ def create_cupsy_asset_from_path(path, kind, original_name=None, mime_type=None)
             mime_type, os.path.getsize(local_path), local_path,
         )
     finally:
-        if staged_oriented_path and os.path.exists(staged_oriented_path):
-            os.remove(staged_oriented_path)
+        if staged_path and os.path.exists(staged_path):
+            os.remove(staged_path)
 
 
 @profile_runtime.asset_context
@@ -2252,6 +2305,9 @@ def process_cupsy_asset_once(asset_id):
         return {'state': 'retry', 'error': str(error)}
 
 
+cupsy_library.register_routes(app, _cupsy_asset_json)
+
+
 @app.route('/api/cupsy/assets', methods=['GET', 'POST'])
 def cupsy_assets():
     if request.method == 'GET':
@@ -2269,18 +2325,21 @@ def cupsy_assets():
         search = request.args.get('q', '').strip()
         if ids is None and kind not in (None, 'image', 'video', 'audio'):
             return jsonify(success=False, error='未知素材类型'), 400
-        assets = task_db.list_provider_assets('cupsy', limit=limit, offset=offset, ids=ids, kind=kind, search=search)
-        total = task_db.count_provider_assets('cupsy', kind=kind, search=search) if ids is None else len(assets)
-        kind_counts = {k:task_db.count_provider_assets('cupsy',kind=k,search=search if ids is None else '') for k in ('image','video','audio')}
+        if ids is None:
+            result = cupsy_library.merged(_cupsy_asset_json, kind=kind, search=search, limit=limit, offset=offset,
+                                          refresh=request.args.get('refresh') == '1')
+        else:
+            # 状态轮询只查本机记录，不请求 Cupsy 列表。
+            assets = [{**_cupsy_asset_json(asset), 'local': True} for asset in task_db.list_cupsy_assets(ids)]
+            result = {'assets': assets, 'total': len(assets), 'has_more': False,
+                      'kind_counts': {k: sum(asset['kind'] == k for asset in assets) for k in cupsy_library.KINDS}}
+        assets = result['assets']
         return jsonify({
             'success': True,
             'configured': bool(_cupsy_settings()['api_key']),
             'source_ready': _cupsy_source_ready(),
-            'assets': [_cupsy_asset_json(asset) for asset in assets],
-            'kind_counts': kind_counts,
-            'total': total,
-            'has_more': ids is None and limit is not None and offset + len(assets) < total,
-            'pending_ids': [asset['id'] for asset in assets if asset['status'] not in {'active', 'failed', 'deleted'}],
+            **result,
+            'pending_ids': [asset['id'] for asset in assets if isinstance(asset['id'], int) and asset['status'] not in {'active', 'failed', 'deleted'}],
             'missing_ids': [] if ids is None else sorted(set(ids) - {asset['id'] for asset in assets}),
         })
     upload = request.files.get('file')
@@ -2316,10 +2375,10 @@ def cupsy_asset_content(asset_id):
 @app.route('/api/cupsy/assets/<int:asset_id>/thumbnail', methods=['GET', 'HEAD'])
 def cupsy_asset_thumbnail(asset_id):
     asset = task_db.get_provider_asset(asset_id)
-    if not asset or asset.get('deleted_at') or asset['kind'] != 'image' or not os.path.isfile(asset['local_path']):
+    if not asset or asset.get('deleted_at') or asset['kind'] == 'audio' or not os.path.isfile(asset['local_path']):
         return jsonify({'success': False, 'error': '素材不存在'}), 404
     try:
-        path = storage.cached_image_thumbnail(asset['local_path'])
+        path = cupsy_library.cover(asset['local_path'], asset['kind'])
         return send_file(path, mimetype='image/webp', conditional=True, max_age=3600)
     except (OSError, ValueError):
         return jsonify({'success': False, 'error': '素材预览不可用'}), 422
@@ -2349,47 +2408,48 @@ def cupsy_asset_source(token):
     return send_file(asset['local_path'], mimetype=asset.get('mime_type'), conditional=True)
 
 
-@profile_runtime.asset_context
 def _delete_cupsy_asset(asset_id):
     asset = task_db.get_provider_asset(asset_id)
     if not asset or asset.get('deleted_at'):
         return False, 404, '素材不存在'
-    if task_db.provider_asset_has_active_tasks(asset_id):
+    # 多条本机记录可能指向同一远端素材，任一条被占用都不能删除，删除后一并标记。
+    records = task_db.cupsy_records_sharing_remote(asset)
+    if any(task_db.provider_asset_has_active_tasks(record['id']) for record in records):
         return False, 409, '素材正被进行中的任务使用'
-    settings = _cupsy_settings()
-    if asset.get('external_asset_id') and settings['api_key']:
-        try:
-            response = HTTP.delete(
-                f'{settings.get("endpoint", "https://cupsy.io").rstrip("/")}/v1/assets/{asset["external_asset_id"]}',
-                headers=_cupsy_headers(), timeout=(10, profile_runtime.setting('request_timeout_seconds', 30)),
-            )
-        except requests.RequestException as error:
-            return False, 502, f'Cupsy 素材删除失败: {error}'
-        if response.status_code not in {200, 204, 404}:
-            return False, 502, _cupsy_error(response, 'Cupsy 素材删除失败')
+    if asset.get('external_asset_id'):
+        deleted, status, error = cupsy_library.delete_remote(asset['external_asset_id'], asset)
+        if not deleted:
+            return False, status, error
     now = task_db.utcnow()
-    task_db.update_provider_asset(
-        asset_id, status='deleted', deleted_at=now, next_run_at=None,
-        lease_owner=None, lease_until=None, error=None,
-    )
-    try:
-        os.remove(asset['local_path'])
-    except FileNotFoundError:
-        pass
-    try:
-        os.remove(asset['local_path'] + '.thumb.webp')
-    except FileNotFoundError:
-        pass
+    for record in records:
+        task_db.update_provider_asset(
+            record['id'], status='deleted', deleted_at=now, next_run_at=None,
+            lease_owner=None, lease_until=None, error=None,
+        )
+    for path in {record['local_path'] for record in records}:
+        if task_db.provider_asset_path_in_use(path):
+            continue
+        for name in (path, path + '.thumb.webp'):
+            try:
+                os.remove(name)
+            except FileNotFoundError:
+                pass
     return True, 200, None
+
+
+# 远端变慢时一次批量删除的总时限，其余素材留待下次。
+CUPSY_BULK_DELETE_SECONDS = 45
 
 
 @app.route('/api/cupsy/assets/bulk-delete', methods=['POST'])
 def bulk_delete_cupsy_assets():
     data = request.get_json(silent=True) or {}
-    raw_ids = data.get('ids')
-    if not isinstance(raw_ids, list) or not raw_ids:
+    raw_ids, external_ids = data.get('ids', []), data.get('external_ids', [])
+    if not isinstance(raw_ids, list) or not isinstance(external_ids, list) or not (raw_ids or external_ids):
         return jsonify({'success': False, 'error': 'ids 必须是非空数组'}), 400
-    if len(raw_ids) > 100:
+    if any(not isinstance(value, str) or not cupsy_library.REMOTE_ID.fullmatch(value) for value in external_ids):
+        return jsonify({'success': False, 'error': 'external_ids 包含无效素材 ID'}), 400
+    if len(raw_ids) + len(external_ids) > 100:
         return jsonify({'success': False, 'error': '单次最多删除 100 个素材'}), 400
     if any(not isinstance(asset_id, int) or isinstance(asset_id, bool) for asset_id in raw_ids):
         return jsonify({'success': False, 'error': 'ids 包含无效素材 ID'}), 400
@@ -2397,17 +2457,21 @@ def bulk_delete_cupsy_assets():
     if any(asset_id <= 0 for asset_id in asset_ids):
         return jsonify({'success': False, 'error': 'ids 包含无效素材 ID'}), 400
 
-    deleted_ids = []
-    missing_ids = []
-    failed = []
-    for asset_id in asset_ids:
-        deleted, status_code, error = _delete_cupsy_asset(asset_id)
+    deleted_ids, missing_ids, failed = [], [], []
+    # 打开页面后可能已登记为本机记录，此时按本机记录删除，保留任务占用检查。
+    limit = time.monotonic() + CUPSY_BULK_DELETE_SECONDS
+    for key in [*asset_ids, *dict.fromkeys(external_ids)]:
+        if time.monotonic() > limit:
+            failed.append({'id': key, 'status': 503, 'error': 'Cupsy 响应较慢，本次未处理，请稍后重试'})
+            continue
+        known = task_db.get_cupsy_asset_by_external_id(key) if isinstance(key, str) else {'id': key}
+        deleted, status_code, error = _delete_cupsy_asset(known['id']) if known else cupsy_library.delete_remote(key)
         if deleted:
-            deleted_ids.append(asset_id)
+            deleted_ids.append(key)
         elif status_code == 404:
-            missing_ids.append(asset_id)
+            missing_ids.append(key)
         else:
-            failed.append({'id': asset_id, 'status': status_code, 'error': error})
+            failed.append({'id': key, 'status': status_code, 'error': error})
     return jsonify({
         'success': not failed,
         'deleted': len(deleted_ids),
@@ -2434,6 +2498,8 @@ def _validate_video_settings(model_key, spec, ratio, duration, resolution, outpu
         return f'{model_key} 不支持的输出格式: {output_format}'
     if fast and not spec['fast']:
         return f'{model_key} 不支持快速模式'
+    if fast and resolution not in cost_estimate.FAST_UNIT_PRICE_USD:
+        return 'Seedance 2.0 快速模式仅支持 480p 或 720p'
 
     if video_mode == 'keyframe':
         has_first = bool(files_data.get('first_frame'))
@@ -2461,6 +2527,7 @@ def _validate_video_settings(model_key, spec, ratio, duration, resolution, outpu
 @app.route('/api/video/provider', methods=['GET'])
 def get_video_provider_info():
     cupsy = _cupsy_settings()
+    cupsy_model = cupsy_video.normalize_model(cupsy.get('model'))
     return jsonify({
         'success': True,
         'current': 'ark',
@@ -2487,17 +2554,16 @@ def get_video_provider_info():
                 'available': bool(cupsy['api_key']),
                 'managed_by_profiles': isinstance(CUPSY_VIDEO_CONFIG, profile_runtime.ProfileConfig) and CUPSY_VIDEO_CONFIG.has_db_source(),
                 'source_ready': _cupsy_source_ready(cupsy),
-                'models': [SEEDANCE_25, SEEDANCE_25_MODERATED],
-                'model_capabilities': {
-                    SEEDANCE_25: {
-                        'resolutions': ['480p', '720p', '1080p', '4k'],
-                        'output_formats': ['mp4', 'mov'],
-                    },
-                    SEEDANCE_25_MODERATED: {
-                        'resolutions': ['480p', '720p', '1080p', '4k'],
-                        'output_formats': ['mp4', 'mov'],
-                    },
-                },
+                'models': list(cupsy_video.MODELS),
+                'model': cupsy_model if cupsy_model in cupsy_video.MODELS else SEEDANCE_25,
+                'model_capabilities': {m: cupsy_video.capabilities(m) for m in cupsy_video.MODELS},
+            },
+            kling_video.PROVIDER: {
+                'available': bool(KLING_VIDEO_CONFIG.get('api_key')),
+                'managed_by_profiles': True,
+                'models': list(kling_video.MODELS),
+                'model': kling_video.KLING_45,
+                'model_capabilities': {m: kling_video.capabilities() for m in kling_video.MODELS},
             },
         },
     })
@@ -2655,11 +2721,9 @@ def generate_audio():
             asset = task_db.get_provider_asset(raw_id)
         except (TypeError, ValueError):
             asset = None
-        if (
-            not asset or asset.get('deleted_at')
-            or not profile_runtime.asset_provider_matches(asset.get('provider'), explicit_profile=explicit_profile)
-        ):
-            return jsonify({'success': False, 'error': 'Cupsy 音频参考素材无效或类型不匹配'}), 400
+        issue = ('', 400) if not asset or asset.get('deleted_at') else _cupsy_reference_issue(asset, settings, explicit_profile)
+        if issue:
+            return jsonify({'success': False, 'error': issue[0] or 'Cupsy 音频参考素材无效或类型不匹配'}), issue[1]
         asset_kind = asset.get('kind')
         if asset_kind not in {'image', 'audio', 'video'}:
             return jsonify({'success': False, 'error': 'Cupsy 音频参考素材无效或类型不匹配'}), 400
@@ -2682,11 +2746,9 @@ def generate_audio():
         cupsy_match = _CUPSY_REF_TOKEN_RE.fullmatch(raw_ref)
         if cupsy_match:
             asset = task_db.get_provider_asset(int(cupsy_match.group(1)))
-            if (
-                not asset or asset.get('deleted_at')
-                or not profile_runtime.asset_provider_matches(asset.get('provider'), explicit_profile=explicit_profile)
-            ):
-                return jsonify({'success': False, 'error': 'Cupsy 音频参考素材无效或类型不匹配'}), 400
+            issue = ('', 400) if not asset or asset.get('deleted_at') else _cupsy_reference_issue(asset, settings, explicit_profile)
+            if issue:
+                return jsonify({'success': False, 'error': issue[0] or 'Cupsy 音频参考素材无效或类型不匹配'}), issue[1]
             asset_kind = asset.get('kind')
             if asset_kind == 'video' and spec['max_video_references'] <= 0:
                 return jsonify({'success': False, 'error': 'Seed Audio 1.0 不支持视频参考'}), 400
@@ -2878,6 +2940,8 @@ def generate_audio():
     for asset, role, position in pending_links:
         task_db.link_task_provider_asset(task_id, asset['id'], role, position)
         task_db.link_asset(asset['local_path'], task_id, expires_at=None)
+    cost_estimate.store_snapshot(task_id)
+    agent_access.references_ready(task_id)
     return jsonify({
         'success': True,
         'queued': True,
@@ -2928,6 +2992,25 @@ def _build_ark_body(
     return body
 
 
+def _untouched_result_data_url(raw, image):
+    """Data URL of a generated result's own bytes, or None when it must be re-encoded.
+
+    BytePlus accepts faces only from unmodified outputs of the same account. Anything else is
+    re-encoded, which also drops EXIF (location, camera) from the user's own photos.
+    """
+    if image.format not in {'PNG', 'JPEG'} or storage.image_has_alpha(image) or image.getexif().get(0x0112, 1) != 1:
+        return None
+    import media_library
+    candidates = [raw]
+    if image.format == 'PNG':
+        # Task file downloads carry the prompt and parameters as extra text chunks.
+        candidates.append(storage.strip_png_text(raw, png_metadata.build_text_entries('', {})))
+    for data in candidates:
+        if media_library.is_generated_content(hashlib.sha256(data).hexdigest()):
+            return f'data:image/{image.format.lower()};base64,{base64.b64encode(data).decode("ascii")}'
+    return None
+
+
 def _reference_image_data_url(file_storage):
     file_storage.seek(0)
     raw = file_storage.read()
@@ -2942,6 +3025,9 @@ def _reference_image_data_url(file_storage):
             ratio = width / height
             if not 0.4 <= ratio <= 2.5:
                 raise ValueError('参考图片宽高比必须在 0.4 到 2.5 之间')
+            untouched = _untouched_result_data_url(raw, raw_image)
+            if untouched:
+                return untouched
             rgb = image.convert('RGB')
             try:
                 return f'data:image/png;base64,{image_to_base64(rgb)}'
@@ -2969,7 +3055,9 @@ def _reference_audio_data_url(file_storage):
 def _reference_image_data_url_from_path(path):
     if os.path.getsize(path) >= ARK_VIDEO_MAX_IMAGE_BYTES:
         raise _ReferenceMediaError('单张参考图片必须小于 30 MB', 400)
-    with Image.open(path) as raw_image:
+    with open(path, 'rb') as handle:
+        raw = handle.read()
+    with Image.open(io.BytesIO(raw)) as raw_image:
         image = storage.apply_exif_orientation(raw_image)
         try:
             width, height = image.size
@@ -2978,6 +3066,9 @@ def _reference_image_data_url_from_path(path):
             ratio = width / height
             if not 0.4 <= ratio <= 2.5:
                 raise _ReferenceMediaError('参考图片宽高比必须在 0.4 到 2.5 之间', 400)
+            untouched = _untouched_result_data_url(raw, raw_image)
+            if untouched:
+                return untouched
             rgb = image.convert('RGB')
             try:
                 return f'data:image/png;base64,{image_to_base64(rgb)}'
@@ -3013,10 +3104,11 @@ def _stage_library_video_for_ark(path, row):
     filepath = os.path.join(UPLOAD_VIDEO_DIR, fname)
     temp_path = f'{filepath}.tmp'
     try:
-        try:
-            os.link(path, temp_path)
-        except OSError:
-            shutil.copyfile(path, temp_path)
+        if not video_tracks.write_clean_copy(path, temp_path, ext):
+            try:
+                os.link(path, temp_path)
+            except OSError:
+                shutil.copyfile(path, temp_path)
         os.replace(temp_path, filepath)
     finally:
         if os.path.exists(temp_path):
@@ -3187,15 +3279,12 @@ def _parse_files(has_files, video_mode, model_spec=None, data=None):
 
 
 def _persist_ark_video_references(task_id, output_dir, files_data):
+    images = [(role, files_data[role]) for role in ('first_frame', 'last_frame') if files_data.get(role)]
+    images += [(f'reference_image_{index}', data_url) for index, data_url in enumerate(files_data.get('ref_images', []), 1)]
     references = []
-    if files_data.get('first_frame'):
-        references.append(('input_image', 'first_frame.png', 'image/png', files_data['first_frame']))
-    if files_data.get('last_frame'):
-        references.append(('input_image', 'last_frame.png', 'image/png', files_data['last_frame']))
-    references.extend(
-        ('input_image', f'reference_image_{index}.png', 'image/png', data_url)
-        for index, data_url in enumerate(files_data.get('ref_images', []), 1)
-    )
+    for stem, data_url in images:
+        jpeg = data_url.startswith('data:image/jpeg;')
+        references.append(('input_image', f'{stem}.{"jpg" if jpeg else "png"}', 'image/jpeg' if jpeg else 'image/png', data_url))
     for index, data_url in enumerate(files_data.get('ref_audios', []), 1):
         mime_type = data_url.split(';', 1)[0].removeprefix('data:')
         extension = 'mp3' if mime_type == 'audio/mp3' else 'wav'
@@ -3213,6 +3302,33 @@ def _persist_ark_video_references(task_id, output_dir, files_data):
             storage.register_file(task_id, 'input_video', path, expires_at=None)
 
 
+def _cupsy_reference_durations(pending_links, planned_inputs):
+    """Probe local references before creating any provider assets or generation task."""
+    for asset, _role, _position in pending_links:
+        if asset['kind'] in ('audio', 'video'):
+            yield asset['kind'], cost_estimate.probe_duration(asset['local_path'])
+    for src, payload, kind, _role in planned_inputs:
+        if kind not in ('audio', 'video'):
+            continue
+        if src == 'library':
+            yield kind, cost_estimate.probe_duration(str(payload[1]))
+        elif src == 'upload_video_path':
+            yield kind, cost_estimate.probe_duration(payload[0])
+        else:
+            # A canvas snapshot is already a local file. A multipart stream can be
+            # memory-backed or an anonymous FD, so spool only that case, then rewind.
+            path = getattr(payload.stream, 'name', None)
+            if isinstance(path, str) and os.path.isfile(path):
+                yield kind, cost_estimate.probe_duration(path)
+            else:
+                with tempfile.NamedTemporaryFile() as temp:
+                    payload.save(temp)
+                    payload.stream.seek(0)
+                    temp.flush()
+                    seconds = cost_estimate.probe_duration(temp.name)
+                yield kind, seconds
+
+
 def _queue_cupsy_video(
     has_files, data, prompt, ratio, duration, resolution, fast, generate_audio,
     video_mode, requested_model, output_format='mp4',
@@ -3220,31 +3336,43 @@ def _queue_cupsy_video(
     settings = _cupsy_settings()
     if not settings['api_key']:
         return jsonify({'success': False, 'error': 'Cupsy 未配置 API Key'}), 400
-    requested_model = str(requested_model or settings.get('model') or SEEDANCE_25).strip().lower()
-    if requested_model == 'dreamina-seedance-2.5':
-        requested_model = SEEDANCE_25
-    if requested_model not in CUPSY_SEEDANCE_MODELS:
-        return jsonify({'success': False, 'error': 'Cupsy 端点仅支持 Seedance 2.5'}), 400
+    incoming = request.form if has_files else data
+    if incoming.get('profile_id') and 'model' not in incoming:
+        requested_model = settings.get('model')
+    requested_model = cupsy_video.normalize_model(requested_model or settings.get('model') or SEEDANCE_25)
+    if requested_model not in cupsy_video.MODELS:
+        return jsonify({'success': False, 'error': 'Cupsy 端点仅支持 Seedance 2.5 和 2.6'}), 400
+    is_26 = requested_model == SEEDANCE_26
+    label = 'Cupsy Seedance 2.6' if is_26 else 'Cupsy Seedance 2.5'
+    if is_26:
+        duration = incoming.get('duration', -1)
+        generate_audio = as_bool(incoming.get('generate_audio', False))
+        if 'seed' in incoming or 'camera_fixed' in incoming or as_bool(incoming.get('return_last_frame')):
+            return jsonify({'success': False, 'error': f'{label} 不支持 seed、camera_fixed 或返回尾帧'}), 400
+        if isinstance(duration, bool) or not isinstance(duration, (int, str)):
+            return jsonify({'success': False, 'error': 'duration 必须是整数'}), 400
     try:
         duration = int(duration)
     except (TypeError, ValueError):
         return jsonify({'success': False, 'error': 'duration 必须是整数'}), 400
-    if duration != -1 and (duration < 4 or duration > 30):
-        return jsonify({'success': False, 'error': 'Cupsy Seedance 2.5 时长必须为 Auto 或 4 到 30 秒'}), 400
-    if ratio not in {'adaptive', '16:9', '4:3', '1:1', '3:4', '9:16', '21:9'}:
+    if duration != -1 and (duration < 4 or duration > cupsy_video.MAX_SECONDS):
+        return jsonify({'success': False, 'error': f'{label} 时长必须为 Auto 或 4 到 30 秒'}), 400
+    if ratio not in cupsy_video.RATIOS:
         return jsonify({'success': False, 'error': f'不支持的视频比例: {ratio}'}), 400
-    if resolution not in CUPSY_SEEDANCE_RESOLUTIONS:
-        return jsonify({'success': False, 'error': 'Cupsy Seedance 2.5 仅支持 480p、720p、1080p 或 4k'}), 400
+    resolutions = cupsy_video.RESOLUTIONS[requested_model]
+    if resolution not in resolutions:
+        allowed = '、'.join(resolutions[:-1]) + ' 或 ' + resolutions[-1]
+        return jsonify({'success': False, 'error': f'{label} 仅支持 {allowed}'}), 400
     output_format = ('mp4' if output_format is None else str(output_format)).strip().lower()
-    if output_format not in CUPSY_SEEDANCE_OUTPUT_FORMATS:
-        return jsonify({'success': False, 'error': f'Cupsy Seedance 2.5 仅支持 mp4 或 mov 输出格式: {output_format}'}), 400
+    if output_format not in cupsy_video.OUTPUT_FORMATS:
+        return jsonify({'success': False, 'error': f'{label} 仅支持 mp4 或 mov 输出格式: {output_format}'}), 400
     if video_mode not in {'keyframe', 'reference'}:
         return jsonify({'success': False, 'error': f'不支持的视频模式: {video_mode}'}), 400
-    if fast:
-        return jsonify({'success': False, 'error': 'Cupsy Seedance 2.5 不支持快速模式'}), 400
+    if fast or (is_26 and as_bool(incoming.get('fast'))):
+        return jsonify({'success': False, 'error': f'{label} 不支持快速模式'}), 400
 
-    task_type = request.form.get('omni_reference_task_type', 'auto') if has_files else data.get('omni_reference_task_type', 'auto')
-    if task_type not in ('auto', 'reference', 'edit', 'extend'):
+    task_type = incoming.get('omni_reference_task_type', 'auto')
+    if task_type not in cupsy_video.TASK_TYPES or (is_26 and video_mode == 'keyframe' and task_type != 'auto'):
         return jsonify({'success': False, 'error': '不支持的任务类型'}), 400
 
     raw_existing = request.form.get('cupsy_assets') if has_files else data.get('cupsy_assets', [])
@@ -3274,10 +3402,12 @@ def _queue_cupsy_video(
             asset = None
         if (
             role not in allowed_roles or not asset or asset.get('deleted_at')
-            or not profile_runtime.asset_provider_matches(asset.get('provider'), explicit_profile=bool(data.get('profile_id')))
             or asset.get('kind') != allowed_roles[role]
         ):
             return jsonify({'success': False, 'error': 'Cupsy 素材引用或角色无效'}), 400
+        issue = _cupsy_reference_issue(asset, _cupsy_settings(), bool(incoming.get('profile_id')))
+        if issue:
+            return jsonify({'success': False, 'error': issue[0] or 'Cupsy 素材引用或角色无效'}), issue[1]
         pending_links.append((asset, role, position))
         position += 1
 
@@ -3367,12 +3497,14 @@ def _queue_cupsy_video(
         role_counts[role] = role_counts.get(role, 0) + 1
     for _src, _payload, _kind, role in planned_inputs:
         role_counts[role] = role_counts.get(role, 0) + 1
-    if role_counts.get('reference_image', 0) > 30 or role_counts.get('reference_video', 0) > 10 or role_counts.get('reference_audio', 0) > 10:
-        return jsonify({'success': False, 'error': '参考素材数量超过 Cupsy Seedance 2.5 上限'}), 400
+    if any(role_counts.get(role, 0) > limit for role, limit in cupsy_video.MAX_INPUTS.items()):
+        return jsonify({'success': False, 'error': f'参考素材数量超过 {label} 上限'}), 400
     if not prompt.strip() and not pending_links and not planned_inputs:
         return jsonify({'success': False, 'error': '请提供 prompt 或参考素材'}), 400
 
     try:
+        if is_26:
+            cupsy_video.check_reference_durations(_cupsy_reference_durations(pending_links, planned_inputs))
         if planned_inputs:
             _cupsy_source_url({'id': 0, 'sha256': 'configuration-check'})
         for src, payload, kind, role in planned_inputs:
@@ -3400,16 +3532,24 @@ def _queue_cupsy_video(
         'return_last_frame': False,
         'video_mode': video_mode,
     }
+    if is_26:
+        params['watermark'] = as_bool(incoming.get('watermark'))
     if video_mode == 'reference':
         params['omni_reference_task_type'] = task_type
-    task_id = task_db.create_task('video', prompt, params, provider='cupsy', status='pending')
-    output_dir = storage.task_output_dir('video', task_id)
-    task_db.update_task(task_id, output_dir=output_dir)
-    for asset, role, link_position in pending_links:
-        task_db.link_task_provider_asset(task_id, asset['id'], role, link_position)
-        task_db.link_asset(asset['local_path'], task_id, expires_at=None)
-    # Estimate snapshot only (never an actual charge); best effort.
-    cost_estimate.store_snapshot(task_id)
+    # A worker must never see a partial reference list. That can change both
+    # the generation and the price tier when a video reference is still missing.
+    task_id = task_db.create_task('video', prompt, params, provider='cupsy', status='preparing')
+    try:
+        output_dir = storage.task_output_dir('video', task_id)
+        task_db.update_task(task_id, output_dir=output_dir)
+        for asset, role, link_position in pending_links:
+            task_db.link_task_provider_asset(task_id, asset['id'], role, link_position)
+            task_db.link_asset(asset['local_path'], task_id, expires_at=None)
+        cost_estimate.store_snapshot(task_id)
+        task_db.references_ready(task_id)
+    except Exception:
+        task_db.fail_task(task_id, 'Cupsy 视频参考素材准备失败')
+        raise
     return jsonify({
         'success': True, 'queued': True, 'db_task_id': task_id,
         'provider': 'cupsy', 'status': 'pending',
@@ -3471,6 +3611,261 @@ def _recover_video_post_accept(db_task_id, provider, external_id, request_info, 
     return None
 
 
+def _read_ark_video_answer(resp, resp_data):
+    """(external_id, None) when accepted, else (None, (message, http_status, known_failure))."""
+    if resp.status_code != 200:
+        err_obj = resp_data.get('error', {})
+        message = mask_endpoint_ids(
+            resp_data.get('message') or (err_obj.get('message') if isinstance(err_obj, dict) else '')
+            or f'API 错误 {resp.status_code}')
+        return None, (message, resp.status_code, True)
+    external_id = resp_data.get('task_id') or resp_data.get('id')
+    if not external_id:
+        return None, ('供应商未返回任务 ID', 502, True)
+    return external_id, None
+
+
+def _submit_video_job(
+    db_task_id, provider, label, url, api_key, body, upload_timeout, request_timeout,
+    request_info, read_answer, find_accepted=None,
+):
+    """POST a video job once and record the outcome; shared by the providers without an idempotency key.
+
+    An error after which the request may have reached the provider ends the task as
+    result-unknown and is never resent. ``find_accepted`` (optional, read-only) may first
+    look the job up at the provider; a job found there is polled like any accepted one.
+    """
+    def activate(external_id):
+        try:
+            activated = task_db.activate_video_task(db_task_id, external_id)
+        except Exception as error:
+            activated = _recover_video_post_accept(db_task_id, provider, external_id, request_info, error)
+            if activated is None:
+                return jsonify({
+                    'success': False,
+                    'error': _video_post_accept_message(external_id, error),
+                    'error_type': 'post_accept_error',
+                    'retryable': False,
+                    'result_unknown': True,
+                    'external_task_id': external_id,
+                    'db_task_id': db_task_id,
+                }), 502
+        if not activated:
+            task_db.finalize_task_cancel(db_task_id)
+            notice = cancel_ark_video(db_task_id, external_id) if provider == 'ark' else None
+            return jsonify({
+                'success': False,
+                'cancelled': True,
+                'error': f'任务已取消。{notice}' if notice else '任务已取消，本地将不再轮询供应商任务',
+                'db_task_id': db_task_id,
+            }), 409
+        return jsonify({'success': True, 'task_id': external_id, 'db_task_id': db_task_id, 'provider': provider})
+
+    def unknown(message, error_type, status, **details):
+        external_id = find_accepted() if find_accepted else None
+        if external_id:
+            app.logger.warning('video_submit_found_at_provider task_id=%s external_task_id=%s', db_task_id, external_id)
+            return activate(external_id)
+        task_db.fail_task_result_unknown(db_task_id, message, error_type)
+        return jsonify({
+            'success': False,
+            'error': message,
+            'error_type': error_type,
+            'retryable': False,
+            'result_unknown': True,
+            **({'error_details': details} if details else {}),
+            'db_task_id': db_task_id,
+        }), status
+
+    try:
+        resp = HTTP.post(
+            url,
+            headers={'Content-Type': 'application/json', 'Authorization': f'Bearer {api_key}'},
+            json=body,
+            timeout=(upload_timeout, request_timeout),
+        )
+    except requests.exceptions.ConnectTimeout as error:
+        message = f'连接 {label} API 超时，任务尚未提交，请重试'
+        task_db.fail_task(db_task_id, message)
+        save_error_log(f'{provider}_video_request_error', request_info, {}, str(error))
+        return jsonify({
+            'success': False,
+            'error': message,
+            'error_type': 'connect_timeout',
+            'retryable': True,
+            'result_unknown': False,
+            'db_task_id': db_task_id,
+        }), 503
+    except requests.exceptions.ReadTimeout as error:
+        save_error_log(f'{provider}_video_request_timeout', request_info, {}, str(error))
+        return unknown(f'{label} 在 {request_timeout} 秒内未返回，任务结果未知；系统未自动重试',
+                       'upstream_timeout', 504, timeout_seconds=request_timeout)
+    except requests.exceptions.RequestException as error:
+        error_text = str(error)
+        save_error_log(f'{provider}_video_request_error', request_info, {}, error_text)
+        if 'write operation timed out' in error_text.lower():
+            return unknown(f'{label} 请求体在 {upload_timeout} 秒内未上传完成，任务结果未知；系统未自动重试',
+                           'upload_timeout', 504, timeout_seconds=upload_timeout)
+        if not _request_not_sent(error):
+            return unknown(f'{label} 请求可能已发出、结果未知（{error_text}）；系统未自动重试，请先到Provider核实',
+                           'request_error_unknown', 502)
+        message = f'{label} API 网络请求失败: {error_text}'
+        task_db.fail_task(db_task_id, message)
+        return jsonify({
+            'success': False,
+            'error': message,
+            'error_type': 'request_error',
+            'retryable': False,
+            'db_task_id': db_task_id,
+        }), 502
+    except Exception as error:
+        # Non-requests error raised inside the POST: whether bytes left cannot be proven.
+        error_text = str(error)
+        save_error_log(f'{provider}_video_request_error', request_info, {}, error_text)
+        return unknown(f'{label} 请求可能已发出、结果未知（{error_text}）；系统未自动重试，请先到Provider核实',
+                       'request_error_unknown', 502)
+    try:
+        resp_data = resp.json() if resp.text else {}
+    except ValueError:
+        resp_data = {}
+    if not isinstance(resp_data, dict):
+        resp_data = {}
+
+    external_id, failure = read_answer(resp, resp_data)
+    if failure:
+        message, status, known_failure = failure
+        if not known_failure:
+            save_error_log(f'{provider}_video_request_error', request_info, {}, message)
+            return unknown(f'{label} 未确认是否受理（{message}）；任务结果未知，系统未自动重试，请先到Provider核实',
+                           'request_error_unknown', 502)
+        task_db.fail_task(db_task_id, message)
+        return jsonify({'success': False, 'error': message, 'db_task_id': db_task_id}), status
+    return activate(external_id)
+
+
+def _kling_query(settings, params, timeout, client=None):
+    """Read-only GET /tasks. Returns (response, payload)."""
+    endpoint = (settings.get('endpoint') or kling_video.DEFAULT_ENDPOINT).rstrip('/')
+    response = (client or HTTP).get(
+        f'{endpoint}/tasks', params=params,
+        headers={'Content-Type': 'application/json', 'Authorization': f'Bearer {settings.get("api_key", "")}'},
+        timeout=timeout,
+    )
+    try:
+        payload = response.json() if response.text else {}
+    except ValueError:
+        payload = {}
+    return response, payload if isinstance(payload, dict) else {}
+
+
+def _submit_kling_video(
+    has_files, data, prompt, ratio, duration, resolution, video_mode, requested_model, output_format,
+):
+    settings = KLING_VIDEO_CONFIG
+    model = str(requested_model or kling_video.KLING_45).strip().lower()
+    try:
+        duration = int(duration)
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'duration 必须是整数'}), 400
+    cupsy_assets = request.form.get('cupsy_assets') if has_files else data.get('cupsy_assets')
+    if cupsy_assets and cupsy_assets not in ('[]', []):
+        return jsonify({'success': False, 'error': 'Kling 不能使用 Cupsy 远端素材，请改用本地素材库中的图片'}), 400
+    if video_mode == 'reference':
+        # Kling has no omni reference: without references this is plain text to video.
+        referenced = any(
+            _read_video_url_list(has_files, data, name) for name in ('ref_image_urls', 'ref_video_urls', 'ref_audio_urls')
+        ) or (has_files and any(request.files.getlist(name) for name in ('ref_images', 'ref_videos', 'ref_audios')))
+        if referenced:
+            return jsonify({'success': False, 'error': kling_video.REFERENCE_ERROR}), 400
+    try:
+        files_data = _parse_files(has_files, video_mode, data=data)
+    except _ReferenceMediaError as error:
+        return jsonify({'success': False, 'error': str(error)}), error.status
+    except ValueError as error:
+        return jsonify({'success': False, 'error': str(error)}), 400
+    if files_data.get('last_frame') and not files_data.get('first_frame'):
+        return jsonify({'success': False, 'error': '设置尾帧时必须同时提供首帧'}), 400
+    error = (
+        kling_video.settings_error(model, resolution, ratio, duration, output_format, video_mode,
+                                   bool(files_data.get('first_frame')))
+        or kling_video.prompt_error(prompt)
+    )
+    if error:
+        return jsonify({'success': False, 'error': error}), 400
+    api_key = settings.get('api_key', '')
+    if not api_key:
+        return jsonify({'success': False, 'error': 'Kling 未配置 API Key，请先在「接口管理」添加 Kling 视频接口'}), 400
+
+    request_id = f'ink-{uuid.uuid4().hex}'
+    try:
+        path, body = kling_video.build_request(prompt, resolution, ratio, duration, files_data, request_id)
+    except ValueError as error:
+        return jsonify({'success': False, 'error': str(error)}), 400
+
+    db_task_id = task_db.create_task('video', prompt, {
+        'model': model, 'ratio': ratio, 'duration': duration, 'resolution': resolution,
+        'output_format': output_format, 'video_mode': 'keyframe',
+    }, provider=kling_video.PROVIDER)
+    try:
+        output_dir = storage.task_output_dir('video', db_task_id)
+        task_db.update_task(db_task_id, output_dir=output_dir)
+        _persist_ark_video_references(db_task_id, output_dir, files_data)
+        cost_estimate.store_snapshot(db_task_id)
+        upload_timeout = int(settings.get('upload_timeout_seconds') or 30)
+        request_timeout = int(settings.get('request_timeout_seconds') or REQUEST_TIMEOUT)
+    except Exception as error:
+        app.logger.exception('kling_video_prepare_failed task_id=%s', db_task_id)
+        task_db.fail_task(db_task_id, str(error))
+        return jsonify({'success': False, 'error': str(error), 'db_task_id': db_task_id}), 500
+
+    def read_answer(resp, payload):
+        external_id = (payload.get('data') or {}).get('id') if isinstance(payload.get('data'), dict) else None
+        if kling_video.is_success(resp.status_code, payload) and external_id:
+            return str(external_id), None
+        rejected = kling_video.is_rejection(payload)
+        status = resp.status_code if resp.status_code >= 400 else 502
+        return None, (kling_video.error_message(payload, resp.status_code), status, rejected)
+
+    def find_accepted():
+        # One attempt: the user is waiting and the task is not marked unknown yet.
+        try:
+            response, payload = _kling_query(
+                settings, {'external_task_ids': request_id}, (10, POLL_TIMEOUT), HTTP_ONCE)
+        except Exception:
+            return None
+        if not kling_video.is_success(response.status_code, payload):
+            return None
+        entry = kling_video.task_of(payload, 'external_id', request_id)
+        return str(entry['id']) if entry and entry.get('id') else None
+
+    endpoint = (settings.get('endpoint') or kling_video.DEFAULT_ENDPOINT).rstrip('/')
+    try:
+        return _submit_video_job(
+            db_task_id, kling_video.PROVIDER, kling_video.LABEL,
+            f'{endpoint}{path}', api_key, body,
+            upload_timeout, request_timeout, {
+                'db_task_id': db_task_id, 'provider': kling_video.PROVIDER, 'model': model,
+                'external_request_id': request_id,
+                'frames': sum(bool(files_data.get(role)) for role in kling_video.FRAME_IDS),
+            }, read_answer, find_accepted,
+        )
+    except Exception as error:
+        # The outcome could not be saved (e.g. the database stayed locked) after the POST may have gone out.
+        app.logger.exception('kling_video_outcome_not_saved task_id=%s external_request_id=%s', db_task_id, request_id)
+        message = f'Kling 请求可能已发出、结果未知（本地保存失败：{error}）；系统未自动重试，请先到 Kling 核实'
+        for _ in range(3):  # each attempt waits for the database's own busy timeout
+            try:
+                task_db.get_db().rollback()
+                task_db.fail_task_result_unknown(db_task_id, message, 'request_error_unknown')
+                break
+            except Exception:
+                app.logger.error('kling_video_unknown_not_saved task_id=%s', db_task_id)
+        return jsonify({
+            'success': False, 'error': message, 'error_type': 'request_error_unknown',
+            'retryable': False, 'result_unknown': True, 'db_task_id': db_task_id,
+        }), 502
+
+
 @app.route('/api/video/generate', methods=['POST'])
 def video_generate():
     """提交视频生成任务，返回 task_id"""
@@ -3521,12 +3916,18 @@ def video_generate():
         if video_mode == 'keyframe' and (request.form.get('ref_video_urls') if has_files else data.get('ref_video_urls')):
             return jsonify({'success': False, 'error': '首尾帧模式不接受视频参考'}), 400
         provider = requested_provider or 'ark'
-        if provider not in {'ark', 'cupsy'}:
+        if provider not in {'ark', 'cupsy', kling_video.PROVIDER}:
             return jsonify({'success': False, 'error': f'不支持的视频 provider: {provider}'}), 400
         if provider == 'cupsy':
             return _queue_cupsy_video(
                 has_files, data, prompt, ratio, duration, resolution, fast,
                 generate_audio, video_mode, requested_model, output_format=output_format,
+            )
+        if provider == kling_video.PROVIDER:
+            sent = request.form if has_files else data
+            return _submit_kling_video(
+                has_files, data, prompt, ratio, duration, sent.get('resolution') or kling_video.DEFAULT_RESOLUTION,
+                video_mode, sent.get('model'), output_format,
             )
         prov = ARK_VIDEO_CONFIG
         try:
@@ -3633,130 +4034,13 @@ def video_generate():
             'reference_videos': len(files_data.get('ref_videos', [])),
             'reference_audios': len(files_data.get('ref_audios', [])),
         }
-        try:
-            resp = HTTP.post(
-                url,
-                headers={'Content-Type': 'application/json', 'Authorization': f'Bearer {api_key}'},
-                json=body,
-                timeout=(upload_timeout, request_timeout),
-            )
-        except requests.exceptions.ConnectTimeout as error:
-            message = f'连接 {provider} API 超时，任务尚未提交，请重试'
-            task_db.fail_task(db_task_id, message)
-            save_error_log(f'{provider}_video_request_error', request_info, {}, str(error))
-            return jsonify({
-                'success': False,
-                'error': message,
-                'error_type': 'connect_timeout',
-                'retryable': True,
-                'result_unknown': False,
-                'db_task_id': db_task_id,
-            }), 503
-        except requests.exceptions.ReadTimeout as error:
-            message = f'{provider} 在 {request_timeout} 秒内未返回，任务结果未知；系统未自动重试'
-            task_db.fail_task_result_unknown(db_task_id, message, 'upstream_timeout')
-            save_error_log(f'{provider}_video_request_timeout', request_info, {}, str(error))
-            return jsonify({
-                'success': False,
-                'error': message,
-                'error_type': 'upstream_timeout',
-                'retryable': False,
-                'result_unknown': True,
-                'error_details': {'timeout_seconds': request_timeout},
-                'db_task_id': db_task_id,
-            }), 504
-        except requests.exceptions.RequestException as error:
-            error_text = str(error)
-            save_error_log(f'{provider}_video_request_error', request_info, {}, error_text)
-            if 'write operation timed out' in error_text.lower():
-                message = f'{provider} 请求体在 {upload_timeout} 秒内未上传完成，任务结果未知；系统未自动重试'
-                task_db.fail_task_result_unknown(db_task_id, message, 'upload_timeout')
-                return jsonify({
-                    'success': False,
-                    'error': message,
-                    'error_type': 'upload_timeout',
-                    'retryable': False,
-                    'result_unknown': True,
-                    'error_details': {'timeout_seconds': upload_timeout},
-                    'db_task_id': db_task_id,
-                }), 504
-            if not _request_not_sent(error):
-                message = f'{provider} 请求可能已发出、结果未知（{error_text}）；系统未自动重试，请先到Provider核实'
-                task_db.fail_task_result_unknown(db_task_id, message, 'request_error_unknown')
-                return jsonify({
-                    'success': False,
-                    'error': message,
-                    'error_type': 'request_error_unknown',
-                    'retryable': False,
-                    'result_unknown': True,
-                    'db_task_id': db_task_id,
-                }), 502
-            message = f'{provider} API 网络请求失败: {error_text}'
-            task_db.fail_task(db_task_id, message)
-            return jsonify({
-                'success': False,
-                'error': message,
-                'error_type': 'request_error',
-                'retryable': False,
-                'db_task_id': db_task_id,
-            }), 502
-        except Exception as error:
-            # Non-requests error raised inside the POST: whether bytes left cannot be proven.
-            error_text = str(error)
-            save_error_log(f'{provider}_video_request_error', request_info, {}, error_text)
-            message = f'{provider} 请求可能已发出、结果未知（{error_text}）；系统未自动重试，请先到Provider核实'
-            task_db.fail_task_result_unknown(db_task_id, message, 'request_error_unknown')
-            return jsonify({
-                'success': False,
-                'error': message,
-                'error_type': 'request_error_unknown',
-                'retryable': False,
-                'result_unknown': True,
-                'db_task_id': db_task_id,
-            }), 502
-        try:
-            resp_data = resp.json() if resp.text else {}
-        except ValueError:
-            resp_data = {}
-        if not isinstance(resp_data, dict):
-            resp_data = {}
+        return _submit_video_job(
+            db_task_id, provider, provider, url, api_key, body, upload_timeout, request_timeout,
+            request_info, _read_ark_video_answer,
+        )
 
-        if resp.status_code != 200:
-            err_obj = resp_data.get('error', {}) if isinstance(resp_data, dict) else {}
-            err_msg = mask_endpoint_ids(resp_data.get('message') or (err_obj.get('message') if isinstance(err_obj, dict) else '') or f'API 错误 {resp.status_code}')
-            task_db.fail_task(db_task_id, err_msg)
-            return jsonify({'success': False, 'error': err_msg, 'db_task_id': db_task_id}), resp.status_code
-
-        external_id = resp_data.get('task_id') or resp_data.get('id')
-        if not external_id:
-            task_db.fail_task(db_task_id, '供应商未返回任务 ID')
-            return jsonify({'success': False, 'error': '供应商未返回任务 ID', 'db_task_id': db_task_id}), 502
-
-        try:
-            activated = task_db.activate_video_task(db_task_id, external_id)
-        except Exception as error:
-            activated = _recover_video_post_accept(db_task_id, provider, external_id, request_info, error)
-            if activated is None:
-                return jsonify({
-                    'success': False,
-                    'error': _video_post_accept_message(external_id, error),
-                    'error_type': 'post_accept_error',
-                    'retryable': False,
-                    'result_unknown': True,
-                    'external_task_id': external_id,
-                    'db_task_id': db_task_id,
-                }), 502
-        if not activated:
-            task_db.finalize_task_cancel(db_task_id)
-            return jsonify({
-                'success': False,
-                'cancelled': True,
-                'error': '任务已取消，本地将不再轮询供应商任务',
-                'db_task_id': db_task_id,
-            }), 409
-
-        return jsonify({'success': True, 'task_id': external_id, 'db_task_id': db_task_id, 'provider': provider})
-
+    except agent_access.AgentError:
+        raise
     except Exception as e:
         if db_task_id is not None:
             task_db.fail_task(db_task_id, str(e))
@@ -3772,8 +4056,79 @@ ARK_STATUS_MAP = {
     'running': 'TASK_STATUS_PROCESSING',
     'succeeded': 'TASK_STATUS_SUCCEED',
     'failed': 'TASK_STATUS_FAILED',
-    'expired': 'TASK_STATUS_FAILED'
+    'expired': 'TASK_STATUS_FAILED',
+    'cancelled': 'TASK_STATUS_FAILED',
 }
+ARK_END_REASONS = {'expired': 'BytePlus 任务超过期限未完成，已过期', 'cancelled': '任务已在 BytePlus 取消'}
+
+
+ARK_CANCEL_SECONDS = 15
+ARK_CANCEL_UNCONFIRMED = '未能确认 BytePlus 是否已取消，可能仍会生成并计费'
+
+
+@profile_runtime.task_context
+def cancel_ark_video(task_id, external_id=None, deadline=None):
+    """Withdraw a locally cancelled Ark video while it is still queued at BytePlus.
+
+    DELETE also erases the record of a finished job, so it is sent only after a query
+    says ``queued``. Returns a notice when the job may still be billed, else None.
+    All requests together stop at ``deadline`` (monotonic seconds).
+    """
+    deadline = deadline or time.monotonic() + ARK_CANCEL_SECONDS
+    external_id = external_id or (task_db.get_task(task_id) or {}).get('external_task_id')
+    if not external_id:
+        return None
+    request_args = {
+        'url': f'{ARK_VIDEO_CONFIG.get("endpoint", "")}/api/v3/contents/generations/tasks/{external_id}',
+        'headers': {'Authorization': f'Bearer {ARK_VIDEO_CONFIG.get("api_key", "")}'},
+    }
+
+    def send(method):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise requests.Timeout('cancel deadline reached')
+        return method(**request_args, timeout=(remaining / 4, remaining * 3 / 4))
+
+    def query():
+        response = send(HTTP_ONCE.get)
+        payload = response.json() if response.status_code == 200 else None
+        return payload.get('status') if isinstance(payload, dict) else None
+
+    try:
+        status = query()
+        if status == 'queued':
+            if send(HTTP_ONCE.delete).status_code == 200:
+                return None
+            status = query()  # it may have started in between
+    except (requests.RequestException, ValueError):
+        status = None
+    app.logger.info('ark_video_cancel task_id=%s provider_status=%s', task_id, status)
+    if status in {'failed', 'expired', 'cancelled'}:
+        return None
+    if status == 'running':
+        return 'BytePlus 已开始生成，无法撤回，仍会照常计费'
+    if status == 'succeeded':
+        return 'BytePlus 已生成完成，仍会计费'
+    return ARK_CANCEL_UNCONFIRMED
+
+
+def cancel_ark_videos(task_ids):
+    """Withdraw several videos at once within one shared deadline; returns {task_id: notice}."""
+    deadline = time.monotonic() + ARK_CANCEL_SECONDS
+
+    def cancel(task_id):
+        try:
+            return cancel_ark_video(task_id, deadline=deadline)
+        except Exception as error:  # the local cancel already happened; never fail the request
+            app.logger.warning('ark_video_cancel_failed task_id=%s error=%s', task_id, type(error).__name__)
+            return ARK_CANCEL_UNCONFIRMED
+
+    if len(task_ids) <= 1:
+        notices = [cancel(task_id) for task_id in task_ids]
+    else:
+        with ThreadPoolExecutor(max_workers=min(8, len(task_ids))) as executor:
+            notices = list(executor.map(cancel, task_ids))
+    return {task_id: notice for task_id, notice in zip(task_ids, notices) if notice}
 
 
 # ============================================================
@@ -3861,7 +4216,10 @@ def api_cancel_task(task_id):
             canvas_group_run.on_task_terminal(task_id)
         except Exception:
             app.logger.exception('canvas_cancel_group_run_failed task_id=%s', task_id)
-    return jsonify({'success': True, 'status': outcome['status'], 'task': public_task(fresh)})
+    # After the local state, so a poll in between cannot turn the cancel into a failure.
+    notice = cancel_ark_videos([task_id]).get(task_id) if outcome['changed'] and task_db.is_ark_video(fresh) else None
+    return jsonify({'success': True, 'status': outcome['status'], 'task': public_task(fresh),
+                    **({'provider_notice': notice} if notice else {})})
 
 
 @app.route('/api/tasks/<int:task_id>/retry', methods=['POST'])
@@ -4268,6 +4626,8 @@ def api_set_workspace_state(key):
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or 'value' not in data:
         return jsonify({'success': False, 'error': '缺少工作区状态 value'}), 400
+    if not encodable(data['value']):
+        return jsonify({'success': False, 'error': f'表单{BROKEN_TEXT}'}), 400
     if key == 'canvas_provider_preferences':
         error = _canvas_provider_preferences_error(data['value'])
         if error:
@@ -4617,21 +4977,24 @@ def _poll_cupsy_video_task(task):
         if any(asset['status'] != 'active' or not asset.get('asset_uri') for asset in assets):
             _set_task_processing_stage(task_id, TASK_STAGE_UPLOADING)
             return {'state': 'preparing', 'progress': 0}
-        cupsy_model = str(params.get('model') or settings.get('model') or SEEDANCE_25).strip().lower()
-        if cupsy_model not in CUPSY_SEEDANCE_MODELS:
-            cupsy_model = SEEDANCE_25
+        cupsy_model = cupsy_video.normalize_model(params.get('model') or settings.get('model') or SEEDANCE_25)
         output_format = str(params.get('output_format') or 'mp4').strip().lower()
-        if output_format not in CUPSY_SEEDANCE_OUTPUT_FORMATS:
-            output_format = 'mp4'
+        resolution = params.get('resolution', '720p')
+        if (cupsy_model not in cupsy_video.MODELS or resolution not in cupsy_video.RESOLUTIONS[cupsy_model]
+                or output_format not in cupsy_video.OUTPUT_FORMATS):
+            reason = 'Cupsy 视频任务的模型、分辨率或输出格式无效，未提交生成'
+            task_db.fail_task(task_id, reason)
+            return {'state': 'failed', 'error': reason}
+        is_26 = cupsy_model == SEEDANCE_26
         body = {
             'model': cupsy_model,
             'content': _cupsy_video_content(task, assets),
             'ratio': params.get('ratio', 'adaptive'),
-            'duration': int(params.get('duration', 5)),
-            'resolution': params.get('resolution', '720p'),
+            'duration': int(params.get('duration', -1 if is_26 else 5)),
+            'resolution': resolution,
             'output_format': output_format,
-            'generate_audio': bool(params.get('generate_audio', True)),
-            'watermark': False,
+            'generate_audio': bool(params.get('generate_audio', not is_26)),
+            'watermark': is_26 and bool(params.get('watermark')),
         }
         if 'omni_reference_task_type' in params:
             body['omni_reference_task_type'] = params['omni_reference_task_type']
@@ -4718,6 +5081,78 @@ def _poll_cupsy_video_task(task):
         task_db.finalize_task_cancel(task_id)
         return {'state': 'cancelled'}
     return {'state': 'succeeded', 'result': result}
+
+
+def _poll_kling_video_task(task):
+    task_id, external_id = task['id'], task.get('external_task_id')
+    settings = KLING_VIDEO_CONFIG
+    try:
+        _set_task_processing_stage(task_id, TASK_STAGE_GENERATING)
+        response, payload = _kling_query(
+            settings, {'task_ids': external_id}, (10, profile_runtime.setting('poll_timeout_seconds', POLL_TIMEOUT)))
+    except requests.RequestException as error:
+        return {'state': 'retry', 'error': str(error)}
+    if task_db.cancellation_requested(task_id):
+        task_db.finalize_task_cancel(task_id)
+        return {'state': 'cancelled'}
+    if not kling_video.is_success(response.status_code, payload):
+        reason = kling_video.error_message(payload, response.status_code)
+        if response.status_code < 400 or response.status_code == 429 or response.status_code >= 500:
+            return {'state': 'retry', 'error': reason}
+        task_db.fail_task(task_id, reason)
+        return {'state': 'failed', 'error': reason}
+    entry = kling_video.task_of(payload, 'id', external_id)
+    if entry is None:
+        return {'state': 'retry', 'error': 'Kling 暂未返回该任务'}
+    status = str(entry.get('status') or '').lower()
+    if status == 'failed':
+        reason = str(entry.get('message') or '').strip() or '视频生成失败'
+        task_db.fail_task(task_id, reason)
+        return {'state': 'failed', 'error': reason}
+    if status != 'succeeded':
+        return {'state': 'pending', 'progress': 0}
+    output = kling_video.video_output(entry)
+    if output is None:
+        return {'state': 'retry', 'error': 'Kling 任务已完成但未返回视频地址'}
+
+    task_db.set_task_stage(task_id, task_db.TASK_STAGE_DOWNLOADING)
+    output_dir = task.get('output_dir') or storage.task_output_dir('video', task_id)
+    path = os.path.join(output_dir, 'video.mp4')
+    try:
+        # The result URL is signed on its own; the API key is never sent to it.
+        with HTTP.get(output['url'], stream=True,
+                      timeout=(10, profile_runtime.setting('download_timeout_seconds', DOWNLOAD_TIMEOUT))) as download:
+            if download.status_code >= 400:
+                return {'state': 'retry', 'error': f'视频下载失败 {download.status_code}',
+                        'stage': task_db.TASK_STAGE_DOWNLOADING}
+            storage.stream_response_to_file(download, path)
+    except requests.RequestException as error:
+        # Class name only: the message can contain the signed URL.
+        return {'state': 'retry', 'error': f'视频下载失败（{type(error).__name__}）', 'stage': task_db.TASK_STAGE_DOWNLOADING}
+    storage.register_file(task_id, 'output_video', path, 'video/mp4')
+    local_video = f'/api/tasks/{task_id}/file/video.mp4'
+    result = {
+        'videos': [], 'images': [], 'local_videos': [local_video], 'local_images': [], 'local_thumbnails': [],
+        'local_video': local_video, 'provider_video_id': external_id,
+        **{f'kling_{key}': value for key, value in kling_video.result_details(entry, output).items()},
+    }
+    if not task_db.complete_task(task_id, result, output_dir):
+        storage.remove_task_output_files(task_id)
+        task_db.finalize_task_cancel(task_id)
+        return {'state': 'cancelled'}
+    return {'state': 'succeeded', 'result': result}
+
+
+def _audio_output_seconds(payload, path):
+    """Output length for display and the cost estimate: the provider's figure, else the file's."""
+    usage = payload.get('usage')
+    millis = usage.get('duration_ms') if isinstance(usage, dict) else None
+    for value, unit in ((payload.get('duration_seconds'), 1), (payload.get('duration'), 1), (millis, 1000)):
+        seconds = None if isinstance(value, bool) else cost_estimate._number(value)
+        if seconds and seconds > 0:
+            return seconds / unit
+    return cost_estimate.probe_duration(path)
+
 
 def _poll_cupsy_audio_task(task):
     task_id = task['id']
@@ -4856,7 +5291,7 @@ def _poll_cupsy_audio_task(task):
     result = {
         'local_audio': f'/api/tasks/{task_id}/file/{filename}',
         'provider_audio_id': external_id,
-        'duration_seconds': payload.get('duration_seconds') or payload.get('duration'),
+        'duration_seconds': _audio_output_seconds(payload, path),
         'subtitles': payload.get('subtitles'),
         'artifacts': clean_artifacts,
     }
@@ -4912,6 +5347,8 @@ def poll_video_task_once(task_id):
     provider = task.get('provider') or 'ark'
     if provider == 'cupsy':
         return _poll_cupsy_video_task(task)
+    if provider == kling_video.PROVIDER:
+        return _poll_kling_video_task(task)
     if provider != 'ark':
         reason = f'已停止支持视频 Provider: {provider}'
         task_db.fail_task(task_id, reason)
@@ -4967,8 +5404,9 @@ def poll_video_task_once(task_id):
     progress = 0
 
     if mapped_status == 'TASK_STATUS_FAILED':
-        task_db.fail_task(task_id, reason or '视频生成失败')
-        return {'state': 'failed', 'error': reason or '视频生成失败'}
+        reason = reason or ARK_END_REASONS.get(response_data.get('status'), '视频生成失败')
+        task_db.fail_task(task_id, reason)
+        return {'state': 'failed', 'error': reason}
 
     if mapped_status != 'TASK_STATUS_SUCCEED':
         return {'state': 'pending', 'progress': progress}
@@ -5014,14 +5452,20 @@ def poll_video_task_once(task_id):
             url = image.get('image_url')
             if not url:
                 continue
-            filename = 'last_frame.png' if index == 0 else f'last_frame_{index}.png'
-            path = os.path.join(output_dir, filename)
+            stem = 'last_frame' if index == 0 else f'last_frame_{index}'
+            path = os.path.join(output_dir, f'{stem}.download')
             with HTTP.get(url, timeout=(10, profile_runtime.setting('download_timeout_seconds', DOWNLOAD_TIMEOUT)), stream=True) as download:
                 if download.status_code >= 400:
                     return {'state': 'retry', 'error': f'尾帧下载失败 {download.status_code}',
                             'stage': task_db.TASK_STAGE_DOWNLOADING}
                 storage.stream_response_to_file(download, path)
-            storage.register_file(task_id, 'output_image', path, 'image/png')
+            # BytePlus returns a JPEG; name the file after its content.
+            with open(path, 'rb') as handle:
+                jpeg = handle.read(3) == b'\xff\xd8\xff'
+            filename = f'{stem}.jpg' if jpeg else f'{stem}.png'
+            os.replace(path, os.path.join(output_dir, filename))
+            path = os.path.join(output_dir, filename)
+            storage.register_file(task_id, 'output_image', path, 'image/jpeg' if jpeg else 'image/png')
             result['local_images'].append(f'/api/tasks/{task_id}/file/{filename}')
             thumbnail_name = 'thumbnail.webp' if index == 0 else f'thumbnail_{index}.webp'
             thumbnail_path = os.path.join(output_dir, thumbnail_name)

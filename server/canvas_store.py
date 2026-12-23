@@ -15,6 +15,7 @@ import uuid
 
 from PIL import Image
 import tasks as task_db
+from request_utils import BROKEN_TEXT, encodable
 
 MAX_DOCUMENT_BYTES = 2 * 1024 * 1024
 MAX_ASSET_BYTES = 100 * 1024 * 1024
@@ -218,6 +219,8 @@ def list_workflows(project_id):
 def title_value(title):
     if not isinstance(title, str) or not title.strip() or len(title) > 120:
         raise CanvasError('画布标题须为1至120个字符')
+    if not encodable(title):
+        raise CanvasError(f'标题{BROKEN_TEXT}')
     return title.strip()
 
 
@@ -280,6 +283,9 @@ def _validate_node_params(node_type, params, *, allow_legacy=True):
         elif node_type == 'video' and key == 'output_format':
             if not isinstance(value, str) or value not in VIDEO_FORMATS:
                 raise CanvasError('视频格式仅支持 MP4 或 MOV')
+        elif node_type == 'video' and key == 'watermark' and params.get('model') == 'seedance-2.6':
+            if type(value) is not bool:
+                raise CanvasError('视频水印开关必须为布尔值')
         elif key in AUDIO_FIELDS - IMAGE_FIELDS:
             raise CanvasError('此参数仅适用于音频生成节点')
         elif key in IMAGE_FIELDS:
@@ -510,6 +516,16 @@ def _normalize_media_refs(document, db):
     return True
 
 
+def _broken_text_message(document):
+    nodes = document.get('nodes')
+    for node in nodes if isinstance(nodes, list) else ():
+        if not encodable(json.dumps(node, ensure_ascii=False)):
+            title = node.get('title') if isinstance(node, dict) else None
+            label = title.encode('utf-8', 'ignore').decode().strip()[:40] if isinstance(title, str) else ''
+            return f'节点「{label or "未命名"}」{BROKEN_TEXT}'
+    return f'画布{BROKEN_TEXT}'
+
+
 def validate_document(document, workflow_id):
     if not isinstance(document, dict) or type(document.get('version')) is not int or document['version'] != 1:
         raise CanvasError('不支持的画布文档版本')
@@ -517,6 +533,8 @@ def validate_document(document, workflow_id):
         encoded = json.dumps(document, ensure_ascii=False, allow_nan=False)
     except (ValueError, TypeError, RecursionError):
         raise CanvasError('无效画布文档')
+    if not encodable(encoded):
+        raise CanvasError(_broken_text_message(document))
     if len(encoded.encode('utf-8')) > MAX_DOCUMENT_BYTES:
         raise CanvasError('画布文档过大', 413)
     legacy_dropped = False
@@ -525,7 +543,7 @@ def validate_document(document, workflow_id):
         raise CanvasError('画布最多500个节点和2000条连线')
     if not isinstance(viewport, dict) or set(viewport) != {'x', 'y', 'zoom'} or not all(_number(viewport.get(k)) for k in ('x', 'y')) or not _number(viewport.get('zoom'), .1, 4):
         raise CanvasError('无效画布视口')
-    if set(document) - {'version', 'nodes', 'edges', 'viewport', 'groups'}:
+    if set(document) - {'version', 'nodes', 'edges', 'viewport', 'groups', 'shots'}:
         raise CanvasError('未知画布文档字段')
     db = task_db.get_db()
     registered = {row['id']: asset_public(dict(row)) for row in db.execute(
@@ -703,6 +721,31 @@ def validate_document(document, workflow_id):
             if video is None or owner not in members or video['type'] != 'video' or video.get('params', {}).get('video_mode') != 'keyframe':
                 raise CanvasError('首尾帧节点组须指向组内首尾帧模式的视频节点')
         group_ids.add(ident)
+    # CANVAS-SHOTS-20261223: optional shot list; the array order is the shot order. The server
+    # only checks it and never fills in, reorders or cleans it up here.
+    shots = document.get('shots', [])
+    if not isinstance(shots, list):
+        raise CanvasError('镜头列表格式无效')
+    if len(shots) > 500:
+        raise CanvasError('画布最多500个镜头')
+    shot_ids, shot_nodes = set(), set()
+    for shot in shots:
+        if not isinstance(shot, dict) or set(shot) != {'id', 'name', 'nodeIds'}:
+            raise CanvasError('镜头字段无效')
+        ident, name, members = shot['id'], shot['name'], shot['nodeIds']
+        if not isinstance(ident, str) or not ID.fullmatch(ident) or ident in shot_ids:
+            raise CanvasError('镜头ID无效或重复')
+        if not isinstance(name, str) or len(name) > 100:
+            raise CanvasError('镜头名称须为不超过100个字符的文本')
+        if not isinstance(members, list) or not members or len(members) > 500:
+            raise CanvasError('镜头须包含1至500个节点')
+        for member in members:
+            if not isinstance(member, str) or member not in seen or member in shot_nodes:
+                raise CanvasError('镜头成员须为已有节点且每个节点只能归属一个镜头')
+            if nodes_by_id[member]['type'] == 'text':
+                raise CanvasError('文本节点不能归入镜头')
+            shot_nodes.add(member)
+        shot_ids.add(ident)
     edge_ids, pairs = set(), set()
     types = {node['id']: node['type'] for node in nodes}
     source_types = {node['id']: node['asset']['kind'] if node['type'] == 'asset' else node['type'] for node in nodes}
@@ -757,7 +800,7 @@ def strip_workflow_runtime(document):
 
     Asset nodes keep their global library media references; generation nodes keep prompt,
     parameters, providerSelection, referenceAssets/Order/Mentions/Groups, characterRefs,
-    edges and groups, while stripping task/asset/candidates/selectedCandidateId/upstreamStale.
+    edges, groups and shots, while stripping task/asset/candidates/selectedCandidateId/upstreamStale.
     """
     cloned = copy.deepcopy(document if isinstance(document, dict) else default_document())
     nodes = cloned.get('nodes')
@@ -829,7 +872,7 @@ def update_workflow(workflow_id, title, document, revision, with_merge=False):
             from canvas_writeback import merge_stale_save
             document = merge_stale_save(db, workflow_id, revision, current, document)
             if document is None:
-                raise CanvasError('画布已被其他窗口修改，请重新载入后重试', 409)
+                raise CanvasError('服务器上的画布已有更新，请重新载入后重试', 409)
             merged, revision = True, current
         encoded = validate_document(document, workflow_id)
         changed = db.execute('''UPDATE canvas_workflows SET title=?, document=?,revision=revision+1,updated_at=?
@@ -838,7 +881,7 @@ def update_workflow(workflow_id, title, document, revision, with_merge=False):
         if changed:
             db.execute('UPDATE canvas_projects SET updated_at=? WHERE id=(SELECT project_id FROM canvas_workflows WHERE id=?)', (task_db.utcnow(), workflow_id))
     if not changed:
-        raise CanvasError('画布已被其他窗口修改，请重新载入后重试', 409)
+        raise CanvasError('服务器上的画布已有更新，请重新载入后重试', 409)
     return (workflow(workflow_id), merged) if with_merge else workflow(workflow_id)
 
 

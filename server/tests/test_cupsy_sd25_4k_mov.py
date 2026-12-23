@@ -69,7 +69,7 @@ def _configure_ark(monkeypatch):
 # 1. /api/video/provider capability boundaries
 # ------------------------------------------------------------------
 
-def test_video_provider_endpoint_declares_4k_mov_only_for_cupsy_25(monkeypatch):
+def test_video_provider_endpoint_declares_4k_mov_only_for_cupsy(monkeypatch):
     _configure_cupsy(monkeypatch)
     _configure_ark(monkeypatch)
     info = application.app.test_client().get('/api/video/provider').get_json()
@@ -202,9 +202,9 @@ def test_cupsy_rejects_invalid_output_formats(monkeypatch, bad_format, form):
 # 3. Cupsy 2.5 / 2.5-moderated 4k + mov submission, polling & full .mov lifecycle
 # ------------------------------------------------------------------
 
-@pytest.mark.parametrize('model', ['seedance-2.5', 'seedance-2.5-moderated'])
+@pytest.mark.parametrize('model,rate', [('seedance-2.5', 4.70), ('seedance-2.5-moderated', 4.70), ('seedance-2.6', 5.20)])
 @pytest.mark.parametrize('form', [False, True])
-def test_cupsy_25_submits_4k_mov_and_downloads_quicktime(monkeypatch, model, form):
+def test_cupsy_submits_4k_mov_and_downloads_quicktime(monkeypatch, model, rate, form):
     _configure_cupsy(monkeypatch)
     payload = {
         'provider': 'cupsy',
@@ -230,12 +230,12 @@ def test_cupsy_25_submits_4k_mov_and_downloads_quicktime(monkeypatch, model, for
     assert task['params']['model'] == model
     assert task['params']['resolution'] == '4k'
     assert task['params']['output_format'] == 'mov'
-    # Submission-time cost snapshot should already capture exact 4K 16:9 5s ($4.70/1M) estimate
+    # 4K 16:9 5s is estimated at 972,000 tokens, using the selected model's price.
     snap = task['params']['cost_estimate']
     assert snap['status'] == 'estimate'
     assert (snap['width'], snap['height']) == (3840, 2160)
-    assert snap['unit_price'] == pytest.approx(4.70)
-    assert snap['minimum_cost'] == pytest.approx(4.5684, rel=1e-12)
+    assert snap['unit_price'] == pytest.approx(rate)
+    assert snap['minimum_cost'] == pytest.approx(0.972 * rate, rel=1e-12)
 
     assert task_db.claim_next_task('cupsy-4k-worker')['id'] == task_id
 
@@ -709,7 +709,7 @@ def _capabilities():
         {
             'providers': {
                 'ark': {'available': True, 'models': ['seedance-2.0', 'seedance-2.5']},
-                'cupsy': {'available': True, 'models': ['seedance-2.5', 'seedance-2.5-moderated']},
+                'cupsy': {'available': True, 'models': ['seedance-2.5', 'seedance-2.5-moderated', 'seedance-2.6']},
             },
         },
         {'providers': {}},
@@ -717,7 +717,7 @@ def _capabilities():
     )
 
 
-@pytest.mark.parametrize('model', ['seedance-2.5', 'seedance-2.5-moderated'])
+@pytest.mark.parametrize('model', ['seedance-2.5', 'seedance-2.5-moderated', 'seedance-2.6'])
 def test_canvas_submit_allows_cupsy_4k_and_mov_and_defaults_mp4(model):
     caps = _capabilities()
     req = canvas_submit.build_request(

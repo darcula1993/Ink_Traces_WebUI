@@ -236,7 +236,7 @@
   padding: 10px 12px;
   border-radius: var(--r-md);
   border: 1px solid var(--cv-border, var(--border));
-  background: rgba(10, 10, 14, .34);
+  background: rgba(10, 10, 11, .34);
 }
 
 .cv-seq-transport,
@@ -301,7 +301,7 @@
   padding: 9px 12px;
   border-radius: var(--r-md);
   border: 1px solid var(--cv-border, var(--border));
-  background: rgba(10, 10, 14, .30);
+  background: rgba(10, 10, 11, .30);
   font-size: var(--fs-caption);
 }
 
@@ -328,7 +328,7 @@
   padding: 0 8px;
   border-radius: var(--r-sm);
   border: 1px solid var(--cv-border-strong, var(--border-strong));
-  background: rgba(10, 10, 14, .42);
+  background: rgba(10, 10, 11, .42);
   color: var(--cv-text, var(--text-1));
   font: inherit;
 }
@@ -369,7 +369,7 @@
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--cv-border, var(--border));
-  background: rgba(10, 10, 14, .34);
+  background: rgba(10, 10, 11, .34);
 }
 
 .cv-seq-playlist-head {

@@ -3,12 +3,12 @@ import axios from 'axios'
 import {normalizeSavedWorkflow} from './canvasTaskPolling.js'
 import {resolveNodeInputs} from './canvasReferences.js'
 import {isSeedream55,imageParameterIssues,imageRequestFields} from './imageGenerationRules.js'
-import { CUPSY_AUDIO_MODEL, CUPSY_AUDIO_MODELS, SEED_AUDIO_15, audioCapabilities, audioModelLabel, canvasAudioParams, canvasAudioIssue, videoModelLabel } from './generationSettings.js'
+import { CUPSY_AUDIO_MODEL, CUPSY_AUDIO_MODELS, KLING_45, SEEDANCE_26, SEED_AUDIO_15, VIDEO_ADAPTER_LABELS, audioCapabilities, audioModelLabel, canvasAudioParams, canvasAudioIssue, videoModelLabel, videoModelOptions } from './generationSettings.js'
 import {nodeProvider,selectionKey,normalizeProviderPreferences} from './canvasProviderSelection.js'
 import {isMediaAsset,markDeletedMedia,markTrashedMedia} from './canvasMediaStatus.js'
 import {assertMediaAvailable} from './canvasMedia.js'
 
-import {effectiveVideoModel,videoCapabilities,videoRatio,videoParameterError} from './videoGenerationRules.js'
+import {effectiveVideoModel,videoCapabilities,videoDefaults,videoRatio,videoParameterError,videoReferenceDurationError,isKlingModel,videoModeError,videoPromptError} from './videoGenerationRules.js'
 
 const base = '/api/canvas'
 const workflowUrl = id => `${base}/workflows/${encodeURIComponent(id)}`
@@ -124,7 +124,7 @@ export function buildCapabilities(image, video, audio, saved) {
   const available = info => Object.entries(info?.providers || {}).filter(([, value]) => value.available && !value.managed_by_profiles)
   const legacy = {
     image: available(image).map(([id, p]) => ({ id, provider: id, name: `${p.name || id}（原配置）`, model: p.model, capability_model: p.capability_model })),
-    video: available(video).map(([id, p]) => ({ id, provider: id, name: `${id === 'ark' ? 'BytePlus Ark' : 'Cupsy'}（原配置）`, models: (p.models || []).map(model => ({ id: model, name: videoModelLabel(model) })) })),
+    video: available(video).map(([id, p]) => ({ id, provider: id, name: `${VIDEO_ADAPTER_LABELS[id] || id}（原配置）`, ...(p.model && p.models?.includes(p.model) ? { model: p.model } : {}), models: (p.models || []).map(model => ({ id: model, name: videoModelLabel(model) })) })),
     audio: available(audio).map(([id, p]) => ({ id, provider: id, name: 'Cupsy（原配置）', model: p.model || p.models?.[0] || CUPSY_AUDIO_MODEL, models: (p.models?.length ? p.models : CUPSY_AUDIO_MODELS).map(model => ({ id: model, name: audioModelLabel(model) })) })),
   }
   const profiles = (saved?.profiles || []).filter(p => p.enabled && p.has_api_key).sort((a, b) => Number(b.is_default) - Number(a.is_default))
@@ -147,8 +147,8 @@ export function buildCapabilities(image, video, audio, saved) {
         ...(p.source_key ? { source_key: p.source_key } : {}),
         name: `${p.name}${p.is_default ? ' · 默认' : ''}`, revision: p.revision,
         capability_model: capabilityModel,
-        model: kind === 'video' ? (p.adapter === 'cupsy' ? settings.model || 'seedance-2.5' : 'seedance-2.0') : (settings.model || (kind === 'audio' ? CUPSY_AUDIO_MODEL : imageDefault)),
-        ...(kind === 'video' ? { models: (video?.providers?.[p.adapter]?.models || (p.adapter === 'cupsy' ? ['seedance-2.5', 'seedance-2.5-moderated'] : ['seedance-2.0', 'seedance-2.5'])).map(id => ({ id, name: videoModelLabel(id) })) } : {}),
+        model: kind === 'video' ? (p.adapter === 'cupsy' ? settings.model || 'seedance-2.5' : p.adapter === 'kling' ? KLING_45 : 'seedance-2.0') : (settings.model || (kind === 'audio' ? CUPSY_AUDIO_MODEL : imageDefault)),
+        ...(kind === 'video' ? { models: (video?.providers?.[p.adapter]?.models || videoModelOptions(p.adapter).map(item => item.value)).map(id => ({ id, name: videoModelLabel(id) })) } : {}),
         ...(kind === 'audio' ? { models: (audio?.providers?.[p.adapter]?.models?.length ? audio.providers[p.adapter].models : CUPSY_AUDIO_MODELS).map(id => ({ id, name: audioModelLabel(id) })) } : {}),
       }
     })
@@ -237,14 +237,21 @@ export async function submitCanvasGeneration(workflowId, node, nodes, edges) {
     const model = effectiveVideoModel(params.model,provider.models)
     if (!provider.models?.some(m => m.id === model)) invalid('当前服务不支持所选视频模型')
     const spec = videoCapabilities(model, adapter)
-    const ratio=videoRatio(model,params.video_mode,images.length>0,params.ratio||'16:9').value
+    const defaults = videoDefaults(model)
+    const ratio=videoRatio(model,params.video_mode,images.length>0,params.ratio||defaults.ratio).value
     const outputFormat = params.output_format || 'mp4'
-    const parameterError=videoParameterError({model,provider:adapter,duration:params.duration??5,resolution:params.resolution||'720p',ratio,outputFormat})
+    const duration = Number(params.duration ?? defaults.duration)
+    const parameterError=videoParameterError({model,provider:adapter,duration,resolution:params.resolution||'720p',ratio,outputFormat})
     if(parameterError)invalid(parameterError)
-    const duration = Number(params.duration ?? 5)
+    const durationError = videoReferenceDurationError(model, videos, audios)
+    if (durationError) invalid(durationError)
+    const klingError = videoModeError(model, params.video_mode, assets) || videoPromptError(model, prompt)
+    if (klingError) invalid(klingError)
     if (images.length > spec.maxRefImages || videos.length > spec.maxRefVideos || audios.length > spec.maxRefAudios) invalid('参考素材数量超过所选视频模型上限')
     if (model === 'seedance-2.0' && audios.length && !images.length && !videos.length) invalid('Seedance 2.0 使用音频参考时还需要图片或视频')
-    Object.assign(fields, { model, ratio, resolution: params.resolution || '720p', duration, video_mode: params.video_mode || 'reference', generate_audio: params.generate_audio ?? true, output_format: outputFormat })
+    Object.assign(fields, { model, ratio, resolution: params.resolution || '720p', duration, video_mode: params.video_mode || 'reference', generate_audio: params.generate_audio ?? defaults.generate_audio, output_format: outputFormat })
+    if (isKlingModel(model)) delete fields.generate_audio
+    if (model === SEEDANCE_26 && params.watermark !== undefined) fields.watermark = params.watermark
     if (!['reference', 'keyframe'].includes(fields.video_mode)) invalid('不支持的视频模式')
     if (adapter === 'cupsy' && fields.video_mode === 'reference') {
       fields.omni_reference_task_type = params.omni_reference_task_type || 'auto'
@@ -316,6 +323,7 @@ export async function cancelCanvasTask(taskId) {
     status,
     invalidStatus: status ? null : (rawStatus ? String(rawStatus) : null),
     error: result.task?.error || null,
+    providerNotice: result.provider_notice || '',
     resultUnknown: status === 'failed' && result.task?.result?.result_unknown === true,
     task: result.task || null,
   }

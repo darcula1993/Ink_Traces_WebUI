@@ -16,6 +16,7 @@ if (REPO_ROOT / 'config.json').exists():
 os.environ['NANOBANANA_CONFIG_FILE'] = str(REPO_ROOT / 'config.json.example')
 
 import app as application  # noqa: E402
+import cupsy_library  # noqa: E402
 import storage  # noqa: E402
 import tasks as task_db  # noqa: E402
 from canvas_store import init_canvas_db  # noqa: E402
@@ -25,6 +26,7 @@ from provider_profiles import init_profiles_db  # noqa: E402
 @pytest.fixture(autouse=True)
 def isolated_backend(tmp_path, monkeypatch):
     task_db.configure(tmp_path / 'tasks.db')
+    cupsy_library.reset()
     init_canvas_db()
     init_profiles_db()
     monkeypatch.setattr(storage, 'PROJECT_ROOT', str(tmp_path))

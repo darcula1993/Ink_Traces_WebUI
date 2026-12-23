@@ -19,6 +19,7 @@ esac
 python3 -I - "$tmp" <<'PY'
 import re, sys
 RULES = [
+ ("ink-agent-token", re.compile(r"ink_at_[A-Za-z0-9_-]{43}")),
  ("private-key",   re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")),
  ("google-api-key",re.compile(r"AIza[0-9A-Za-z_\-]{30,}")),
  ("sk-key",        re.compile(r"\bsk-[A-Za-z0-9_\-]{20,}")),

@@ -240,11 +240,35 @@ def test_preview_and_submit_estimates_match_the_ledger_snapshot(env):
     assert preview['total']['unknown_count'] == 0
 
 
+def test_cupsy_sd26_group_estimate_submit_and_version_snapshot(env):
+    params = dict(model='seedance-2.6', output_format='mov', resolution='4k', watermark=True,
+                  duration=-1, video_mode='reference', omni_reference_task_type='auto')
+    node = generation('v', 'video', 'fixture', provider='cupsy', **params)
+    env.save([node], [], ['v'])
+    preview = env.preview()
+    assert preview['nodes'][0]['estimate'] == {'known': True, 'usd': 30.3264, 'reason': None}
+    run = env.start()
+    task = task_db.get_task(env.entry(run, 'v')['task_id'])
+    assert task['provider'] == 'cupsy' and task['status'] == 'pending'
+    assert task['params']['generate_audio'] is False
+    assert task['params']['cost_estimate']['maximum_cost'] == pytest.approx(30.3264)
+    for key, value in params.items():
+        assert task['params'][key] == value
+    assert task['params']['canvas_node_snapshot']['params'] == params
+    assert canvas_writeback.snapshot_from_task(task)['params']['watermark'] is True
+
+
 def test_audio_estimate_is_unknown_never_zero(env):
     env.save([generation('s', 'audio', '一段旁白', provider='cupsy')], [], ['s'])
     preview = env.preview()
     assert preview['nodes'][0]['estimate'] == {'known': False, 'usd': None, 'reason': 'no_price_data'}
     assert preview['total'] == {'usd': 0.0, 'known_count': 0, 'unknown_count': 1, 'node_count': 1}
+
+
+def test_seed_audio_15_estimate_uses_the_maximum_length(env):
+    env.save([generation('s', 'audio', '一段旁白', provider='cupsy', model='seed-audio-1.5')], [], ['s'])
+    preview = env.preview()
+    assert preview['nodes'][0]['estimate'] == {'known': True, 'usd': pytest.approx(0.9), 'reason': None}
 
 
 # ② node.task write-back: stale page saves merge without 409 and without node_modified
